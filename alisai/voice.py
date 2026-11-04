@@ -1,0 +1,729 @@
+"""Voce: parola di attivazione, riconoscimento vocale (Whisper) e sintesi (Piper)."""
+from __future__ import annotations
+
+import io
+import logging
+import os
+import queue
+import re
+import sys
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+
+from alisai.config import resolve
+
+log = logging.getLogger("voice")
+RATE = 16000
+FRAME = 1280  # 80 ms, dimensione richiesta da openWakeWord
+# come Whisper può scrivere «Alisa» («Hey Alisa», «Ciao Alisa», «Alissa», «A Lisa», «AlisAI»);
+# «Elisa» conta solo se preceduta da un saluto, per non attivarsi parlando di un'Elisa qualsiasi
+WAKE_RE = re.compile(r"\b(?:(?:hey|ehi|ei|ciao|ok|okay)[\s,]+)?(?:a\s?l+is+a(?:\s?ai)?|alyssa)\b|"
+                     r"\b(?:hey|ehi|ei|ciao|ok)[\s,]+elisa\b", re.I)
+
+
+def _add_cuda_dlls():
+    """Rende visibili le DLL CUDA installate via pip (nvidia-cublas / nvidia-cudnn).
+    Su Linux ci pensa LD_LIBRARY_PATH impostato dallo script di avvio del server."""
+    if os.name != "nt":
+        return
+    for base in map(Path, sys.path):
+        nv = base / "nvidia"
+        if nv.is_dir():
+            for bin_dir in nv.glob("*/bin"):
+                os.add_dll_directory(str(bin_dir))
+                os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ["PATH"]
+
+
+class Voice:
+    def __init__(self, cfg, on_level=lambda lvl: None):
+        self.cfg = cfg.get("voce", {})
+        self.on_level = on_level
+        self.q: queue.Queue[np.ndarray] = queue.Queue(maxsize=400)
+        self.stream = None
+        self.whisper = None
+        self.wake_asr = None
+        self._wlock = threading.RLock()
+        self._w_usato = 0.0
+        self.wake = None
+        self.wake_name = self.cfg.get("wake_word", "alisa")
+        self.tts = None
+        self._fb = None  # voce di riserva se quella clonata non risponde
+        self.remote_tts = None  # funzione(testo) -> WAV: sul PC la voce arriva dal server
+        self.speaking = threading.Event()
+        self._stop_speech = threading.Event()
+
+    # ------------------------------------------------------------- avvio
+    def load(self, on_status=lambda s: None):
+        # risorse elastiche: all'avvio solo un Whisper piccolo sulla CPU per sentire «Alisa»;
+        # quello grande va sulla GPU solo quando c'è da trascrivere una richiesta, poi si scarica
+        on_status("carico l'ascolto della parola di attivazione")
+        self._load_wake_asr()
+        on_status("carico la sintesi vocale")
+        self._load_tts()
+        self._open_mic()
+        threading.Thread(target=self._scarica_se_inattivo, daemon=True, name="whisper-gc").start()
+
+    def _load_wake_asr(self):
+        from faster_whisper import WhisperModel
+        self.wake_asr = WhisperModel(self.cfg.get("wake_modello", "small"), device="cpu", compute_type="int8",
+                                     cpu_threads=4)
+        log.info("ascolto di «%s» pronto (Whisper %s su CPU)", self.cfg.get("wake_nome", "Alisa"),
+                 self.cfg.get("wake_modello", "small"))
+
+    def _big(self):
+        """Whisper grande, caricato su richiesta."""
+        with self._wlock:
+            if self.whisper is None:
+                self._load_whisper()
+            self._w_usato = time.time()
+            return self.whisper
+
+    def _scarica_se_inattivo(self):
+        while True:
+            time.sleep(20)
+            with self._wlock:
+                if self.whisper is not None and time.time() - self._w_usato > float(self.cfg.get("whisper_tieni_s", 90)):
+                    self.whisper = None  # libera la VRAM della GPU
+                    import gc
+                    gc.collect()
+                    log.info("Whisper scaricato dalla GPU (inattivo)")
+
+    def _load_whisper(self):
+        _add_cuda_dlls()
+        from faster_whisper import WhisperModel
+        model = self.cfg.get("whisper_modello", "large-v3-turbo")
+        device = self.cfg.get("whisper_device", "auto")
+        compute = self.cfg.get("whisper_compute", "float16")  # le GPU Pascal (1050 Ti) vogliono "int8"
+        attempts = [("cuda", compute, model)] if device in ("auto", "cuda") else []
+        if device in ("auto", "intel"):   # dopo la scheda NVIDIA: NPU / grafica Intel (componente facoltativo)
+            attempts.append(("intel", "", "small"))
+        attempts.append(("cpu", "int8", model if device == "cpu" else "small"))
+        for dev, ctype, m in attempts:
+            try:
+                if dev == "intel":
+                    from alisai import intel
+                    w = intel.carica()
+                    if w is None:
+                        continue
+                    self.whisper = w
+                    return
+                w = WhisperModel(m, device=dev, compute_type=ctype)
+                list(w.transcribe(np.zeros(RATE, dtype=np.float32), language="it")[0])  # verifica DLL
+                self.whisper = w
+                log.info("Whisper %s su %s", m, dev)
+                return
+            except Exception as e:  # noqa: BLE001
+                log.warning("Whisper %s/%s non disponibile: %s", dev, m, e)
+        raise RuntimeError("Impossibile caricare Whisper")
+
+    def _load_wake(self):
+        try:
+            import openwakeword
+            from openwakeword.model import Model
+            openwakeword.utils.download_models(model_names=[self.wake_name])
+            self.wake = Model(wakeword_models=[self.wake_name], inference_framework="onnx")
+            log.info("Wake word '%s' pronta", self.wake_name)
+        except Exception as e:  # noqa: BLE001
+            log.warning("openWakeWord non disponibile (%s): userò il riconoscimento di 'AlisAI' con Whisper", e)
+            self.wake = None
+
+    def _load_tts(self, forza: str | None = None):
+        modo = forza or self.cfg.get("tts", "piper")
+        if modo == "clone":   # la tua voce clonata (motore XTTS in un processo a parte); se manca qualcosa si ripiega su Kokoro
+            if clone_pronto():
+                self.tts = ("clone", None)
+                log.info("voce clonata pronta")
+                return
+            log.warning("voce clonata non disponibile (motore o campione mancanti): uso Kokoro")
+            return self._load_tts("kokoro")
+        if modo == "edge":   # voci neurali di Microsoft Edge: gratuite, richiedono internet
+            try:
+                import edge_tts  # noqa: F401
+                self.tts = ("edge", None)
+                log.info("voce Edge pronta (%s)", self.cfg.get("edge_voce", "it-IT-ElsaNeural"))
+                return
+            except Exception as e:  # noqa: BLE001
+                log.warning("Edge TTS non disponibile (%s), uso Kokoro", e)
+        if modo == "sapi":   # voce di Windows
+            try:
+                self._tts_sapi()
+                return
+            except Exception as e:  # noqa: BLE001
+                log.warning("voce di Windows non disponibile (%s), uso Kokoro", e)
+        if modo in ("kokoro", "edge", "sapi"):  # voce neurale Kokoro (sul server, Xeon): più naturale di Piper
+            try:
+                from kokoro_onnx import Kokoro
+                d = resolve(self.cfg.get("kokoro_dir", "dati/kokoro"))
+                self.tts = ("kokoro", Kokoro(str(d / "kokoro-v1.0.onnx"), str(d / "voices-v1.0.bin")))
+                log.info("voce Kokoro pronta (%s)", self.cfg.get("kokoro_voce", "if_sara"))
+                return
+            except Exception as e:  # noqa: BLE001
+                log.warning("Kokoro non disponibile (%s), uso Piper", e)
+        if modo in ("piper", "kokoro"):
+            path = resolve(self.cfg.get("piper_voce", "voci/it_IT-paola-medium.onnx"))
+            try:
+                from piper import PiperVoice
+                self.tts = ("piper", PiperVoice.load(str(path)))
+                return
+            except Exception as e:  # noqa: BLE001
+                log.warning("Piper non disponibile (%s), uso la voce di Windows", e)
+        import pyttsx3
+        eng = pyttsx3.init()
+        for v in eng.getProperty("voices"):
+            if "ital" in (v.name + str(v.languages)).lower() or "it-it" in v.id.lower():
+                eng.setProperty("voice", v.id)
+                break
+        self.tts = ("sapi", eng)
+
+    def _open_mic(self):
+        import sounddevice as sd
+        dev = self.cfg.get("microfono")
+        dev = int(dev) if str(dev).strip().isdigit() else (dev or None)
+
+        def cb(indata, frames, t, status):
+            if self.speaking.is_set():
+                return  # non ascoltare mentre parla (evita di sentirsi da solo)
+            try:
+                self.q.put_nowait(indata[:, 0].copy())
+            except queue.Full:
+                pass
+
+        self.stream = sd.InputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=FRAME,
+                                     device=dev, callback=cb)
+        self.stream.start()
+
+    def close(self):
+        if self.stream:
+            self.stream.stop()
+            self.stream.close()
+
+    def _drain(self):
+        while not self.q.empty():
+            try:
+                self.q.get_nowait()
+            except queue.Empty:
+                break
+
+    # ------------------------------------------------------------- ascolto
+    def wait_for_wake(self, stop: threading.Event) -> str | None:
+        """Blocca finché non sente la parola di attivazione.
+        Ritorna "" se attivato con la wake word, oppure il comando già pronunciato
+        («Alisa, accendi la luce»), None se interrotto."""
+        if self.wake is None:
+            return self._wait_wake_whisper(stop)
+        self.wake.reset()
+        self._drain()
+        thr = float(self.cfg.get("soglia_wake", 0.5))
+        # sotto la soglia ma sopra questa: "forse" -> controllo con Whisper gli ultimi 2 secondi
+        cand = float(self.cfg.get("soglia_candidato", 0.03))
+        ring = np.zeros(int(RATE * 2.2), dtype=np.int16)
+        levels = np.full(20, 300.0)  # ~1,6 s di livelli recenti per il guadagno automatico
+        cooldown_until = 0.0
+        best, best_t = 0.0, time.time()
+        while not stop.is_set():
+            try:
+                frame = self.q.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            ring = np.concatenate([ring[len(frame):], frame])
+            rms = float(np.sqrt(np.mean(frame.astype(np.float32) ** 2)))
+            levels = np.roll(levels, -1)
+            levels[-1] = rms
+            self.on_level(rms / 3000)
+            # guadagno automatico: microfoni/mixer con livello basso (o molto alto) confondono openWakeWord,
+            # che è addestrato su parlato a volume "normale"
+            gain = float(np.clip(2500.0 / max(levels.max(), 1.0), 0.5, 12.0))
+            x = np.clip(frame.astype(np.float32) * gain, -32768, 32767).astype(np.int16)
+            score = max(self.wake.predict(x).values(), default=0.0)
+            if score > best:
+                best = score
+            if time.time() - best_t > 60:
+                if best > 0.05:
+                    log.debug("wake: punteggio massimo nell'ultimo minuto %.2f (guadagno %.1f)", best, gain)
+                best, best_t = 0.0, time.time()
+            if score >= thr:
+                self.wake.reset()
+                log.info("wake word (%.2f)", score)
+                return ""
+            if score >= cand and time.time() > cooldown_until and self.whisper is not None:
+                cooldown_until = time.time() + 1.5
+                heard = self._quick_text(ring)
+                if WAKE_RE.search(heard):
+                    log.info("wake word confermata da Whisper (%.2f): %r", score, heard)
+                    self.wake.reset()
+                    return ""
+                log.debug("wake scartata (%.2f): %r", score, heard)
+        return None
+
+    def _quick_text(self, audio: np.ndarray) -> str:
+        """Trascrizione veloce sulla CPU (Whisper piccolo) solo per riconoscere la parola di attivazione."""
+        try:
+            a = audio.astype(np.float32)
+            if a.size and np.abs(a).max() > 2:  # int16 -> float
+                a = a / 32768.0
+            segs, _ = self.wake_asr.transcribe(a, language="it", beam_size=1, vad_filter=False,
+                                               without_timestamps=True, initial_prompt="Ciao Alisa.")
+            return " ".join(s.text for s in segs).strip()
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def _wait_wake_whisper(self, stop):
+        """Ascolto di «Alisa»: ogni frase breve viene trascritta dal Whisper piccolo sulla CPU (niente GPU)."""
+        while not stop.is_set():
+            audio = self.record(max_seconds=7, start_timeout=None, stop=stop)
+            if audio is None or len(audio) < RATE * 0.3:
+                continue
+            heard = self._quick_text(audio)
+            m = WAKE_RE.search(heard)
+            if not m:
+                continue
+            log.info("parola di attivazione: %r", heard)
+            if len(heard[m.end():].split()) < 2:
+                return ""  # solo «Alisa»: il comando arriva dopo il bip
+            # «Alisa, accendi la luce»: il comando lo trascrive bene il Whisper grande (GPU, solo per questo)
+            full = self.transcribe(audio)
+            m2 = WAKE_RE.search(full)
+            return (full[m2.end():] if m2 else heard[m.end():]).strip(" ,.!?")
+        return None
+
+    def record(self, max_seconds=15.0, start_timeout: float | None = 6.0, stop=None) -> np.ndarray | None:
+        """Registra una frase: aspetta che inizi a parlare e si ferma dopo un silenzio."""
+        silence_end = float(self.cfg.get("silenzio_fine_frase", 0.9))
+        self._drain()
+        # stima del rumore di fondo
+        noise = []
+        for _ in range(4):
+            try:
+                noise.append(np.abs(self.q.get(timeout=1)).mean())
+            except queue.Empty:
+                break
+        floor = float(np.median(noise)) if noise else 200.0
+        thr = max(floor * 2.5, 350.0)
+        chunks, started, silent_for, t0 = [], False, 0.0, time.time()
+        while True:
+            if stop is not None and stop.is_set():
+                return None
+            try:
+                frame = self.q.get(timeout=1)
+            except queue.Empty:
+                continue
+            lvl = float(np.abs(frame).mean())
+            self.on_level(lvl / 3000)
+            if not started:
+                chunks = (chunks + [frame])[-4:]  # tiene un po' di audio prima dell'inizio
+                if lvl > thr:
+                    started = True
+                elif start_timeout is not None and time.time() - t0 > start_timeout:
+                    return None
+                continue
+            chunks.append(frame)
+            silent_for = silent_for + FRAME / RATE if lvl < thr else 0.0
+            if silent_for >= silence_end or len(chunks) * FRAME / RATE >= max_seconds:
+                break
+        self.on_level(0)
+        return np.concatenate(chunks).astype(np.float32) / 32768.0
+
+    def transcribe(self, audio: np.ndarray) -> str:
+        segments, _ = self._big().transcribe(
+            audio, language=self.cfg.get("lingua", "it"), beam_size=5, vad_filter=True,
+            initial_prompt="Alisa, assistente personale. Comandi in italiano.")
+        text = " ".join(s.text for s in segments).strip()
+        # Whisper a volte "allucina" questi testi sul silenzio
+        if re.fullmatch(r"(?i)[\s.]*(sottotitoli.*|grazie( a tutti)?( per la visione)?[.!]*|amara\.org.*)?", text):
+            return ""
+        return text
+
+    def listen(self) -> str:
+        audio = self.record()
+        return self.transcribe(audio) if audio is not None else ""
+
+    # ------------------------------------------------------------- parlato
+    def stop_speaking(self):
+        self._stop_speech.set()
+        try:
+            import sounddevice as sd
+            sd.stop()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def say(self, text: str):
+        text = _speakable(text)
+        if not text or not self.tts:
+            return
+        self._stop_speech.clear()
+        self.speaking.set()
+        try:
+            kind, engine = self.tts
+            if kind == "sapi":
+                engine.say(text)
+                engine.runAndWait()
+                return
+            import sounddevice as sd
+            for sentence in re.split(r"(?<=[.!?;])\s+", text):
+                if self._stop_speech.is_set():
+                    break
+                if sentence.strip():
+                    audio, sr = self._synth(sentence)
+                    usc = self.cfg.get("uscita")
+                    sd.play(audio, sr, device=(int(usc) if str(usc).strip().isdigit() else (usc or None)))
+                    sd.wait()
+        finally:
+            time.sleep(0.15)
+            self._drain()
+            self.speaking.clear()
+
+    def synth_wav(self, text: str) -> bytes:
+        """Sintetizza il testo in un file WAV (per i client remoti, es. il telefono)."""
+        import wave
+        audio, sr = self._synth(_speakable(text))
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(sr)
+            w.writeframes(audio.astype(np.int16).tobytes())
+        return buf.getvalue()
+
+    def _tts_sapi(self):
+        import pyttsx3
+        eng = pyttsx3.init()
+        scelta = self.cfg.get("sapi_voce", "")
+        for v in eng.getProperty("voices"):
+            if (scelta and scelta.lower() in v.name.lower()) or (not scelta and ("ital" in (v.name + str(v.languages)).lower() or "it-it" in v.id.lower())):
+                eng.setProperty("voice", v.id)
+                break
+        self.tts = ("sapi", eng)
+
+    def _edge(self, text: str):
+        """Sintesi con le voci neurali di Edge (mp3 -> PCM 24 kHz)."""
+        import asyncio
+        import io
+
+        import av
+        import edge_tts
+        voce = self.cfg.get("edge_voce", "it-IT-ElsaNeural")
+        rate = f"{int(round((float(self.cfg.get('velocita', 1.0)) - 1) * 100)):+d}%"
+
+        async def go():
+            buf = bytearray()
+            async for ch in edge_tts.Communicate(text, voce, rate=rate).stream():
+                if ch["type"] == "audio":
+                    buf.extend(ch["data"])
+            return bytes(buf)
+        mp3 = asyncio.run(go())
+        if not mp3:
+            raise RuntimeError("Edge TTS non ha risposto (serve internet)")
+        res = av.AudioResampler(format="s16", layout="mono", rate=24000)
+        parti = []
+        with av.open(io.BytesIO(mp3)) as c:
+            for fr in c.decode(audio=0):
+                for o in res.resample(fr):
+                    parti.append(o.to_ndarray().reshape(-1))
+            for o in res.resample(None):
+                parti.append(o.to_ndarray().reshape(-1))
+        return np.concatenate(parti).astype(np.int16), 24000
+
+    def _sapi_wav(self, text: str):
+        """Voce di Windows: un motore nuovo per ogni frase (COM vuole lo stesso thread che lo ha creato)."""
+        import os
+        import tempfile
+        import wave
+        try:
+            import comtypes
+            comtypes.CoInitialize()
+        except Exception:  # noqa: BLE001
+            pass
+        import pyttsx3
+        eng = pyttsx3.init()
+        scelta = self.cfg.get("sapi_voce", "")
+        for v in eng.getProperty("voices"):
+            if (scelta and scelta.lower() in v.name.lower()) or (not scelta and ("ital" in (v.name + str(v.languages)).lower() or "it-it" in v.id.lower())):
+                eng.setProperty("voice", v.id)
+                break
+        eng.setProperty("rate", int(200 * float(self.cfg.get("velocita", 1.0))))
+        fd, tmp = tempfile.mkstemp(suffix=".wav")
+        os.close(fd)
+        try:
+            eng.save_to_file(text, tmp)
+            eng.runAndWait()
+            with wave.open(tmp) as w:
+                return np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16), w.getframerate()
+        finally:
+            os.unlink(tmp)
+    def _synth(self, text: str):
+        """Audio int16 + frequenza: dalla voce remota del server se impostata (stessa voce ovunque),
+        altrimenti Kokoro o Piper locali."""
+        if self.remote_tts:
+            try:
+                import wave
+                with wave.open(io.BytesIO(self.remote_tts(text))) as w:
+                    return np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16), w.getframerate()
+            except Exception as e:  # noqa: BLE001
+                log.debug("voce del server non disponibile: %s", e)
+        kind, engine = self.tts
+        if kind == "clone":
+            try:
+                return self._clone(text)
+            except Exception as e:  # noqa: BLE001
+                log.warning("voce clonata non riuscita (%s): ripiego su Kokoro", e)
+                if self._fb is None:
+                    f = Voice({"voce": {**self.cfg, "tts": "kokoro"}})
+                    f._load_tts()
+                    self._fb = f
+                return self._fb._synth(text)
+        if kind == "edge":   # Edge è un servizio internet: se non risponde si riprova una volta, poi si ripiega su Kokoro (locale), mai in silenzio
+            for tentativo in range(2):
+                try:
+                    return self._edge(text)
+                except Exception as e:  # noqa: BLE001
+                    log.warning("voce Edge non riuscita (%s)%s", str(e)[:100], ": riprovo" if tentativo == 0 else ": uso Kokoro")
+            try:
+                if self._fb is None:
+                    f = Voice({"voce": {**self.cfg, "tts": "kokoro"}})
+                    f._load_tts()
+                    self._fb = f
+                return self._fb._synth(text)
+            except Exception as e:  # noqa: BLE001
+                log.warning("anche la voce di riserva non è disponibile: %s", e)
+                raise
+        if kind == "sapi":
+            return self._sapi_wav(text)
+        if kind == "kokoro":
+            s, sr = engine.create(text, voice=self.cfg.get("kokoro_voce", "if_sara"),
+                                  speed=float(self.cfg.get("velocita", 1.0)), lang="it")
+            s = np.clip(s, -1, 1).astype(np.float32); f = min(len(s) // 2, int(sr * .012))
+            if f > 0:
+                s[:f] *= np.linspace(0, 1, f); s[-f:] *= np.linspace(1, 0, f)
+            return (s * 32767).astype(np.int16), sr
+        return self._piper(engine, text)
+
+    def _clone(self, text: str):
+        """Voce clonata: il motore XTTS gira in un processo a parte (si accende alla prima frase e si spegne da solo)."""
+        import wave
+        wav = _clone_worker().sintetizza(text, float(self.cfg.get("velocita", 1.0)))
+        with wave.open(io.BytesIO(wav)) as w:
+            return np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16), w.getframerate()
+
+    def _piper(self, voice, text):
+        scale = float(self.cfg.get("velocita", 1.0))
+        try:  # piper-tts >= 1.3
+            from piper import SynthesisConfig
+            chunks = list(voice.synthesize(text, syn_config=SynthesisConfig(length_scale=scale)))
+            return np.concatenate([c.audio_int16_array for c in chunks]), chunks[0].sample_rate
+        except ImportError:  # piper-tts 1.2
+            raw = b"".join(voice.synthesize_stream_raw(text, length_scale=scale))
+            return np.frombuffer(raw, dtype=np.int16), voice.config.sample_rate
+
+
+_UN = ["zero", "uno", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove", "dieci", "undici", "dodici", "tredici",
+       "quattordici", "quindici", "sedici", "diciassette", "diciotto", "diciannove"]
+_DEC = ["", "", "venti", "trenta", "quaranta", "cinquanta", "sessanta", "settanta", "ottanta", "novanta"]
+
+
+def _num_it(n: int) -> str:
+    """Numero intero in lettere (italiano): così la voce non legge le cifre a caso."""
+    if n < 20:
+        return _UN[n]
+    if n < 100:
+        d, u = divmod(n, 10)
+        w = _DEC[d]
+        if u in (1, 8):
+            w = w[:-1]
+        return w + ("tré" if u == 3 else (_UN[u] if u else ""))
+    if n < 1000:
+        c, r = divmod(n, 100)
+        w = "cento" if c == 1 else _UN[c] + "cento"
+        if 80 <= r < 90:
+            w = w[:-1]
+        return w + (_num_it(r) if r else "")
+    if n < 1_000_000:
+        m, r = divmod(n, 1000)
+        w = "mille" if m == 1 else _num_it(m) + "mila"
+        return w + (" " + _num_it(r) if r else "")
+    if n < 1_000_000_000:
+        m, r = divmod(n, 1_000_000)
+        w = "un milione" if m == 1 else _num_it(m) + " milioni"
+        return w + (" " + _num_it(r) if r else "")
+    return " ".join(_UN[int(c)] for c in str(n))
+
+
+def _speakable(text: str) -> str:
+    """Prepara il testo per la voce: toglie simboli, emoji e link; legge numeri, orari, unità e sigle in italiano."""
+    t = re.sub(r"https?://\S+", "il link", text)
+    t = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F]", "", t)          # emoji e simboli
+    t = re.sub(r"(?<!\*)\*(?!\*)[^*\n]{2,60}\*(?!\*)", "", t)        # didascalie *sorriso ironico*
+    t = re.sub(r"[`*_#>~|]+", "", t)
+    t = t.replace("AlisAI", "Alisa").replace("Alisai", "Alisa")
+    for a, b in (("°C", " gradi"), ("°", " gradi"), ("%", " per cento"), ("km/h", " chilometri orari"), ("m/s", " metri al secondo"),
+                 ("&", " e "), ("•", ". "), ("–", ", "), ("—", ", "), ("…", "."), ("€", " euro"), ("W", " watt "),
+                 (" GB", " giga"), (" MB", " mega"), (" TB", " tera"), (" kW", " chilowatt"), ("TV", "tivù"), ("HA ", "Home Assistant "),
+                 ("Ti ", "ti "), ("VRAM", "vi ram"), ("GPU", "gi pi u"), ("CPU", "ci pi u"), ("RAM", "ram"), ("PC", "pi ci")):
+        t = t.replace(a, b)
+    def ora(m):
+        pre, h, mi = m.group(1), int(m.group(2)), int(m.group(3))
+        if h > 24 or mi > 59:
+            return m.group(0)
+        nome = "una" if h == 1 else _num_it(h)
+        s = (pre or "le ") + nome if h != 1 or pre else "l'una"
+        return s + (" e " + _num_it(mi) if mi else "")
+    t = re.sub(r"\b((?:alle|dalle|verso le|per le|le)\s+)?(\d{1,2}):(\d{2})\b", ora, t, flags=re.I)
+    t = re.sub(r"\b(RTX|GTX)\s*(\d{2})(\d{2})\b", lambda m: f"{m.group(1)} {_num_it(int(m.group(2)))} {_num_it(int(m.group(3)))}", t)
+    t = re.sub(r"\b\d{1,3}(?:\.\d{3})+\b", lambda m: m.group(0).replace(".", ""), t)
+    t = re.sub(r"(\d+)[.,](\d{1,2})\b", lambda m: _num_it(int(m.group(1))) + " virgola " + (
+        ("zero " if m.group(2).startswith("0") and len(m.group(2)) > 1 else "") + _num_it(int(m.group(2)))), t)
+    t = re.sub(r"\b\d{1,9}\b", lambda m: _num_it(int(m.group(0))), t)
+    t = re.sub(r"\b\d{10,}\b", lambda m: " ".join(_UN[int(c)] for c in m.group(0)), t)
+    t = re.sub(r"\s*\n+\s*", ". ", t)
+    t = re.sub(r"\(([^)]{1,80})\)", r", \1,", t)                                             # le parentesi diventano una pausa
+    t = re.sub(r"\s+([,.;:!?])", r"\1", t); t = re.sub(r",\s*([.!?])", r"\1", t)
+    t = re.sub(r"([.!?])(\s*[.!?])+", r"\1", t)
+    return re.sub(r"\s+", " ", t).strip(" ,")
+
+# ------------------------------------------------------------------ clonazione della voce (XTTS-v2, ambiente a parte)
+def _dati():
+    from alisai.config import DATA
+    return DATA
+
+
+def clone_python() -> Path | None:
+    for rel in ("bin/python", "Scripts/python.exe"):
+        p = _dati() / "clone_venv" / rel
+        if p.exists():
+            return p
+    return None
+
+
+def clone_riferimento() -> Path:
+    return _dati() / "voce_clone" / "riferimento.wav"
+
+
+def clone_motore_installato() -> bool:
+    return clone_python() is not None and (_dati() / "clone_modelli" / "xtts_v2" / "model.pth").exists()
+
+
+def clone_pronto() -> bool:
+    return clone_motore_installato() and clone_riferimento().exists()
+
+
+def prepara_riferimento(raw: bytes, dst: Path) -> float:
+    """Qualsiasi audio (mp3, wav, m4a, ogg, webm, anche un video) -> WAV mono 24 kHz di 6-25 secondi, senza silenzi ai bordi.
+    Ritorna la durata in secondi."""
+    import wave
+
+    import av
+    res = av.AudioResampler(format="s16", layout="mono", rate=24000)
+    parti = []
+    try:
+        with av.open(io.BytesIO(raw)) as c:
+            if not c.streams.audio:
+                raise ValueError("Questo file non contiene audio")
+            for fr in c.decode(audio=0):
+                parti += [o.to_ndarray().reshape(-1) for o in res.resample(fr)]
+            parti += [o.to_ndarray().reshape(-1) for o in res.resample(None)]
+    except av.error.FFmpegError as e:
+        raise ValueError("Non riesco a leggere questo file audio") from e
+    if not parti:
+        raise ValueError("Non riesco a leggere questo file audio")
+    a = np.concatenate(parti).astype(np.int16)
+    amp = np.abs(a.astype(np.float32))
+    attivi = np.where(amp > max(300.0, float(amp.max()) * 0.02))[0]
+    if attivi.size:
+        a = a[max(0, attivi[0] - 2400): attivi[-1] + 2400]
+    a = a[: 24000 * 25]
+    if len(a) < 24000 * 6:
+        raise ValueError("Troppo breve: servono almeno 6 secondi di voce (meglio 15-25)")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(dst), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(24000)
+        w.writeframes(a.tobytes())
+    return len(a) / 24000
+
+
+class _CloneWorker:
+    PORTA = 8799
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._proc = None
+
+    def _vivo(self) -> bool:
+        import requests
+        try:
+            return requests.get(f"http://127.0.0.1:{self.PORTA}/ping", timeout=2).status_code == 200
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _avvia(self):
+        import subprocess
+        if self._vivo():
+            return
+        py = clone_python()
+        if py is None:
+            raise RuntimeError("motore di clonazione non installato")
+        script = Path(__file__).with_name("clone_worker.py")
+        creation = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        log.info("avvio il motore di clonazione (la prima frase richiede circa un minuto)")
+        self._proc = subprocess.Popen([str(py), str(script), str(_dati() / "clone_modelli" / "xtts_v2"), str(self.PORTA)],
+                                      stdout=subprocess.DEVNULL, stderr=open(_dati() / "clone_worker.log", "ab"), creationflags=creation)
+        for _ in range(240):   # fino a 4 minuti per caricare il modello su CPU
+            if self._proc.poll() is not None:
+                raise RuntimeError("il motore di clonazione si è fermato: vedi dati/clone_worker.log")
+            if self._vivo():
+                return
+            time.sleep(1)
+        raise RuntimeError("il motore di clonazione non risponde")
+
+    def sintetizza(self, testo: str, velocita: float) -> bytes:
+        import requests
+        with self._lock:   # un solo avvio alla volta
+            self._avvia()
+        r = requests.post(f"http://127.0.0.1:{self.PORTA}/tts", json={"testo": testo, "velocita": velocita,
+                          "riferimento": str(clone_riferimento())}, timeout=300)
+        r.raise_for_status()
+        return r.content
+
+
+_CW: _CloneWorker | None = None
+
+
+def _clone_worker() -> _CloneWorker:
+    global _CW
+    if _CW is None:
+        _CW = _CloneWorker()
+    return _CW
+
+
+VOCI = {   # scelte della procedura guidata: id -> (motore, voce)
+    "clone": ("clone", ""),
+    "sara": ("kokoro", "if_sara"),
+    "nicola": ("kokoro", "im_nicola"),
+    "paola": ("piper", "voci/it_IT-paola-medium.onnx"),
+    "riccardo": ("piper", "voci/it_IT-riccardo-x_low.onnx"),
+    "elsa": ("edge", "it-IT-ElsaNeural"),
+    "isabella": ("edge", "it-IT-IsabellaNeural"),
+    "diego": ("edge", "it-IT-DiegoNeural"),
+    "windows": ("sapi", ""),
+}
+_ANTEPRIME: dict = {}
+
+
+def anteprima(cfg, scelta: str, testo: str) -> bytes:
+    """WAV di prova per una delle voci della procedura guidata (le voci già caricate restano in memoria)."""
+    motore, voce = VOCI[scelta]
+    if scelta not in _ANTEPRIME:
+        c = type(cfg)(cfg)
+        c["voce"] = {**cfg.get("voce", {}), "tts": motore, "kokoro_voce": voce, "piper_voce": voce, "edge_voce": voce, "sapi_voce": voce}
+        v = Voice(c)
+        v._load_tts()
+        if v.tts[0] != motore:   # il motore chiesto non c'è (es. la voce di Windows su Linux): niente ripiego silenzioso
+            raise RuntimeError({"sapi": "La voce di Windows c'è solo su Windows",
+                                "clone": "La voce clonata non è pronta: servono il motore e un campione"}.get(motore, f"Motore {motore} non disponibile"))
+        _ANTEPRIME[scelta] = v
+    v = _ANTEPRIME[scelta]
+    v.cfg["velocita"] = float(cfg.get("voce", {}).get("velocita", 1.0))   # la velocità cambia a ogni prova
+    return v.synth_wav(testo)

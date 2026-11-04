@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>alisai</Name>
+  <Repository>python:3.12-slim</Repository>
+  <Registry>https://hub.docker.com/_/python</Registry>
+  <Network>host</Network>
+  <MyIP/>
+  <Shell>bash</Shell>
+  <Privileged>true</Privileged>
+  <Support/>
+  <Project/>
+  <Overview>AlisAI: assistente vocale di casa (cuore del sistema). Codice e dati sull'SSD (/mnt/cache/alisai_ssd), token in .env.</Overview>
+  <Category>Tools: HomeAutomation:</Category>
+  <WebUI>http://[IP]:8765/</WebUI>
+  <TemplateURL/>
+  <Icon>https://raw.githubusercontent.com/walkxcode/dashboard-icons/main/png/home-assistant.png</Icon>
+  <ExtraParams>--pid=host --runtime=nvidia --restart=unless-stopped</ExtraParams>
+  <PostArgs>sh /app/avvio.sh</PostArgs>
+  <CPUset/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires>Nvidia Driver plugin</Requires>
+  <Config Name="Codice" Target="/app" Default="/mnt/cache/alisai_ssd/app/" Mode="rw" Description="Codice e configurazione di AlisAI (SSD)" Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/alisai_ssd/app/</Config>
+  <Config Name="Dati" Target="/app/dati" Default="/mnt/cache/alisai_ssd/dati/" Mode="rw" Description="Memoria, archivio, token e voce clonata (SSD)" Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/alisai_ssd/dati/</Config>
+  <Config Name="Archivio documenti" Target="/archivio/Tom" Default="/mnt/user/Documenti/" Mode="ro" Description="Cartelle lette dal secondo cervello e dall'indice dei file (sola lettura)" Type="Path" Display="always" Required="false" Mask="false">/mnt/user/Documenti/</Config>
+  <Config Name="NVIDIA_VISIBLE_DEVICES" Target="NVIDIA_VISIBLE_DEVICES" Default="all" Mode="" Description="GPU per Whisper (1050 Ti)" Type="Variable" Display="always" Required="false" Mask="false">all</Config>
+  <Config Name="NVIDIA_DRIVER_CAPABILITIES" Target="NVIDIA_DRIVER_CAPABILITIES" Default="all" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">all</Config>
+  <Config Name="TZ" Target="TZ" Default="Europe/Rome" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Rome</Config>
+  <TailscaleStateDir/>
+</Container>

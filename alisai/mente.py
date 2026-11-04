@@ -1,0 +1,164 @@
+"""La «mente» di AlisAI: impara da sola cosa vale la pena ricordare di te e come ti piace essere trattata.
+
+Tutto avviene in locale: un piccolo modello sul server (mai servizi esterni) legge lo scambio appena avvenuto ed estrae SOLO cose
+durevoli (chi sei, persone, preferenze, obiettivi, regole di comportamento). Ogni cosa imparata si vede nel pannello «Mente»
+(dove si corregge o si cancella) e compare un avviso in chat. Si può spegnere con un interruttore. Dati sensibili (password,
+carte, codici, chiavi) non si salvano mai.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import re
+
+log = logging.getLogger("mente")
+
+# segnali che in una frase c'è qualcosa di durevole: così il modello si interroga solo quando serve (e la CPU resta libera)
+SEGNALI = re.compile(
+    r"\b(mi chiamo|sono (?:nato|nata|un|una|il|la)\b|ho \d+ anni|abito|vivo a|lavoro (?:come|a|per|in)|faccio (?:il|la|l')|studio|"
+    r"mia (?:moglie|compagna|figlia|madre|mamma|sorella)|mio (?:marito|compagno|figlio|padre|papà|fratello)|ho (?:un|una|due|tre|quattro) "
+    r"(?:gatt|can|figli|bambin)|preferisco|mi piace|non mi piace|adoro|odio|amo\b|"
+    r"non (?:farlo|fare|dire|chiamarmi|ripetere|usare|mi interrompere)|smetti di|d'ora in poi|da ora in poi|in futuro|ogni volta|"
+    r"(?:rispondi|parlami|scrivimi) (?:più|in modo|sempre)|chiamami|preferisco che|mi serve che|il mio (?:obiettivo|sogno|progetto)|"
+    r"sto (?:imparando|costruendo|cercando|lavorando)|voglio (?:imparare|diventare|costruire|arrivare))", re.I)
+SENSIBILE = re.compile(r"password|passw|\bpin\b|iban|carta di credito|cvv|codice fiscale|token|api[ _-]?key|chiave|\b\d{9,}\b|@[\w.-]+\.\w+", re.I)
+TIPI_OK = {"profilo", "persona", "preferenza", "regola", "obiettivo"}
+PROMPT = """Leggi lo scambio tra un utente e il suo assistente personale. Estrai SOLO informazioni DUREVOLI che l'utente ha detto di sé \
+o su come vuole essere trattato: chi è, il lavoro, le persone importanti, le sue preferenze, i suoi obiettivi, le regole di \
+comportamento che chiede all'assistente. Ignora domande, comandi, chiacchiere, dati del momento, informazioni su cose esterne \
+e rimproveri momentanei per un errore o una ripetizione appena avvenuta. \
+NON scrivere MAI una regola che dica «smetta di rispondere» o «non risponda»: se l'utente dice «smetti di rispondermi capito», \
+la regola corretta è «{nome} non vuole risposte di una sola parola come 'Capito'». \
+NON estrarre mai password, codici, numeri di carta, chiavi o dati bancari.
+Rispondi SOLO con JSON: {{"voci":[{{"tipo":"profilo|persona|preferenza|regola|obiettivo","testo":"frase breve in TERZA persona"}}]}}
+L'utente si chiama {nome}: scrivi sempre "{nome} ..." (mai "io", "mio", "mia"). Tipi: profilo = chi è, lavoro, dove vive; persona = chi \
+sono le persone che conosce; preferenza = cosa gli piace o no; obiettivo = cosa vuole ottenere; regola = COME DEVE COMPORTARSI \
+l'assistente con lui (tono, lunghezza delle risposte, cose da non fare).
+Se non c'è niente da ricordare: {{"voci":[]}}. Massimo 3 voci. Esempio completo di risposta valida:
+{{"voci":[{{"tipo":"regola","testo":"{nome} vuole risposte brevi"}},{{"tipo":"persona","testo":"La compagna di {nome} si chiama Giada"}}]}}"""
+
+PROMPT_ANALISI = """AlisAI ha appena analizzato un elemento del suo Cervello o del NAS ({tipo_nodo}: «{titolo}») per {nome}. \
+Leggi l'analisi fatta da AlisAI ed estrai al massimo 2 informazioni DUREVOLI e utili da ricordare per il futuro \
+(es. argomento e dati chiave di un documento, un progetto, una scadenza importante, il soggetto di una foto importante o un interesse di {nome}). \
+NON estrarre mai password, codici, numeri di carta, chiavi o dati bancari. \
+Rispondi SOLO con JSON: {{"voci":[{{"tipo":"fatto|preferenza|obiettivo|persona","testo":"frase chiara e sintetica"}}]}} \
+Se non c'è nulla di durevole da imparare per il futuro: {{"voci":[]}}."""
+
+RX_TOSSICA = re.compile(
+    r"smetta di rispondere|non risponder[ea] quando|chiamato (\w+) o \1|ripete (?:spesso|chiaramente|le stesse)|"
+    r"non può raggiungere s\.?m\.?a\.?r\.?t",
+    re.I,
+)
+
+
+def candidato(testo: str) -> bool:
+    t = (testo or "").strip()
+    if re.search(r"\b(stai continuando a|smetti di risponder\w* capito|quindi la smetti)\b", t, re.I):
+        return False
+    return 12 <= len(t) <= 500 and not t.startswith("/") and bool(SEGNALI.search(t))
+
+
+def _backend(core, ruolo: str = "mente"):
+    """Il motore più libero: la CPU del server, se c'è, per non toccare le schede video.
+    Impostazioni → Modelli può scegliere l'unità (cpu / server) per questo ruolo."""
+    scelta = str(core.cfg.get_path(f"modelli.ruoli.{ruolo}.unita", "") or "")
+    prima = {"cpu": (core.cpu_ollama, core.server_ollama), "server": (core.server_ollama, core.cpu_ollama)}.get(scelta, (core.cpu_ollama, core.server_ollama))
+    for b in prima:
+        try:
+            if b.available():
+                return b
+        except Exception:  # noqa: BLE001
+            continue
+    return None
+
+
+def estrai(core, testo: str, risposta: str, nome: str = "l'utente") -> list[dict]:
+    b = _backend(core)
+    if b is None:
+        return []
+    r = b.chat({"model": str(core.cfg.get_path("modelli.ruoli.mente.modello", "") or "") or b.model, "stream": False, "think": False, "format": "json", "options": {"temperature": 0.1, "num_ctx": 2048},
+                "messages": [{"role": "system", "content": PROMPT.format(nome=nome)},
+                             {"role": "user", "content": f"UTENTE: {testo[:500]}\nASSISTENTE: {(risposta or '')[:300]}"}]})
+    grezzo = r.get("message", {}).get("content", "{}")
+    try:
+        voci = json.loads(grezzo).get("voci", [])
+    except (ValueError, AttributeError):
+        voci = []
+    if not voci:   # i modelli piccoli a volte sbagliano la struttura: si recuperano le coppie tipo/testo comunque
+        voci = [{"tipo": a, "testo": b} for a, b in re.findall(r'"tipo"\s*:\s*"(\w+)"\s*,\s*"testo"\s*:\s*"([^"]+)"', grezzo)]
+    out = []
+    for v in voci[:3]:
+        t, tipo = str(v.get("testo", "")).strip().rstrip("."), str(v.get("tipo", "")).strip().lower()
+        if tipo in TIPI_OK and 8 <= len(t) <= 220 and not SENSIBILE.search(t) and not RX_TOSSICA.search(t):
+            out.append({"tipo": tipo, "testo": t})
+    return out
+
+
+def impara(core, testo: str, risposta: str, c) -> None:
+    """Chiamata in background dopo ogni scambio: se c'è qualcosa di durevole lo salva e avvisa."""
+    try:
+        if not core.cfg.get_path("mente.impara_auto", True) or not candidato(testo):
+            return
+        if re.fullmatch(r"(?i)\s*(?:capito|ok|okay|va bene|inteso|ricevuto)[.!…]*\s*", (risposta or "").strip()):
+            return
+        chi = (getattr(c, "user", "") or "").strip()
+        nuove = []
+        for v in estrai(core, testo, risposta, chi or core.cfg.get("nome_utente", "l'utente")):
+            # le cose personali restano della persona che le ha dette; il resto è di casa
+            fid = core.memory.add_fact(v["testo"], tipo=v["tipo"], fonte="auto", chi=chi if v["tipo"] in TIPI_OK else "")
+            nuove.append(v["testo"])
+            log.info("mente: imparato (%s) %r [id %s]", v["tipo"], v["testo"][:80], fid)
+        if nuove:
+            c.send({"type": "message", "role": "system", "final": True,
+                    "text": "🧠 Ho imparato: " + "; ".join(nuove) + ". Lo trovi nelle Impostazioni → Mente, dove puoi correggerlo o cancellarlo."})
+    except Exception:  # noqa: BLE001
+        log.debug("mente: apprendimento non riuscito", exc_info=True)
+
+
+def impara_da_analisi(core, titolo: str, tipo_nodo: str, risposta: str, c) -> None:
+    """Chiamata dopo che AlisAI analizza una foto, un documento o un nodo del Cervello: impara ciò che è utile per il futuro."""
+    try:
+        if not core.cfg.get_path("mente.impara_auto", True) or not risposta or len(risposta.strip()) < 35:
+            return
+        b = _backend(core)
+        if b is None:
+            return
+        chi = (getattr(c, "user", "") or "").strip()
+        nome = chi or core.cfg.get("nome_utente", "l'utente")
+        r = b.chat({
+            "model": str(core.cfg.get_path("modelli.ruoli.mente.modello", "") or "") or b.model,
+            "stream": False,
+            "think": False,
+            "format": "json",
+            "options": {"temperature": 0.15, "num_ctx": 2048},
+            "messages": [
+                {"role": "system", "content": PROMPT_ANALISI.format(tipo_nodo=tipo_nodo, titolo=titolo[:100], nome=nome)},
+                {"role": "user", "content": f"Elemento: {titolo[:120]}\nAnalisi di AlisAI:\n{risposta[:1400]}"},
+            ],
+        })
+        grezzo = r.get("message", {}).get("content", "{}")
+        try:
+            voci = json.loads(grezzo).get("voci", [])
+        except (ValueError, AttributeError):
+            voci = []
+        if not voci:
+            voci = [{"tipo": a, "testo": b} for a, b in re.findall(r'"tipo"\s*:\s*"(\w+)"\s*,\s*"testo"\s*:\s*"([^"]+)"', grezzo)]
+        nuove = []
+        tipi_validi = TIPI_OK | {"fatto"}
+        for v in voci[:2]:
+            t, tipo = str(v.get("testo", "")).strip().rstrip("."), str(v.get("tipo", "fatto")).strip().lower()
+            if tipo not in tipi_validi:
+                tipo = "fatto"
+            if 10 <= len(t) <= 220 and not SENSIBILE.search(t) and not RX_TOSSICA.search(t):
+                fid = core.memory.add_fact(t, tipo=tipo, fonte="auto", chi=chi if tipo in TIPI_OK else "")
+                nuove.append(t)
+                log.info("mente da analisi (%s): %r [id %s]", tipo, t[:80], fid)
+        if nuove and c is not None:
+            c.send({
+                "type": "message",
+                "role": "system",
+                "final": True,
+                "text": f"🧠 Ho imparato da «{titolo[:50]}»: " + "; ".join(nuove) + ". Salvato nella Conoscenza del Cervello.",
+            })
+    except Exception:  # noqa: BLE001
+        log.debug("mente: apprendimento da analisi non riuscito", exc_info=True)

@@ -1,0 +1,26 @@
+anthropic>=0.80
+requests
+pyyaml
+python-dotenv
+psutil
+pyperclip
+pillow
+ddgs
+pycaw
+comtypes
+pywebview
+websocket-client
+# per provare il server anche sul PC
+fastapi
+uvicorn[standard]
+# voce
+sounddevice
+numpy
+faster-whisper
+openwakeword
+onnxruntime
+piper-tts
+pyttsx3
+# accelerazione GPU per Whisper (NVIDIA)
+nvidia-cublas-cu12
+nvidia-cudnn-cu12==9.*

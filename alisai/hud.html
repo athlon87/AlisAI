@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AlisAI</title>
+<style>
+  :root {
+    --bg: #03070d;
+    --panel: rgba(10, 30, 45, .55);
+    --line: rgba(80, 200, 255, .22);
+    --cyan: #4fd8ff;
+    --cyan-dim: #2a8fb3;
+    --text: #cfeeff;
+    --muted: #6d93a8;
+    --warn: #ffb547;
+    --danger: #ff5d6c;
+    --ok: #5dffb0;
+    --glow: 0;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: radial-gradient(ellipse at 50% 18%, #0b2233 0%, var(--bg) 62%);
+    color: var(--text);
+    font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
+    display: flex; flex-direction: column; overflow: hidden;
+    user-select: none;
+  }
+  body::before { /* griglia di sfondo */
+    content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .35;
+    background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 32px 32px;
+    mask-image: radial-gradient(ellipse at 50% 20%, #000 10%, transparent 70%);
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 16px; font: 600 12px/1 Consolas, monospace; letter-spacing: .25em; color: var(--cyan-dim);
+  }
+  header .brand { color: var(--cyan); }
+  #clock { letter-spacing: .1em; }
+
+  /* ---------- reattore ---------- */
+  #core { position: relative; height: 230px; display: grid; place-items: center; flex: none; }
+  .ring { position: absolute; border-radius: 50%; border: 2px solid var(--cyan); opacity: .55; }
+  .r1 { width: 190px; height: 190px; border-style: dashed; border-width: 1px; animation: spin 40s linear infinite; }
+  .r2 { width: 160px; height: 160px; border-color: transparent var(--cyan) transparent var(--cyan); border-width: 3px; animation: spin 9s linear infinite reverse; }
+  .r3 { width: 128px; height: 128px; border-color: var(--cyan) transparent; border-width: 2px; animation: spin 5s linear infinite; }
+  .r4 { width: 100px; height: 100px; border: 6px dotted var(--cyan); opacity: .35; animation: spin 20s linear infinite; }
+  .center {
+    width: 64px; height: 64px; border-radius: 50%;
+    background: radial-gradient(circle, #e9fbff 0%, var(--cyan) 35%, rgba(79,216,255,.1) 70%);
+    box-shadow: 0 0 calc(30px + var(--glow) * 60px) calc(6px + var(--glow) * 20px) rgba(79,216,255,.55);
+    transition: box-shadow .08s, transform .08s;
+    transform: scale(calc(1 + var(--glow) * .25));
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  body[data-state="thinking"] .r2 { animation-duration: 1.4s; }
+  body[data-state="thinking"] .r3 { animation-duration: .9s; }
+  body[data-state="listening"] .ring { border-color: var(--ok); }
+  body[data-state="listening"] .center { background: radial-gradient(circle, #eafff4 0%, var(--ok) 35%, rgba(93,255,176,.1) 70%); }
+  body[data-state="speaking"] .center { animation: pulse .5s ease-in-out infinite alternate; }
+  body[data-state="boot"] .ring { opacity: .25; }
+  @keyframes pulse { to { transform: scale(1.18); } }
+
+  #status { text-align: center; flex: none; margin-top: -6px; }
+  #state { font: 600 13px Consolas, monospace; letter-spacing: .3em; color: var(--cyan); text-transform: uppercase; }
+  #detail { color: var(--muted); font-size: 12.5px; min-height: 18px; padding: 0 16px; }
+
+  /* ---------- chat ---------- */
+  #log {
+    flex: 1; overflow-y: auto; margin: 10px 12px 0; padding: 8px 4px;
+    display: flex; flex-direction: column; gap: 8px; user-select: text;
+    mask-image: linear-gradient(transparent 0, #000 24px);
+  }
+  #log::-webkit-scrollbar { width: 6px; }
+  #log::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
+  .msg { max-width: 88%; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); white-space: pre-wrap; word-wrap: break-word; }
+  .msg.user { align-self: flex-end; background: rgba(79,216,255,.12); }
+  .msg.alisai { align-self: flex-start; background: var(--panel); }
+  .msg.alisai::before { content: "ALISAI"; display: block; font: 600 10px Consolas, monospace; letter-spacing: .2em; color: var(--cyan-dim); margin-bottom: 2px; }
+  .msg.system { align-self: center; max-width: 95%; font: 12px Consolas, monospace; color: var(--muted); border-style: dashed; }
+
+  /* ---------- skill in attesa ---------- */
+  #pending { margin: 8px 12px 0; display: none; padding: 8px 10px; border: 1px solid var(--warn); border-radius: 10px; background: rgba(255,181,71,.07); }
+  #pending b { color: var(--warn); font: 600 11px Consolas, monospace; letter-spacing: .15em; }
+  .skill { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+  .skill span { flex: 1; font-family: Consolas, monospace; }
+
+  /* ---------- input ---------- */
+  footer { display: flex; gap: 8px; padding: 12px; flex: none; }
+  #input {
+    flex: 1; min-width: 0; background: rgba(5,20,30,.8); color: var(--text); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 12px; font: inherit; outline: none;
+  }
+  #input:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(79,216,255,.12); }
+  button {
+    background: rgba(79,216,255,.1); color: var(--cyan); border: 1px solid var(--line); border-radius: 10px;
+    padding: 0 12px; font: 600 12px "Segoe UI", sans-serif; cursor: pointer; min-height: 38px;
+  }
+  button:hover { background: rgba(79,216,255,.2); border-color: var(--cyan); }
+  button.icon { width: 42px; padding: 0; font-size: 17px; }
+  button.off { color: var(--danger); border-color: rgba(255,93,108,.4); }
+  button.small { min-height: 28px; padding: 0 10px; font-size: 11.5px; }
+  button.ok { color: var(--ok); border-color: rgba(93,255,176,.4); }
+  button.no { color: var(--danger); border-color: rgba(255,93,108,.4); }
+
+  /* ---------- conferma ---------- */
+  #confirm { position: fixed; inset: 0; display: none; place-items: center; background: rgba(0,0,0,.6); backdrop-filter: blur(3px); }
+  #confirm .box { width: min(340px, 90vw); padding: 18px; border: 1px solid var(--warn); border-radius: 14px; background: #08151f; }
+  #confirm h3 { margin: 0 0 8px; font: 600 12px Consolas, monospace; letter-spacing: .2em; color: var(--warn); }
+  #confirm p { margin: 0 0 14px; word-break: break-word; }
+  #confirm .row { display: flex; gap: 8px; justify-content: flex-end; }
+</style>
+</head>
+<body data-state="boot">
+  <header><span class="brand">AlisAI</span><span id="clock">--:--</span></header>
+
+  <div id="core" title="Clic per interrompere la voce">
+    <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="ring r4"></div>
+    <div class="center"></div>
+  </div>
+  <div id="status"><div id="state">avvio</div><div id="detail">inizializzazione…</div></div>
+
+  <div id="pending"><b>NUOVE SKILL DA APPROVARE</b><div id="pending-list"></div></div>
+  <div id="log"></div>
+
+  <footer>
+    <button id="mic" class="icon" title="Microfono on/off">🎙</button>
+    <input id="input" placeholder="Scrivi a AlisAI… (/aiuto per i comandi)" autocomplete="off">
+    <button id="send">Invia</button>
+  </footer>
+
+  <div id="confirm"><div class="box">
+    <h3>CONFERMA RICHIESTA</h3><p id="confirm-text"></p>
+    <div class="row"><button class="no" id="c-no">Annulla</button><button class="ok" id="c-yes">Conferma</button></div>
+  </div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const STATES = { boot: "avvio", idle: "in attesa", listening: "ascolto", thinking: "elaborazione", speaking: "parlo" };
+let level = 0;
+
+function add(role, text) {
+  const d = document.createElement("div");
+  d.className = "msg " + role;
+  d.textContent = text;
+  $("log").appendChild(d);
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+function renderPending(list) {
+  $("pending").style.display = list.length ? "block" : "none";
+  $("pending-list").innerHTML = "";
+  for (const name of list) {
+    const row = document.createElement("div");
+    row.className = "skill";
+    row.innerHTML = `<span></span><button class="small ok">Approva</button><button class="small no">Rifiuta</button>`;
+    row.querySelector("span").textContent = name;
+    row.querySelector(".ok").onclick = () => api().approve(name);
+    row.querySelector(".no").onclick = () => api().reject(name);
+    $("pending-list").appendChild(row);
+  }
+}
+
+window.hud = {
+  event(e) {
+    switch (e.type) {
+      case "state":
+        document.body.dataset.state = e.state;
+        $("state").textContent = STATES[e.state] || e.state;
+        $("detail").textContent = e.detail || "";
+        break;
+      case "message": add(e.role, e.text); break;
+      case "level": level = Math.max(level, e.value); break;
+      case "info":
+        add("system", `Cervello: ${e.brain}\n${e.tools} strumenti` + (e.skills.length ? ` · skill: ${e.skills.join(", ")}` : ""));
+        renderPending(e.pending || []);
+        break;
+      case "pending":
+        renderPending(e.pending || []);
+        if (e.new) add("system", `Nuova skill «${e.new}» in attesa: ${e.description || ""}`);
+        break;
+      case "confirm":
+        $("confirm-text").textContent = e.prompt;
+        $("confirm").style.display = "grid";
+        break;
+      case "confirm_close": $("confirm").style.display = "none"; break;
+      case "notify":
+        try { new Notification("AlisAI", { body: e.text }); } catch (_) {}
+        break;
+    }
+  }
+};
+
+const api = () => window.pywebview.api;
+function send() {
+  const t = $("input").value.trim();
+  if (!t) return;
+  $("input").value = "";
+  api().send(t);
+}
+$("send").onclick = send;
+$("input").addEventListener("keydown", e => { if (e.key === "Enter") send(); });
+$("mic").onclick = async () => { const on = await api().toggle_mic(); $("mic").classList.toggle("off", !on); };
+$("core").onclick = () => api().stop_speaking();
+$("c-yes").onclick = () => { $("confirm").style.display = "none"; api().confirm(true); };
+$("c-no").onclick = () => { $("confirm").style.display = "none"; api().confirm(false); };
+
+// animazione livello microfono + orologio
+(function tick() {
+  level *= 0.85;
+  document.documentElement.style.setProperty("--glow", Math.min(1, level).toFixed(3));
+  requestAnimationFrame(tick);
+})();
+setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }); }, 1000);
+
+window.addEventListener("pywebviewready", () => api().ready());
+$("input").focus();
+</script>
+</body>
+</html>

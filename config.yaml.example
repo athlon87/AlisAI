@@ -1,0 +1,60 @@
+# ============================================================
+#  Configurazione di AlisAI
+#  Modifica i valori e riavvia AlisAI.
+# ============================================================
+
+nome_utente: "Il tuo nome"     # come AlisAI ti chiama
+citta: "La tua città"          # città predefinita per il meteo
+
+# ---- Cervello -----------------------------------------------
+# modalita: "ibrido" (locale + Claude per le cose difficili),
+#           "locale" (solo Ollama), "claude" (solo Claude)
+cervello:
+  modalita: "ibrido"
+  ollama_url: "http://localhost:11434"
+  ollama_modello: "qwen3:8b"
+  ollama_ragionamento: true    # più affidabile nell'usare gli strumenti, ~2-3 s più lento
+  soglia_uso_gpu: 20           # sopra questo uso 3D (giochi) la scheda video non viene usata; poi resta occupata per 2 minuti
+  claude_modello: "claude-opus-5-5"
+  claude_effort: "medium"      # low | medium | high
+  # La chiave API va nella variabile d'ambiente ANTHROPIC_API_KEY
+  # (oppure nel file .env accanto a questo file).
+  max_turni_memoria: 12        # quanti scambi recenti ricordare nella conversazione
+
+# ---- Voce ---------------------------------------------------
+voce:
+  attiva: true
+  wake_word: "alisa"      # parola di attivazione (openWakeWord)
+  soglia_wake: 0.5             # 0-1: sopra questa si attiva subito
+  soglia_candidato: 0.03       # sopra questa Whisper controlla se hai detto "AlisAI" (anche all'italiana)
+  whisper_modello: "large-v3-turbo"   # tiny | base | small | medium | large-v3-turbo
+  whisper_device: "auto"       # auto | cuda | cpu
+  whisper_compute: "int8_float16"   # metà VRAM rispetto a float16, stessa qualità
+  lingua: "it"
+  tts: "piper"                 # piper | sapi (voce di Windows)
+  piper_voce: "voci/it_IT-paola-medium.onnx"
+  velocita: 1.0                # 0.8 = più veloce, 1.2 = più lento
+  microfono: null              # null = predefinito, oppure nome/indice dispositivo
+  silenzio_fine_frase: 0.9     # secondi di silenzio per chiudere la frase
+
+# ---- Server di casa -----------------------------------------
+# Il PC si collega al cuore di AlisAI sul server Unraid. Se non è
+# raggiungibile, AlisAI parte da solo sul PC (modalità autonoma).
+# Il token va in .env come ALISAI_TOKEN (lo stesso del server).
+server:
+  attivo: true
+  url: "ws://192.168.1.50:8765/ws"   # indirizzo del tuo server di casa
+
+# ---- Domotica (Home Assistant) ------------------------------
+# Usata solo in modalità autonoma: con il server attivo la domotica
+# la gestisce il server (vedi server/config.yaml).
+home_assistant:
+  url: "http://192.168.1.50:8123"   # indirizzo di Home Assistant, se lo usi
+  # Token: variabile d'ambiente HA_TOKEN o file .env
+
+# ---- Interfaccia --------------------------------------------
+interfaccia:
+  finestra: true
+  larghezza: 460
+  altezza: 760
+  sempre_in_primo_piano: false

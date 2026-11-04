@@ -1,0 +1,54 @@
+# ============================================================
+#  AlisAI 1.6b - configurazione (versione per un solo PC)
+#  Le scelte della procedura guidata stanno in dati\config_utente.yaml e hanno la precedenza su questo file.
+# ============================================================
+nome_utente: "Amico"
+citta: "Roma"
+personalita: "stark"          # stark (sarcastica) | dolce | sobria
+
+server:
+  nome: "Questo PC"
+  porta: 8765
+  host: "127.0.0.1"           # solo questo computer (privacy)
+  standalone: true
+  moduli: ["web", "memoria", "casa", "apprendimento", "tecnico", "domotica", "toolkit"]
+
+cervello:
+  modalita: "ibrido"
+  ollama_server_url: "http://127.0.0.1:11434"
+  ollama_server_modello: "qwen3:4b-instruct"
+  ollama_server_ragionamento: false
+  etichetta_locale: "Questo PC (GPU)"
+  tier_locale: "grande"
+  cpu_attiva: false
+  claude_uso: "off"           # off | chiedi | auto (serve ANTHROPIC_API_KEY nel file .env)
+  claude_privacy: true        # a Claude va solo la domanda attuale
+  claude_modello: "claude-opus-5-5"
+  tieni_in_memoria: "3m"
+  tieni_in_memoria_server: "3m"
+  max_turni_memoria: 12
+
+voce:
+  whisper_modello: "small"
+  whisper_device: "cpu"
+  whisper_compute: "int8"
+  lingua: "it"
+  tts: "kokoro"
+  kokoro_voce: "if_sara"
+  piper_voce: "voci/it_IT-paola-medium.onnx"
+  velocita: 1.0
+
+home_assistant:
+  url: ""
+  assist_veloce: true
+
+monitor:
+  attivo: false
+palestra:
+  attiva: no   # sul PC singolo l'allenamento notturno e' spento (si puo' accendere dalle Impostazioni)
+archivio:
+  attivo: false
+
+avvio:
+  browser: "predefinito"   # predefinito | msedge | chrome | firefox | brave | vivaldi | opera
+  finestra_app: true        # true = finestra senza barra del browser; false = scheda normale

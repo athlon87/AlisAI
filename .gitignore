@@ -1,0 +1,40 @@
+# Dati, segreti e cartelle enormi: non vanno né in un repository né nell'indice di un agente
+.env
+config.yaml
+server/config.yaml
+dati/
+voci/
+.venv/
+strumenti/
+android/app/build/
+android/.gradle/
+__pycache__/
+*.pyc
+*.log
+*.tmp
+*.part
+*.db
+*.sqlite
+token*.txt
+account.json
+# Cartelle di prova e costruzione
+_prova_alisai/
+_ui_test/
+_ext_test/
+# Impostazioni locali degli strumenti
+.claude/settings.local.json
+
+# Android: dipendenze e compilazioni si rigenerano
+node_modules/
+android/**/build/
+android/**/.gradle/
+*.apk
+*.aab
+*.keystore
+*.jks
+local.properties
+
+# Eseguibili e archivi (si rigenerano con server\costruisci_avvio.ps1)
+*.exe
+*.zip
+desktop.ini

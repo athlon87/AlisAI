@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AlisAI · Configurazione iniziale</title>
+<link rel="icon" type="image/png" href="/brand/favicon.png"><link rel="shortcut icon" href="/brand/alisai.ico">
+<style>
+  :root { --c: #4fd8ff; --c-rgb: 79, 216, 255; --bg: #02060b; --text: #d6f3ff; --ok: #5dffb0; --warn: #ffb547; --mono: "Consolas", "SF Mono", monospace; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: radial-gradient(ellipse at 50% 0%, #0b2233, var(--bg) 62%); color: var(--text); font: 400 16px/1.55 "Segoe UI", system-ui, sans-serif; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 28px 22px 100px; }
+  h1 { margin: 0; font: 800 30px/1.1 "Segoe UI", sans-serif; letter-spacing: .22em; color: var(--c); text-shadow: 0 0 18px rgba(var(--c-rgb), .6); }
+  h1 small { display: block; margin-top: 6px; font: 400 12px var(--mono); letter-spacing: .12em; opacity: .7; color: var(--text); text-shadow: none; }
+  h2 { margin: 26px 0 6px; font: 700 22px "Segoe UI", sans-serif; color: var(--c); }
+  p.sub { margin: 0 0 18px; opacity: .8; }
+  .steps { display: flex; gap: 6px; margin: 22px 0 6px; }
+  .steps i { flex: 1; height: 4px; border-radius: 2px; background: rgba(var(--c-rgb), .15); }
+  .steps i.on { background: var(--c); box-shadow: 0 0 10px rgba(var(--c-rgb), .8); }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .card { position: relative; padding: 16px 18px; border: 1px solid rgba(var(--c-rgb), .3); border-radius: 14px; background: rgba(8, 28, 44, .6); transition: .2s; }
+  .pick { cursor: pointer; } .pick:hover { border-color: var(--c); }
+  .pick.sel { border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 0 22px rgba(var(--c-rgb), .35); background: rgba(var(--c-rgb), .1); }
+  .card b { display: block; font-size: 17px; }
+  .card em { font: normal 12px var(--mono); color: var(--c); letter-spacing: .08em; }
+  .card p { margin: 6px 0 0; font-size: 14px; opacity: .85; }
+  .tag { position: absolute; top: -9px; right: 12px; padding: 2px 8px; border-radius: 10px; font: 700 10px var(--mono); letter-spacing: .1em; background: var(--ok); color: #012; }
+  .tag.w { background: var(--warn); }
+  .hw { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+  .hw span { padding: 6px 12px; border-radius: 20px; border: 1px solid rgba(var(--c-rgb), .4); font: 13px var(--mono); background: rgba(var(--c-rgb), .08); }
+  label { display: block; margin: 14px 0 4px; font: 700 12px var(--mono); letter-spacing: .12em; color: var(--c); }
+  input[type=text], input[type=password] { width: 100%; padding: 11px 14px; border-radius: 10px; border: 1px solid rgba(var(--c-rgb), .4); background: rgba(0, 10, 18, .7); color: var(--text); font: 16px "Segoe UI", sans-serif; }
+  input:focus { outline: none; border-color: var(--c); box-shadow: 0 0 0 2px rgba(var(--c-rgb), .25); }
+  button { padding: 11px 22px; border-radius: 10px; border: 1px solid var(--c); background: rgba(var(--c-rgb), .15); color: var(--c); font: 700 14px "Segoe UI", sans-serif; letter-spacing: .06em; cursor: pointer; }
+  button:hover { background: rgba(var(--c-rgb), .3); }
+  button.p { background: var(--c); color: #012; } button.g { border-color: rgba(var(--c-rgb), .3); color: var(--text); background: transparent; }
+  button:disabled { opacity: .4; cursor: default; }
+  .nav { position: fixed; left: 0; right: 0; bottom: 0; padding: 14px 22px; display: flex; background: linear-gradient(transparent, #02060b 40%); }
+  .nav > div { max-width: 936px; width: 100%; margin: 0 auto; display: flex; justify-content: space-between; }
+  .bar { height: 12px; border-radius: 6px; background: rgba(var(--c-rgb), .15); overflow: hidden; margin-top: 10px; }
+  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--c), var(--ok)); transition: width .4s; }
+  .cons { margin: 6px 0 16px; padding: 14px 16px; border: 1px solid rgba(var(--c-rgb), .55); border-radius: 12px; background: rgba(var(--c-rgb), .07); font-size: 14px; line-height: 1.5; }
+  .cons ul { margin: 8px 0 10px 18px; padding: 0; opacity: .9; } .cons li { margin: 3px 0; } .cons .az { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .cons .ok { color: var(--ok); font-weight: 700; } .cons small { opacity: .7; }
+  .note { margin-top: 12px; padding: 10px 14px; border-left: 3px solid var(--warn); background: rgba(255, 181, 71, .08); font-size: 14px; }
+  .ok { border-left-color: var(--ok); background: rgba(93, 255, 176, .08); }
+  .meter { height: 8px; border-radius: 4px; background: rgba(var(--c-rgb), .15); margin-top: 8px; overflow: hidden; } .meter i { display: block; height: 100%; background: var(--c); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .lvl { flex: 1; min-width: 160px; height: 10px; border-radius: 5px; background: rgba(var(--c-rgb), .15); overflow: hidden; } .lvl i { display: block; height: 100%; width: 0; background: var(--ok); }
+  .sw { width: 34px; height: 34px; border-radius: 50%; }
+  .step { display: none; } .step.on { display: block; animation: in .35s ease; }
+  @keyframes in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .chk { display: flex; gap: 10px; align-items: flex-start; margin-top: 18px; cursor: pointer; } .chk input { margin-top: 5px; width: 18px; height: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AlisAI <small>assistente personale con intelligenza artificiale · 1.6b · CONFIGURAZIONE INIZIALE</small></h1>
+  <div class="steps" id="steps"></div>
+
+  <section class="step on" data-s="0">
+    <img src="/brand/logo.jpg" alt="AlisAI" style="display:block;width:min(340px,80%);margin:0 auto -6px;-webkit-mask-image:radial-gradient(circle,#000 52%,transparent 72%);mask-image:radial-gradient(circle,#000 52%,transparent 72%)">
+    <h2>Ciao! Io sono Alisa.</h2>
+    <p class="sub">Un'assistente personale che gira <b>sul tuo computer</b>: i tuoi dati restano qui. In un paio di minuti la adatti a te. Ecco cosa sa fare e di cosa ha bisogno.</p>
+    <div class="hw" id="hw"><span>Controllo del computer…</span></div>
+    <div class="cons" id="consiglio" style="display:none"></div>
+    <div class="grid">
+      <div class="card"><em>CHIACCHIERARE E AIUTARTI</em><b>Domande, idee, testi</b><p>Risponde in italiano, anche a voce, con un modello IA locale: nessun abbonamento.</p><div class="meter"><i style="width:75%"></i></div><p><em>Risorse: VRAM / RAM (alta)</em></p></div>
+      <div class="card"><em>VOCE</em><b>Parla e ascolta</b><p>Riconoscimento vocale (Whisper) e voce naturale. Premi il microfono e parla.</p><div class="meter"><i style="width:30%"></i></div><p><em>Risorse: CPU, ~1 GB RAM</em></p></div>
+      <div class="card"><em>INTERNET</em><b>Meteo, notizie, ricerche</b><p>Cerca sul web quando serve e te lo riassume; puoi anche leggere le pagine dentro l'app.</p><div class="meter"><i style="width:10%"></i></div><p><em>Risorse: quasi nulle</em></p></div>
+      <div class="card"><em>PROMEMORIA E NOTE</em><b>Si ricorda per te</b><p>Promemoria, timer, note e cose che le chiedi di ricordare.</p><div class="meter"><i style="width:5%"></i></div><p><em>Risorse: nulle</em></p></div>
+      <div class="card"><em>CASA (FACOLTATIVO)</em><b>Home Assistant</b><p>Se hai Home Assistant accende luci, comanda dispositivi e risponde sulla casa.</p><div class="meter"><i style="width:5%"></i></div><p><em>Risorse: nulle</em></p></div>
+      <div class="card"><em>AVATAR</em><b>Il suo volto</b><p>Un'avatar animata, un orbe luminoso o il tuo: scegli tu, e puoi cambiarlo quando vuoi.</p><div class="meter"><i style="width:15%"></i></div><p><em>Risorse: poche</em></p></div>
+    </div>
+    <label style="margin-top:22px">PER COSA LA USI? <small style="opacity:.7;text-transform:none;letter-spacing:0">(salto i passi che non ti servono; puoi cambiare tutto dopo)</small></label>
+    <div class="grid" id="profili"></div>
+    <div id="nodo-form" style="display:none;margin-top:14px">
+      <div class="note"><b>Come funziona.</b> Questo PC diventa un <b>aiutante del server di AlisAI</b>: senza interfaccia, voce o microfono, parte con Windows e, quando il server ha una domanda difficile, gli presta la scheda video o il processore. Se in quel momento giochi, lavori o è fuori orario, si dichiara «occupato» e il server usa altro. Nessun dato resta su questo PC. Da fuori casa funziona con <b>Tailscale</b> (installalo qui e sul server, e usa il nome Tailscale del server).<br><br>
+        <b>Consigli.</b> Per un PC che usi anche per giocare: orario serale libero e «solo se nessuno lo usa da 10 minuti». Per un PC sempre acceso e di solito fermo: tutto il giorno, soglia scheda al 20%. Su un portatile: solo processore e una quota bassa, così non scalda.</div>
+      <div class="hw" id="nodo-hw"><span>Controllo il computer…</span></div>
+      <label>COSA PUÒ USARE DI QUESTO PC</label>
+      <div id="nodo-usa"><label class="chk"><input type="radio" name="nodo-usa" value="auto" checked><span><b>Quello che c'è, in automatico</b> (consigliato): scheda video se c'è, altrimenti il processore.</span></label>
+        <label class="chk"><input type="radio" name="nodo-usa" value="gpu"><span><b>Solo la scheda video</b>: il processore resta libero per te.</span></label>
+        <label class="chk"><input type="radio" name="nodo-usa" value="cpu"><span><b>Solo il processore</b>: la scheda video resta libera per i giochi (più lento).</span></label></div>
+      <label>QUANTO PROCESSORE PUÒ USARE: <b id="nodo-cpu-v">100%</b></label><input type="range" id="nodo-cpu" min="10" max="100" step="10" value="100">
+      <label>ORARIO IN CUI PUÒ AIUTARE: <b id="nodo-ora-v">sempre</b></label>
+      <label class="chk"><input type="checkbox" id="nodo-sempre" checked><span>Sempre, a qualsiasi ora</span></label>
+      <div id="nodo-ore" style="display:none"><small>Dalle</small><input type="range" id="nodo-da" min="0" max="23" step="1" value="8"><small>Alle</small><input type="range" id="nodo-a" min="0" max="23" step="1" value="23"></div>
+      <label>AIUTA SOLO SE NESSUNO USA IL PC DA: <b id="nodo-ina-v">non controllare</b></label><input type="range" id="nodo-inattivo" min="0" max="60" step="5" value="0"><small style="opacity:.7">0 = non controllare. Con 10, il nodo aiuta solo dopo 10 minuti senza mouse e tastiera.</small>
+      <label>SCHEDA VIDEO «IMPEGNATA» OLTRE IL: <b id="nodo-soglia-v">20%</b></label><input type="range" id="nodo-soglia" min="5" max="95" step="5" value="20"><small style="opacity:.7">Se un gioco o un video usa la scheda più di così, il nodo si ferma e libera la memoria.</small>
+      <label>MODELLO DA USARE</label><select id="nodo-mod"></select>
+      <div class="note" id="nodo-ol">Controllo Ollama…</div>
+      <div class="az"><button id="nodo-scarica" style="display:none">Scarica quello che serve</button></div>
+      <div class="bar" id="nodo-bar" style="display:none"><i id="nodo-pct" style="width:0%"></i></div>
+      <label>INDIRIZZO DEL SERVER DI ALISAI <small style="opacity:.7;text-transform:none;letter-spacing:0">(nome Tailscale, IP o link)</small></label><input type="text" id="nodo-server" placeholder="es. server.tuo-tailnet.ts.net  oppure  192.168.1.10:8765">
+      <label>CHIAVE DI ACCESSO DEL SERVER</label><input type="password" id="nodo-chiave" placeholder="la stessa che usi per entrare in AlisAI" autocomplete="off">
+      <label>NOME DI QUESTO PC <small style="opacity:.7;text-transform:none;letter-spacing:0">(facoltativo)</small></label><input type="text" id="nodo-nome" placeholder="es. PC di Giada" maxlength="40">
+      <div id="nodo-s" class="note" style="display:none"></div>
+    </div>
+    <div class="note">È una versione <b>beta</b>: se qualcosa non va, dillo a chi te l'ha data. Puoi cambiare tutto più tardi (tasti PERSONALIZZA e AVATAR nell'app, oppure <i>RIFAI_CONFIGURAZIONE.cmd</i>).</div>
+    <p style="text-align:center;opacity:.6;font-size:12px;margin:18px 0 0">AlisAI 1.6b (beta) · sviluppata da <b>DannyDanno</b> · © 2026 · <a href="https://github.com/athlon87/AlisAI/issues" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">segnalazioni su GitHub</a></p>
+  </section>
+
+  <section class="step" data-s="1">
+    <h2>Come ti chiamo?</h2><p class="sub">Userò il tuo nome per rivolgermi a te.</p>
+    <label>IL TUO NOME</label><input type="text" id="nome" placeholder="es. Marco" maxlength="30">
+    <label>LA TUA CITTÀ (PER IL METEO)</label><input type="text" id="citta" placeholder="es. Milano" maxlength="40">
+  </section>
+
+  <section class="step" data-s="2">
+    <h2>Scegli il cervello (il modello di IA)</h2>
+    <p class="sub">Più è grande, più è brava (ma più lenta e più pesante). Ti consiglio quello adatto al tuo computer; puoi cambiare idea quando vuoi.</p>
+    <div class="grid" id="modelli"></div>
+    <div class="note" id="nota-ollama" style="display:none"></div>
+  </section>
+
+  <section class="step" data-s="3">
+    <h2>Funzioni extra da scaricare</h2>
+    <p class="sub">AlisAI funziona già con le cose essenziali. Qui scegli cosa aggiungere: ogni voce dice <b>cosa ottieni</b> e <b>cosa perdi se non la prendi</b>. Se cambi idea, potrai aggiungere o togliere tutto più avanti da <b>Impostazioni → Avanzate → Componenti</b>. Tocca una scheda per sceglierla.</p>
+    <div id="comp-spazio" class="note"></div>
+    <div id="comp-box"></div>
+    <label style="margin-top:22px">RICONOSCIMENTO DELLA TUA VOCE (quando parli)</label>
+    <p class="sub" style="margin-top:4px">Si scarica alla fine. Più è preciso, più pesa e più è lento senza scheda video.</p>
+    <div class="grid" id="whisper"></div>
+  </section>
+
+  <section class="step" data-s="4">
+    <h2>Scegli la voce</h2><p class="sub">Premi ▶ per ascoltarle: la prima volta ci mette qualche secondo. Più avanti, da <b>IMPOSTAZIONI → Voice Studio</b>, puoi riascoltarle, regolare la velocità e registrare un campione della tua voce.</p>
+    <div class="grid" id="voci"></div>
+  </section>
+
+  <section class="step" data-s="5">
+    <h2>Scegli il suo aspetto</h2><p class="sub">Puoi cambiarlo quando vuoi dal tasto AVATAR, e aggiungere altri avatar tuoi (immagini, video o fotogrammi animati).</p>
+    <div class="grid" id="avatar"></div>
+    <div id="avatar-up" style="display:none"><label>CARICA LA TUA IMMAGINE (PNG, JPG, WEBP, GIF) O VIDEO (MP4, WEBM)</label><input type="file" id="avfile" accept=".png,.jpg,.jpeg,.webp,.gif,.mp4,.webm,.zip" style="color:var(--text)"><div id="avst" style="margin-top:6px;font-size:13px;opacity:.8"></div></div>
+  </section>
+
+  <section class="step" data-s="6">
+    <h2>Carattere e colori</h2><p class="sub">Come vuoi che ti parli, e di che colore è la sua interfaccia.</p>
+    <div class="grid" id="stili"></div>
+    <label style="margin-top:22px">COLORE DELL'INTERFACCIA</label>
+    <div class="grid" id="temi"></div>
+    <label style="margin-top:22px">STILE DELL'INTERFACCIA</label>
+    <div id="stile-ui" style="display:grid;gap:10px">
+      <label class="chk"><input type="radio" name="stileui" value="basico"><span><b>📄 Minimal (for work)</b> · solo conversazione, nessun effetto: leggero e sobrio, ideale per lavorare in ufficio.</span></label>
+      <label class="chk"><input type="radio" name="stileui" value="medio"><span><b>✨ Medio</b> · chat con la situazione in alto e un piccolo avatar, effetti moderati.</span></label>
+      <label class="chk"><input type="radio" name="stileui" value="completo" checked><span><b>🧠 Completo</b> · tutto attivo: avatar, cervello 3D animato, Sinapsi, pannelli. Il più bello, ma più pesante.</span></label>
+    </div>
+    <label style="margin-top:22px">APRI ALISAI CON</label>
+    <select id="browser" style="width:100%;padding:11px;border-radius:10px;background:#04101a;color:var(--text);border:1px solid rgba(var(--c-rgb),.4)"></select>
+    <label class="chk" style="margin-top:10px"><input type="checkbox" id="fapp" checked><span><b>Come finestra a sé</b> (senza barra degli indirizzi, come un programma). Se togli la spunta si apre come scheda normale.</span></label>
+    <label class="chk"><input type="checkbox" id="imp-dopo"><span><b>Apri subito le IMPOSTAZIONI avanzate</b><br><span style="opacity:.75;font-size:14px">Voce, Voice Studio, accelerazione (AUTO sceglie da sola la migliore), leggerezza, modelli. Le trovi sempre in alto a destra, alla voce IMPOSTAZIONI: puoi rifare qui ogni scelta del wizard.</span></span></label>
+    <label class="chk"><input type="checkbox" id="leggera"><span><b>Modalità leggera</b><br><span style="opacity:.75;font-size:14px">Meno effetti e animazioni: consigliata se il computer è lento o non ha una scheda video dedicata. Si cambia anche dopo.</span></span></label>
+  </section>
+
+  <section class="step" data-s="7">
+    <h2>Usarla anche fuori casa</h2>
+    <p class="sub">Se lasci il PC acceso a casa, puoi usare AlisAI anche dall'ufficio o dal telefono. È <b>facoltativo</b> e si cambia quando vuoi da <b>Impostazioni → Avanzate → Accesso da fuori</b>. In ogni caso per entrare serve la chiave di accesso di AlisAI.</p>
+    <div class="grid" id="accessi"></div>
+    <div class="note" id="accesso-nota" style="display:none"></div>
+  </section>
+
+  <section class="step" data-s="8">
+    <h2>Servizi e app collegate</h2>
+    <p class="sub">Cose a cui Alisa può accedere, se vuoi. Sono <b>tutte facoltative</b> e le ritrovi sempre in <b>Impostazioni → Account</b>. Tocca una scheda per vedere come si fa e inserire i dati; chi non ti serve lascialo stare.</p>
+    <div class="grid" id="collegamenti"></div>
+    <div class="note">Le chiavi e i token restano solo su questo computer (file protetto), mai in chat e mai inviati ad altri.</div>
+  </section>
+
+  <div id="coll-modal" style="display:none;position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.7);align-items:center;justify-content:center;padding:16px">
+    <div class="card" style="max-width:560px;width:100%;max-height:90vh;overflow:auto;background:#06141f">
+      <h2 id="cm-t" style="margin-top:0"></h2>
+      <ol id="cm-g" style="padding-left:20px;line-height:1.55;font-size:15px"></ol>
+      <a id="cm-l" target="_blank" rel="noopener" style="color:var(--c);font-size:14px"></a>
+      <div id="cm-c" style="margin-top:12px"></div>
+      <div class="row"><button class="p" id="cm-ok">Salva questa scelta</button><button class="g" id="cm-no">Non lo voglio</button></div>
+    </div>
+  </div>
+
+  <section class="step" data-s="9">
+    <h2>Privacy e IA esterna (facoltativa)</h2><p class="sub">Tutto funziona già senza internet per l'intelligenza. Se vuoi, puoi aggiungere altro.</p>
+    <div style="border:2px solid var(--c);border-radius:14px;padding:16px 18px;margin:14px 0 24px;background:rgba(var(--c-rgb),.08)">
+      <div style="font:700 18px var(--ui);color:var(--c);letter-spacing:.04em">⭐ DIVENTA BETA TESTER DI ALISA</div>
+      <p style="margin:8px 0 12px;font-size:15px;line-height:1.5">Così aiuti Alisa a diventare migliore e più performante: quando qualcosa non va, chi la sta costruendo può capire perché e sistemarlo. Parte un breve riepilogo tecnico <b>già oscurato</b> (versione, errori e loro causa, più il commento che scrivi tu). <b>Mai</b> le tue conversazioni, i ricordi, i documenti, nomi, numeri o password. Il codice che ti identifica è casuale. Puoi vedere cosa parte prima di ogni invio e cambiare idea quando vuoi da Impostazioni → Avanzate → Segnalazioni.</p>
+      <label style="display:flex;gap:10px;align-items:flex-start;margin:8px 0;cursor:pointer;font-size:15px"><input type="radio" name="seg" value="auto" style="width:20px;height:20px;margin-top:3px"><span><b>Sì, voglio aiutare Alisa</b> (consigliato)<br><small style="opacity:.8">Se AlisAI si blocca o un errore si ripete, manda da sola il riepilogo (al massimo uno all'ora).</small></span></label>
+      <label style="display:flex;gap:10px;align-items:flex-start;margin:8px 0;cursor:pointer;font-size:15px"><input type="radio" name="seg" value="manuale" checked style="width:20px;height:20px;margin-top:3px"><span><b>Solo quando decido io</b><br><small style="opacity:.8">Non parte niente, a meno che tu prema «Segnala un problema».</small></span></label>
+      <label style="display:flex;gap:10px;align-items:flex-start;margin:8px 0;cursor:pointer;font-size:15px"><input type="radio" name="seg" value="no" style="width:20px;height:20px;margin-top:3px"><span><b>No, grazie</b><br><small style="opacity:.8">Non invio mai niente.</small></span></label>
+      <p style="margin:10px 0 0;font-size:12px;opacity:.7">AlisAI controlla anche, una volta ogni tanto, se è uscita una nuova versione: è solo una richiesta al server, non invia nulla di tuo.</p>
+    </div>
+    <label>INTELLIGENZA ESTERNA (FACOLTATIVA) — per le domande difficili, oltre al cervello sul tuo PC</label>
+    <div class="grid" id="cloud"></div>
+    <div id="cloud-box" style="display:none">
+      <div class="note" id="cloud-nota"></div>
+      <label>COME LA USO</label><div class="grid" id="cloud-uso"></div>
+      <div id="cloud-url-box" style="display:none"><label>INDIRIZZO DEL SERVIZIO</label><input type="text" id="curl" placeholder="https://…/v1"></div>
+      <label>CHIAVE API (RESTA SOLO SU QUESTO PC, NEL FILE .env)</label><input type="password" id="ckey" placeholder="incolla qui la chiave" autocomplete="off">
+      <div class="row"><button class="g" id="cloud-test">Verifica la chiave e scegli il modello</button><span id="cloud-s" style="font-size:14px"></span></div>
+      <div id="cloud-mod-box" style="display:none"><label>MODELLO</label><select id="cmod" style="width:100%;padding:11px;border-radius:10px;background:#04101a;color:var(--text);border:1px solid rgba(var(--c-rgb),.4)"></select></div>
+    </div>
+    <label style="margin-top:22px">HERMES AGENT (FACOLTATIVO) — un secondo assistente sul tuo server di casa</label>
+    <div class="note">Solo se hai installato <b>Hermes Agent</b> su un tuo server (anche con Docker): scrivi qui indirizzo e chiave e lo userai dicendo «chiedi a Hermes». Gli arriva soltanto la domanda: mai i tuoi ricordi, i dati di casa o gli strumenti del PC. Resta in rete di casa, mai su Internet. Se non ce l'hai, lascia vuoto: lo puoi aggiungere dopo da Impostazioni → Hermes.</div>
+    <input type="text" id="hmu" placeholder="Indirizzo, es. http://192.168.1.10:8642/v1"><div style="height:8px"></div>
+    <input type="password" id="hmk" placeholder="Chiave API di Hermes (la stessa di API_SERVER_KEY)" autocomplete="off">
+    <div class="row"><button class="g" id="hm-test">Prova il collegamento</button><span id="hm-s" style="font-size:14px"></span></div>
+    <label style="margin-top:22px">HOME ASSISTANT (FACOLTATIVO)</label>
+    <input type="text" id="hau" placeholder="Indirizzo, es. http://192.168.1.50:8123 oppure homeassistant.local:8123"><div style="height:8px"></div>
+    <input type="password" id="hat" placeholder="Token di accesso a lungo termine (Profilo → Sicurezza → Crea token)" autocomplete="off">
+    <div class="row"><button class="g" id="ha-test">Prova il collegamento</button><span id="ha-s" style="font-size:14px"></span></div>
+    <label style="margin-top:22px">PROVA IL MICROFONO</label>
+    <div class="row"><button class="g" id="mic-test">🎙 Prova</button><div class="lvl"><i id="lvl"></i></div><span id="mic-s" style="font:13px var(--mono);opacity:.8"></span></div>
+  </section>
+
+  <section class="step" data-s="10">
+    <h2>Tutto pronto</h2>
+    <p class="sub" id="riepilogo"></p>
+    <div id="fine-box" class="card" style="display:none">
+      <b id="fase">Preparo…</b>
+      <div class="bar"><i id="pct"></i></div>
+      <p id="fase-d" style="font-size:13px;opacity:.75"></p>
+      <div class="row"><button id="ripr" style="display:none">Riprova</button><button id="oll" class="g" style="display:none">Installa Ollama</button></div>
+    </div>
+  </section>
+</div>
+
+<div class="nav"><div><button class="g" id="ind">← Indietro</button><button class="p" id="avanti">Avanti →</button></div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+document.addEventListener("change", e => { if (e.target && e.target.name === "seg") S.segnala = e.target.value; });
+const S = { solo_principale: true, profilo: "completo", segnala: "manuale", nome: "", citta: "", modello: "", ragionamento: false, voce: "sara", avatar: "alisa", personalita: "stark", tema: "azzurro", cloud: "nessuno", cloud_uso: "chiedi", leggera: false };
+let step = 0, info = null, aud = null, infoModelli = null;
+const N = 11;
+// Profili d'uso: decidono quali passi mostrare (i passi saltati restano ai valori consigliati, cambiabili poi dalle Impostazioni).
+// Passi: 0 benvenuto · 1 nome · 2 cervello · 3 funzioni extra · 4 voce · 5 volto · 6 carattere · 7 fuori casa · 8 servizi collegati · 9 privacy/IA esterna · 10 fine
+const PROFILI = [
+  { id: "completo", nome: "Computer potente, uso personale", nascosti: [], txt: "Tutti i passi: cervello, voce, volto, funzioni extra da scaricare, accesso da fuori e servizi collegati." },
+  { id: "leggero", nome: "Portatile o PC leggero", nascosti: [3, 7], txt: "Solo l'essenziale e modalità leggera: salto le funzioni extra pesanti e l'accesso da fuori." },
+  { id: "nodo", nome: "Aiuto al server (nodo del cluster)", nascosti: [1, 2, 3, 4, 5, 6, 7, 8, 9], txt: "Questo PC non si usa come assistente: presta la sua potenza al server di AlisAI, parte con Windows e si regola da solo." },
+  { id: "casa", nome: "Casa smart e uso da fuori", nascosti: [3, 5], txt: "Si parte dalla domotica, dai servizi collegati e dall'accesso da fuori: salto le funzioni extra e la scelta del volto (restano quelli consigliati)." },
+];
+const nascosti = () => (PROFILI.find(p => p.id === S.profilo) || PROFILI[0]).nascosti.concat(S.autoconf ? [2] : []);   // consiglio accettato: niente scelta del cervello
+const pad2 = n => String(n).padStart(2, "0");
+function nodoLimiti() {
+  const sempre = $("nodo-sempre").checked;
+  return { orario: sempre ? "" : `${pad2($("nodo-da").value)}:00-${pad2($("nodo-a").value)}:00`, inattivo_min: +$("nodo-inattivo").value || 0, soglia_gpu: +$("nodo-soglia").value || 20,
+    usa: (document.querySelector('input[name="nodo-usa"]:checked') || {}).value || "auto", cpu_pct: +$("nodo-cpu").value || 100 };
+}
+function nodoEtichette() {
+  $("nodo-cpu-v").textContent = $("nodo-cpu").value + "%"; $("nodo-soglia-v").textContent = $("nodo-soglia").value + "%";
+  $("nodo-ina-v").textContent = +$("nodo-inattivo").value ? $("nodo-inattivo").value + " minuti" : "non controllare";
+  $("nodo-ore").style.display = $("nodo-sempre").checked ? "none" : "block";
+  $("nodo-ora-v").textContent = $("nodo-sempre").checked ? "sempre" : `dalle ${pad2($("nodo-da").value)}:00 alle ${pad2($("nodo-a").value)}:00`;
+}
+let nodoT = null;
+async function nodoStato() {
+  const m = $("nodo-mod").value; let d; try { d = await (await fetch("/api/nodo/stato?modello=" + encodeURIComponent(m))).json(); } catch (_) { return; }
+  const l = d.lavoro || {}, inCorso = l.fase && !["", "pronto", "errore"].includes(l.fase);
+  $("nodo-bar").style.display = inCorso ? "block" : "none"; $("nodo-pct").style.width = (l.pct || 0) + "%";
+  $("nodo-ol").innerHTML = l.fase === "errore" ? "⚠ " + E(l.errore || "Non riuscito") : inCorso ? `Sto lavorando: ${E(l.fase)}${l.pct ? " · " + l.pct + "%" : ""}`
+    : (d.ollama ? "✓ Ollama è su questo PC." : "⚠ Ollama (il motore dei modelli) non è su questo PC.") + (d.modello ? ` ✓ Il modello ${E(m)} c'è.` : ` Il modello ${E(m)} non c'è ancora.`);
+  $("nodo-scarica").style.display = !inCorso && (!d.ollama || !d.modello) ? "inline-block" : "none";
+  if (!inCorso) { clearInterval(nodoT); nodoT = null; }
+}
+function nodoInit() {
+  if (!info) { setTimeout(nodoInit, 400); return; }   // la scansione del computer non è ancora arrivata
+  const p = info && info.consiglio, g = (info && info.gpu) || [];
+  $("nodo-hw").innerHTML = `<span><b>${info.piattaforma ? E(info.piattaforma) : "Questo PC"}</b>: ${g.length ? g.map(x => E(x.nome) + " · " + Math.round(x.vram_mb / 1024) + " GB").join(", ") : (info.gpu_altre || []).length ? E(info.gpu_altre.join(", ")) : "nessuna scheda video dedicata"} · ${info.ram_gb} GB RAM · ${info.cpu_thread} thread. ${g.length ? "Puoi offrire la scheda video." : "Offrirà il processore (più lento)."}</span>`;
+  if (!g.length) { const c = document.querySelector('input[name="nodo-usa"][value="gpu"]'); if (c) c.disabled = true; }
+  const mods = p ? [p.modello].concat(p.alternative || []) : ["qwen3:4b-instruct"];
+  if (!$("nodo-mod").options.length) $("nodo-mod").innerHTML = mods.map(x => `<option>${E(x)}</option>`).join("");
+  document.querySelectorAll("#nodo-form input[type=range], #nodo-sempre").forEach(i => i.oninput = nodoEtichette);
+  $("nodo-mod").onchange = nodoStato; nodoEtichette(); nodoStato();
+  $("nodo-scarica").onclick = async () => { await fetch("/api/nodo/prepara", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ modello: $("nodo-mod").value }) });
+    clearInterval(nodoT); nodoT = setInterval(nodoStato, 1500); nodoStato(); };
+}
+
+function salto(dir) { let s = step + dir; while (s > 0 && s < N - 1 && nascosti().includes(s)) s += dir; return Math.max(0, Math.min(N - 1, s)); }
+let COLL = [];
+async function caricaColl() {
+  try { COLL = await (await fetch("/api/wizard/collegamenti")).json(); } catch (_) { COLL = []; }
+  S.collegamenti = S.collegamenti || {};
+  $("collegamenti").innerHTML = COLL.map(c => {
+    const sc = S.collegamenti[c.id], info = !c.campi.length;
+    return `<div class="card pick ${sc ? "sel" : ""}" data-id="${c.id}">${sc ? `<span class="tag">SCELTO</span>` : ""}<b>${c.icona} ${c.nome}</b><p>${c.aiuto.split(/(?<=[.:])\s/)[0].slice(0, 150)}</p><p style="font-size:13px;opacity:.8">${info ? "Tocca per leggere come si fa" : sc ? "Tocca per modificare" : "Tocca per configurarlo"}</p></div>`; }).join("");
+  $("collegamenti").querySelectorAll(".pick").forEach(el => el.onclick = () => apriColl(COLL.find(x => x.id === el.dataset.id)));
+}
+function apriColl(c) {
+  const m = $("coll-modal"), vals = S.collegamenti[c.id] || {};
+  $("cm-t").textContent = c.icona + " " + c.nome;
+  $("cm-g").innerHTML = c.aiuto.split(/\s(?=\d\)\s)/).map(p => `<li>${p.replace(/^\d\)\s*/, "")}</li>`).join("");
+  $("cm-l").style.display = c.link ? "inline" : "none"; $("cm-l").href = c.link || "#"; $("cm-l").textContent = c.link ? "Apri la pagina utile ↗" : "";
+  $("cm-c").innerHTML = c.campi.map(f => `<label>${f.etichetta.toUpperCase()}</label><input type="${f.segreto ? "password" : "text"}" data-f="${f.id}" autocomplete="off" value="${(vals[f.id] || "").replace(/"/g, "&quot;")}">`).join("");
+  $("cm-ok").style.display = c.campi.length ? "" : "none"; $("cm-no").textContent = c.campi.length ? "Non lo voglio" : "Chiudi";
+  $("cm-ok").onclick = () => { const v = {}; $("cm-c").querySelectorAll("input").forEach(i => { if (i.value.trim()) v[i.dataset.f] = i.value.trim(); });
+    if (Object.keys(v).length) S.collegamenti[c.id] = v; else delete S.collegamenti[c.id]; m.style.display = "none"; caricaColl(); };
+  $("cm-no").onclick = () => { delete S.collegamenti[c.id]; m.style.display = "none"; caricaColl(); };
+  m.style.display = "flex";
+}
+const MODELLI = [
+  { id: "qwen3:1.7b", nome: "Minimo", gb: 1.4, vram: 0, rag: false, txt: "Solo per computer molto limitati (poca RAM, niente scheda video). Risponde, ma sbaglia spesso e usa male gli strumenti (meteo, promemoria): meglio un servizio esterno gratuito." },
+  { id: "qwen3:4b-instruct", nome: "Leggero", gb: 2.6, vram: 4, rag: false, txt: "Veloce anche su computer modesti. Ragiona meno a fondo." },
+  { id: "qwen3:8b", nome: "Equilibrato", gb: 5.2, vram: 8, rag: true, txt: "Il compromesso migliore: capisce bene, usa gli strumenti, risponde in pochi secondi." },
+  { id: "qwen3:14b", nome: "Potente", gb: 9.3, vram: 12, rag: true, txt: "Il più bravo: per schede video con tanta memoria. Più lento a rispondere." },
+  { id: "qwen3:30b", nome: "Molto potente", gb: 19, vram: 23, rag: true, txt: "Per schede da 24 GB: 30 miliardi di parametri ma veloce, perché ne usa solo una parte alla volta." },
+  { id: "qwen3:32b", nome: "Eccellente", gb: 20, vram: 31, rag: true, txt: "Per schede da 32 GB o più: il più capace, anche per codice e analisi lunghe." },
+];
+const E = t => String(t).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+function applicaPiano(p) {   // il consiglio diventa le scelte del wizard (modello, contesto, ragionamento, voce, visione, effetti)
+  S.modello = p.modello; S.ragionamento = p.ragionamento; S.contesto = p.contesto; S.whisper = p.whisper; S.visione = p.visione; S.leggera = p.leggera;
+  $("leggera").checked = p.leggera;
+}
+function ridisegnaConsiglio() {
+  const p = info && info.consiglio, el = $("consiglio"); if (!p) return;
+  el.style.display = "block";
+  const sc = p.scheda ? `${E(p.scheda)} · ${p.vram_gb} GB` : "nessuna scheda video dedicata";
+  el.innerHTML = `<b>🔍 Ho analizzato il tuo computer</b> <small>(${sc} · ${info.ram_gb} GB RAM · ${info.cpu_thread} thread)</small>
+    <p><b>Il mio consiglio — classe «${E(p.classe)}»:</b> modello <b>${E(p.modello)}</b> (${p.modello_gb} GB da scaricare), contesto ${p.contesto}, ${p.ragionamento ? "con" : "senza"} ragionamento, riconoscimento vocale «${p.whisper}»${p.visione ? ", con visione per foto e documenti" : ""}${p.leggera ? ", interfaccia leggera" : ""}.</p>
+    <ul>${p.perche.map(x => `<li>${E(x)}</li>`).join("")}</ul>` +
+    ((p.altro_hw || []).length ? `<label class="chk" style="margin:10px 0"><input type="checkbox" id="cons-sp" ${S.solo_principale === false ? "" : "checked"}><span><b>Risposte normali solo con la scheda principale</b> (consigliato)<br><span style="opacity:.8;font-size:13px">${E(p.altro_hw.join(", "))}: lavorano solo con ✦ ULTRA ISTINTO. Se togli la spunta usa sempre tutto l'hardware: più potenza ma meno reattività.</span></span></label>` : "") +
+    (S.autoconf ? `<p class="ok">✓ Consiglio accettato: salto la scelta del cervello e preparo tutto io. <a href="#" id="cons-no" style="color:var(--c)">Preferisco scegliere io</a></p>`
+      : `<div class="az"><button id="cons-si">✓ Accetta il consiglio</button><button id="cons-no" style="opacity:.8">Scelgo io</button></div><small>Se accetti, salto tutte le domande sul cervello e sulle prestazioni; il resto della configurazione resta com'è.</small>`) +
+    `<details style="margin-top:10px"><summary style="cursor:pointer;opacity:.85">La scansione non è giusta? Scegli la potenza del tuo computer</summary><div id="cons-sel" style="margin-top:8px">` +
+    (info.taglie || []).map(x => `<label class="chk" style="margin:4px 0"><input type="radio" name="taglia" value="${x.id}"><span>${E(x.nome)}</span></label>`).join("") + `</div></details>`;
+  const si = $("cons-si"), no = $("cons-no"), sel = $("cons-sel"), sp = $("cons-sp");
+  if (sp) sp.onchange = () => { S.solo_principale = sp.checked; };
+  if (sel) sel.onchange = async e => { const v = e.target.value; if (!v) return; try { info.consiglio = await (await fetch(`/api/wizard/consiglio?scheda=${v}&ram=${info.ram_gb || 16}`)).json(); if (S.autoconf) applicaPiano(info.consiglio); pick("modelli", MODELLI, "modello", infoModelli); ridisegnaConsiglio(); } catch (_) {} };
+  if (si) si.onclick = () => { S.autoconf = true; applicaPiano(p); pick("modelli", MODELLI, "modello", infoModelli); caricaComp(); ridisegnaConsiglio(); mostra(); };
+  if (no) no.onclick = e => { e.preventDefault(); S.autoconf = false; ridisegnaConsiglio(); mostra(); };
+}
+const VOCI = [
+  { id: "sara", nome: "Sara", txt: "Femminile, naturale e calda (voce neurale). Consigliata." },
+  { id: "nicola", nome: "Nicola", txt: "Maschile, naturale e posata (voce neurale)." },
+  { id: "paola", nome: "Paola", txt: "Femminile, più semplice ma leggerissima e velocissima." },
+  { id: "riccardo", nome: "Riccardo", txt: "Maschile, leggerissima e velocissima (locale)." },
+  { id: "elsa", nome: "Elsa (Edge)", txt: "Voce neurale di Microsoft, molto naturale. Serve internet." },
+  { id: "isabella", nome: "Isabella (Edge)", txt: "Voce neurale di Microsoft, espressiva. Serve internet." },
+  { id: "diego", nome: "Diego (Edge)", txt: "Voce neurale maschile di Microsoft. Serve internet." },
+  { id: "windows", nome: "Voce di Windows", txt: "La voce italiana già presente nel sistema. Nessun download." },
+];
+const VOCE_COMP = { sara: "voce_kokoro", nicola: "voce_kokoro", paola: "voce_piper", riccardo: "voce_piper" };   // voci che richiedono un componente
+let COMP = [], WHISPER = [];
+const gb = mb => mb >= 1000 ? (mb / 1000).toFixed(1).replace(".", ",") + " GB" : mb + " MB";
+async function caricaComp() {
+  try { const r = await (await fetch("/api/wizard/componenti")).json(); COMP = r.componenti; WHISPER = r.whisper; } catch (_) { return; }
+  S.visione = COMP.some(c => c.id === "visione" && c.installato) || !!S.visione;
+  const attivo = c => c.id === "visione" ? !!S.visione : c.installato || ["avvio", "installo i pacchetti Python"].includes(c.fase) || /^scarico /.test(c.fase) || c.fase === "pronto";
+  const gruppi = [...new Set(COMP.map(c => c.gruppo))];
+  $("comp-box").innerHTML = gruppi.map(g => `<label style="margin-top:14px">${g.toUpperCase()}</label><div class="grid">` + COMP.filter(c => c.gruppo === g).map(c => {
+    const on = attivo(c), prog = !c.installato && c.fase && c.fase !== "errore" && c.fase !== "pronto";
+    const stato = c.installato ? `<span class="tag">GIÀ INSTALLATO</span>` : prog ? `<span class="tag">${c.fase} ${c.pct}%</span>` : c.fase === "errore" ? `<span class="tag w">NON RIUSCITO</span>` : c.consigliato ? `<span class="tag">CONSIGLIATO</span>` : "";
+    return `<div class="card pick ${on ? "sel" : ""}" data-comp="${c.id}">${stato}<em>${gb(c.mb)} da scaricare</em><b>${c.nome}</b><p>${c.txt}</p>
+      <p style="font-size:13px;margin-top:6px"><span style="color:var(--ok)">✔ Se lo prendi:</span> ${c.se_si}<br><span style="color:var(--warn)">✖ Se non lo prendi:</span> ${c.se_no}</p>${c.avviso ? `<p style="font-size:13px;margin-top:6px;opacity:.9">ℹ ${c.avviso}</p>` : ""}${c.errore ? `<p style="color:var(--bad);font-size:13px">${c.errore}</p>` : ""}</div>`;
+  }).join("") + `</div>`).join("");
+  $("comp-box").querySelectorAll(".pick").forEach(el => el.onclick = async () => {
+    const c = COMP.find(x => x.id === el.dataset.comp);
+    if (c.id === "visione") { S.visione = !S.visione; return caricaComp(); }
+    if (c.installato || (c.fase && c.fase !== "errore")) return;
+    await fetch("/api/wizard/componente", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: c.id }) }); seguiComp();
+  });
+  const pesoTot = COMP.filter(c => attivo(c) && !c.installato).reduce((a, c) => a + c.mb, 0), w = WHISPER.find(x => x.id === (S.whisper || "small"));
+  $("comp-spazio").innerHTML = `💾 Spazio libero: <b>${info ? info.disco_libero_gb : "?"} GB</b> · Da scaricare in più con le tue scelte: <b>${gb(pesoTot + (w ? w.mb : 0))}</b> (oltre al cervello). I componenti scelti (le schede evidenziate) si scaricano <b>subito</b>, mentre scegli il resto.`;
+  S.whisper = S.whisper || "small";
+  pick("whisper", WHISPER.map(x => ({ ...x, txt: x.txt })), "whisper", o => `<em>${gb(o.mb)}</em>${o.id === "small" ? `<span class="tag">CONSIGLIATO</span>` : ""}`);
+  ricostruisciVoci();
+}
+let compT = null;
+function seguiComp() { clearInterval(compT); compT = setInterval(async () => { await caricaComp(); if (!COMP.some(c => c.fase && !["pronto", "errore"].includes(c.fase) && !c.installato)) clearInterval(compT); }, 1500); }
+function ricostruisciVoci() {
+  const ok = id => { const k = VOCE_COMP[id]; return !k || (COMP.find(c => c.id === k) || {}).installato; };
+  pick("voci", VOCI.map(v => ({ ...v, txt: v.txt + (ok(v.id) ? "" : " ⚠ Serve il componente «" + ((COMP.find(c => c.id === VOCE_COMP[v.id]) || {}).nome || "") + "» (passo precedente): senza, userò un'altra voce.") })), "voce",
+    o => `<button style="position:absolute;top:12px;right:12px;padding:6px 12px" data-v="${o.id}">▶ Prova</button><em>${o.id === "sara" ? "CONSIGLIATA" : ""}</em>`);
+}
+const AVATAR = [
+  { id: "alisa", nome: "Alisa", txt: "Ragazza anime animata in locale: labbra a tempo con la voce, occhi che sbattono, espressioni. Nessun download." },
+  { id: "orbe", nome: "Orbe HUD", txt: "Nucleo luminoso luminoso che pulsa con la voce. Leggerissimo." },
+  { id: "anello", nome: "Anello energetico", txt: "Anelli olografici rotanti che reagiscono alla voce. Leggerissimo." },
+  { id: "cubo", nome: "Cubo olografico", txt: "Tesseratto 3D in prospettiva che ruota e pulsa quando parla." },
+  { id: "sinapsi", nome: "Rete neurale", txt: "Sfera di nodi e sinapsi luminose che si accendono con la voce." },
+  { id: "bionda", nome: "Alisa Live2D", txt: "Modello Live2D interattivo che segue lo sguardo (scarica il modello al primo avvio, poi resta salvato)." },
+  { id: "tuo", nome: "Il tuo avatar", txt: "Carica una tua immagine o un video: respira e si illumina con la voce." },
+];
+const STILI = [
+  { id: "stark", nome: "Brillante e sarcastica", txt: "Come AlisAI: efficiente, battute secche e frecciatine affettuose." },
+  { id: "dolce", nome: "Dolce e rassicurante", txt: "Gentile e calda, con un umorismo leggero. Niente sarcasmo." },
+  { id: "sobria", nome: "Sobria e diretta", txt: "Concisa e professionale: va dritta al punto, senza battute." },
+];
+const TEMI = [{ id: "azzurro", nome: "Azzurro HUD", c: "#4fd8ff" }, { id: "viola", nome: "Viola neon", c: "#b48cff" }, { id: "ambra", nome: "Ambra caldo", c: "#ffb547" }];
+let PROV = {};
+const CLOUDS = [
+  { id: "nessuno", nome: "Nessuna: solo sul mio PC", txt: "Massima privacy: niente esce dal computer. Consigliato." },
+  { id: "groq", nome: "Groq", txt: "Gratuito con limiti, senza carta di credito." },
+  { id: "gemini", nome: "Gemini (Google)", txt: "Livello gratuito con limiti e condizioni da controllare." },
+  { id: "openrouter", nome: "OpenRouter", txt: "Modelli gratuiti (sigla :free) con limiti giornalieri." },
+  { id: "claude", nome: "Claude (Anthropic)", txt: "Il più bravo con gli strumenti. A pagamento." },
+  { id: "openai", nome: "ChatGPT (OpenAI)", txt: "A pagamento (crediti API)." },
+  { id: "mistral", nome: "Mistral (Francia)", txt: "Azienda europea, a pagamento con livello gratuito sperimentale." },
+  { id: "cerebras", nome: "Cerebras", txt: "Velocissimo, gratuito con limiti." },
+  { id: "xai", nome: "Grok (xAI)", txt: "A pagamento (crediti API)." },
+  { id: "deepseek", nome: "DeepSeek (server in Cina)", txt: "Molto economico: usalo solo per domande non personali." },
+  { id: "together", nome: "Together AI", txt: "Modelli aperti a consumo." },
+  { id: "fireworks", nome: "Fireworks AI", txt: "Modelli aperti a consumo." },
+  { id: "nvidia", nome: "NVIDIA NIM", txt: "Crediti iniziali gratuiti." },
+  { id: "sambanova", nome: "SambaNova", txt: "Gratuito con limiti." },
+  { id: "altro", nome: "Altro (compatibile OpenAI)", txt: "Indirizzo, chiave e modello a scelta." },
+];
+const CUSO = [
+  { id: "chiedi", nome: "Chiedimi ogni volta", txt: "Per le cose difficili ti chiede il permesso prima di mandare la domanda fuori dal PC." },
+  { id: "auto", nome: "Automatico", txt: "Usa il servizio da sola quando serve. Alla vecchia: la domanda attuale esce dal PC, i tuoi dati personali no." },
+];
+
+function pick(box, arr, key, extra) {
+  $(box).innerHTML = arr.map(o => `<div class="card pick ${S[key] === o.id ? "sel" : ""}" data-id="${o.id}">${extra ? extra(o) : ""}<b>${o.nome}</b><p>${o.txt || ""}</p></div>`).join("");
+  $(box).querySelectorAll(".pick").forEach(el => el.onclick = e => { if (e.target.tagName === "BUTTON") return; S[key] = el.dataset.id; pick(box, arr, key, extra); onPick(key); });
+}
+function onPick(key) {
+  if (key === "profilo") { $("nodo-form").style.display = S.profilo === "nodo" ? "block" : "none"; if (S.profilo === "nodo") nodoInit(); S.profiloScelto = true; if (S.profilo === "leggero") { S.leggera = true; $("leggera").checked = true; } pick("profili", PROFILI, "profilo"); mostra(); }
+  if (key === "modello") S.ragionamento = MODELLI.find(m => m.id === S.modello).rag;
+  if (key === "cloud") { const on = S.cloud !== "nessuno"; $("cloud-box").style.display = on ? "block" : "none"; $("cloud-url-box").style.display = S.cloud === "altro" ? "block" : "none";
+    if (on) { const p = PROV[S.cloud] || {}; $("cloud-nota").innerHTML = (p.nota ? p.nota + "<br>" : "") + "⚠ La domanda attuale viene inviata al servizio scelto (non i tuoi dati personali). Limiti e condizioni cambiano: controllali sul sito del servizio."; }
+    $("cmod").innerHTML = ""; $("cloud-mod-box").style.display = "none"; $("cloud-s").textContent = ""; S.cloud_modello = ""; }
+  if (key === "accesso") { const n = $("accesso-nota"), ts = (info && info.tailscale) || {}; n.style.display = S.accesso === "nessuno" ? "none" : "block";
+    n.innerHTML = S.accesso === "tailscale" ? (ts.connesso ? "✓ Tailscale è già installato e collegato su questo PC: lo attivo io al primo avvio. Sul telefono o sul PC dell'ufficio installa Tailscale e accedi con lo stesso account."
+        : ts.installato ? "⚠ Tailscale è installato ma non è collegato: aprilo e accedi. Poi da Impostazioni → Avanzate → Accesso da fuori basta un tocco." : "⚠ Tailscale non è installato su questo PC: scaricalo da <b>tailscale.com/download</b> e accedi (account gratuito). Poi da Impostazioni → Avanzate → Accesso da fuori basta un tocco.")
+      : S.accesso === "cloudflare" ? "Al primo avvio scarico <b>cloudflared</b> (circa 65 MB, dentro la cartella di AlisAI) e creo un link temporaneo: lo trovi in Impostazioni → Avanzate → Accesso da fuori, con il codice QR per il telefono. Il link cambia a ogni avvio. Chi lo apre ha comunque bisogno della chiave."
+      : "AlisAI ascolterà anche sulla rete di casa: Windows ti chiederà di consentirlo (scegli «Reti private»). Dalla VPN la raggiungi all'indirizzo che trovi in Impostazioni → Avanzate → Accesso da fuori, sempre con la chiave."; }
+  if (key === "tema") applicaTema();
+  if (key === "avatar") $("avatar-up").style.display = S.avatar === "tuo" ? "block" : "none";
+}
+function applicaTema() { const t = TEMI.find(x => x.id === S.tema); document.documentElement.style.setProperty("--c", t.c);
+  document.documentElement.style.setProperty("--c-rgb", [1, 3, 5].map(i => parseInt(t.c.slice(i, i + 2), 16)).join(", ")); }
+
+async function carica() {
+  try { info = await (await fetch("/api/wizard/info")).json(); } catch (_) { info = { gpu: [], gpu_altre: [], ram_gb: 0, cpu_thread: 0, disco_libero_gb: 0, ollama: false, modelli: [], attuale: {} }; }
+  const g = info.gpu[0], vram = g ? g.vram_mb / 1024 : 0, a = info.attuale || {};
+  $("hw").innerHTML = (g ? `<span>🎮 ${g.nome} · ${vram.toFixed(0)} GB VRAM</span>` :
+      `<span>⚠ Nessuna scheda NVIDIA${(info.gpu_altre || []).length ? " (" + info.gpu_altre.join(", ") + ")" : ""}: userò il processore (più lento)</span>`) +
+    `<span>🧠 ${info.ram_gb} GB RAM</span>${info.piattaforma ? `<span>🖥 ${info.piattaforma}</span>` : ""}<span>⚙ ${info.cpu_thread} thread</span><span>💾 ${info.disco_libero_gb} GB liberi</span>`;
+  { const n = info.intel || {}; if (n.npu) $("hw").insertAdjacentHTML("beforeend", `<span>⚡ NPU Intel: ${String(n.npu_nome).replace(/</g, "&lt;")}</span>`); }
+  if (a.nome) { $("nome").value = a.nome; $("citta").value = a.citta || ""; }
+  if (a.ha_url) $("hau").value = a.ha_url;
+  if (a.personalita) S.personalita = a.personalita;
+  const piano = info.consiglio, cons = piano && MODELLI.some(m => m.id === piano.modello) ? piano.modello : (!g ? (info.ram_gb >= 8 ? "qwen3:4b-instruct" : "qwen3:1.7b") : vram >= 14 ? "qwen3:14b" : vram >= 7.5 ? "qwen3:8b" : vram >= 3.5 ? "qwen3:4b-instruct" : "qwen3:1.7b");
+  S.modello = a.modello && MODELLI.some(m => m.id === a.modello) ? a.modello : cons; S.ragionamento = MODELLI.find(m => m.id === S.modello).rag;
+  { const b = info.browser || { installati: [], predefinito: "" }, pd = (b.installati.find(x => x.id === b.predefinito) || {}).nome;
+    $("browser").innerHTML = `<option value="predefinito">Il browser predefinito del sistema${pd ? " (" + pd + ")" : ""}</option>` + b.installati.map(x => `<option value="${x.id}">${x.nome}</option>`).join(""); }
+  S.leggera = !g; $("leggera").checked = S.leggera;
+  if (!S.profiloScelto) { S.profilo = g ? "completo" : "leggero"; pick("profili", PROFILI, "profilo"); }
+  $("leggera").onchange = e => S.leggera = e.target.checked;
+  infoModelli = o => {
+    const ok = piano && piano.vram_gb ? piano.vram_gb + 0.5 >= o.vram : g ? vram >= o.vram : o.vram <= 4, giaq = (info.modelli || []).some(m => m === o.id || m.split(":")[0] + ":" + m.split(":")[1] === o.id);
+    return (o.id === cons ? `<span class="tag">CONSIGLIATO</span>` : (!ok ? `<span class="tag w">PESANTE</span>` : "")) +
+      `<em>${o.id} · ${o.gb} GB da scaricare · origine: ${/^qwen/.test(o.id) ? "Alibaba (Cina)" : /^llama/.test(o.id) ? "Meta (USA)" : /^gemma/.test(o.id) ? "Google (USA)" : "n/d"}${giaq ? " · già presente" : ""}</em>`; };
+  pick("modelli", MODELLI, "modello", infoModelli); if (piano && S.modello === piano.modello) S.contesto = piano.contesto; ridisegnaConsiglio();
+  if (!info.ollama) { const n = $("nota-ollama"); n.style.display = "block";
+    n.innerHTML = "⚠ Non trovo <b>Ollama</b> (il motore che fa girare il cervello). Nell'ultimo passaggio posso installarlo io; puoi anche scaricarlo da <b>ollama.com</b>."; }
+  S.accesso = S.accesso || "nessuno";   // accesso da fuori casa (facoltativo)
+  pick("accessi", (info.accessi || []).map(a => ({ id: a.id, nome: a.nome, cons: a.consigliato,
+    txt: `${a.txt}<br><span style="color:var(--ok)">✔</span> ${a.pro}<br><span style="color:var(--warn)">✖</span> ${a.contro}` })), "accesso", o => (o.cons ? `<span class="tag">CONSIGLIATO SE VUOI USCIRE</span>` : ""));
+  caricaColl();
+  await caricaComp();   // componenti facoltativi + elenco voci (le voci dipendono da cosa è installato)
+  document.addEventListener("click", async e => { const b = e.target.closest("button[data-v]"); if (!b) return;
+    b.textContent = "…"; try { const r = await fetch("/api/wizard/voce?id=" + b.dataset.v + "&testo=" + encodeURIComponent(`Ciao ${S.nome || ""}, sono Alisa. Come posso aiutarti oggi?`));
+      if (!r.ok) throw 0; if (aud) aud.pause(); aud = new Audio(URL.createObjectURL(await r.blob())); aud.play(); b.textContent = "▶ Prova"; } catch (_) { b.textContent = "non disponibile"; setTimeout(() => b.textContent = "▶ Prova", 2000); } });
+  pick("avatar", AVATAR, "avatar"); pick("stili", STILI, "personalita");
+  pick("temi", TEMI.map(t => ({ ...t, txt: "" })), "tema", o => `<div class="sw" style="background:${o.c};box-shadow:0 0 14px ${o.c};margin-bottom:8px"></div>`); try { PROV = await (await fetch("/api/wizard/provider")).json(); } catch (_) {}
+  pick("cloud", CLOUDS, "cloud", o => (PROV[o.id] && PROV[o.id].gratis ? `<span class="tag">GRATIS CON LIMITI</span>` : "")); pick("cloud-uso", CUSO, "cloud_uso");
+}
+
+function mostra() {
+  document.querySelectorAll(".step").forEach(s => s.classList.toggle("on", +s.dataset.s === step));
+  $("steps").innerHTML = Array.from({ length: N }, (_, i) => i).filter(i => !nascosti().includes(i)).map(i => `<i class="${i <= step ? "on" : ""}"></i>`).join("");
+  $("ind").style.visibility = step === 0 || step === N - 1 ? "hidden" : "visible";
+  $("avanti").textContent = S.profilo === "nodo" && step === 0 ? "Installa il nodo ✓" : salto(1) === N - 1 ? "Finisci e avvia ✓" : "Avanti →"; $("avanti").style.display = step === N - 1 ? "none" : "";
+  window.scrollTo(0, 0);
+  if (step === N - 1) fine();
+}
+$("ind").onclick = () => { step = salto(-1); mostra(); };
+$("avanti").onclick = async () => {
+  if (step === 0 && S.profilo === "nodo") {   // nodo del cluster: si installa subito, senza gli altri passi
+    const s = $("nodo-s"); s.style.display = "block"; s.textContent = "Salvo e preparo il nodo…";
+    try { const r = await (await fetch("/api/nodo/installa", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+      server: $("nodo-server").value, chiave: $("nodo-chiave").value, nome: $("nodo-nome").value, modello: $("nodo-mod").value, limiti: nodoLimiti() }) })).json();
+      s.textContent = r.msg || "Fatto."; s.style.color = r.ok ? "var(--ok)" : "var(--warn)";
+      if (r.ok) { $("avanti").style.display = "none"; s.innerHTML += "<br>Puoi chiudere questa finestra: vicino all'orologio trovi l'icona di AlisAI (tasto destro = pausa o disattiva)."; }
+    } catch (_) { s.textContent = "Non riesco a salvare: il programma non risponde. Chiudi AlisAI e riaprila."; s.style.color = "var(--warn)"; }
+    return;
+  }
+  if (step === 1) { S.nome = $("nome").value.trim(); S.citta = $("citta").value.trim(); if (!S.nome) { $("nome").focus(); return; } }
+  if (step === 5 && S.avatar === "tuo") {   // l'avatar personale si carica subito
+    const f = $("avfile").files[0]; if (!f && !S.avatarId) { $("avst").textContent = "Scegli un file da caricare (o un altro avatar)."; return; }
+    if (f) { $("avst").textContent = "Carico…"; try { const r = await fetch("/api/wizard/avatar?nome=" + encodeURIComponent(S.nome || "Il mio avatar"), { method: "POST", headers: { "X-Filename": f.name }, body: f });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.status); S.avatarId = (await r.json()).id; $("avst").textContent = "Caricato ✓"; $("avfile").value = ""; }
+      catch (e) { $("avst").textContent = "Non riuscito: " + e.message; return; } }
+  }
+  if (step === 6) { S.browser = $("browser").value; S.finestra_app = $("fapp").checked; }
+  if (step === 9) { S.cloud_key = $("ckey").value.trim(); S.cloud_url = $("curl").value.trim(); S.cloud_modello = $("cmod").value || "";
+    if (S.cloud !== "nessuno" && (!S.cloud_key || !S.cloud_modello)) { $("cloud-s").style.color = "var(--warn)"; $("cloud-s").textContent = "Inserisci la chiave e premi «Verifica» per scegliere il modello (oppure scegli «Nessuna»)."; return; }
+    S.hermes_url = $("hmu").value.trim(); S.hermes_key = $("hmk").value.trim();
+    if ((S.hermes_url && !S.hermes_key) || (!S.hermes_url && S.hermes_key)) { $("hm-s").style.color = "var(--warn)"; $("hm-s").textContent = "Per Hermes servono sia l'indirizzo sia la chiave (oppure lascia vuoti tutti e due)."; return; }
+    S.ha_url = $("hau").value.trim(); S.ha_token = $("hat").value.trim(); }
+  step = salto(1); mostra();
+};
+
+$("cloud-test").onclick = async () => {
+  $("cloud-s").style.color = ""; $("cloud-s").textContent = "Verifico…";
+  try { const r = await (await fetch("/api/wizard/prova_cloud", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: S.cloud, key: $("ckey").value, url: $("curl").value }) })).json();
+    $("cloud-s").textContent = r.msg; $("cloud-s").style.color = r.ok ? "var(--ok)" : "var(--warn)";
+    if (r.ok) { $("cmod").innerHTML = r.modelli.map(m => `<option ${m === r.consigliato ? "selected" : ""}>${m}</option>`).join(""); $("cloud-mod-box").style.display = "block"; }
+  } catch (_) { $("cloud-s").textContent = "Verifica non riuscita."; } };
+$("hm-test").onclick = async () => {
+  $("hm-s").textContent = "Provo…"; $("hm-s").style.color = "";
+  try { const r = await (await fetch("/api/wizard/prova_cloud", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: "hermes", key: $("hmk").value, url: $("hmu").value }) })).json();
+    $("hm-s").textContent = r.ok ? "Hermes risponde." : r.msg; $("hm-s").style.color = r.ok ? "var(--ok)" : "var(--warn)";
+  } catch (_) { $("hm-s").textContent = "Prova non riuscita."; } };
+$("ha-test").onclick = async () => {
+  $("ha-s").textContent = "Provo…"; $("ha-s").style.color = "";
+  try { const r = await (await fetch("/api/wizard/prova_ha", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: $("hau").value, token: $("hat").value }) })).json();
+    $("ha-s").textContent = r.msg; $("ha-s").style.color = r.ok ? "var(--ok)" : "var(--warn)"; if (r.ok && r.url) $("hau").value = r.url;
+  } catch (_) { $("ha-s").textContent = "Prova non riuscita."; } };
+$("mic-test").onclick = async () => {
+  try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }); const ac = new AudioContext(), src = ac.createMediaStreamSource(st), an = ac.createAnalyser();
+    an.fftSize = 256; src.connect(an); const buf = new Uint8Array(256); $("mic-s").textContent = "parla: vedi la barra muoversi";
+    const t0 = Date.now(); (function f() { an.getByteTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128)); $("lvl").style.width = Math.min(100, m * 1.6) + "%";
+      if (Date.now() - t0 < 12000) requestAnimationFrame(f); else { st.getTracks().forEach(t => t.stop()); $("mic-s").textContent = "ok"; } })();
+  } catch (_) { $("mic-s").textContent = "microfono non disponibile o negato"; } };
+
+let polling = null;
+async function fine() {
+  const mod = MODELLI.find(m => m.id === S.modello), v = VOCI.find(x => x.id === S.voce), st = STILI.find(x => x.id === S.personalita);
+  $("riepilogo").innerHTML = `<b>${S.nome}</b>, ecco la tua Alisa:<br>🧠 cervello <b>${mod.nome}</b> (${mod.id}) · 🔊 voce <b>${v.nome}</b> · 🎭 <b>${st.nome}</b> · 🔒 IA esterna: <b>${CLOUDS.find(c => c.id === S.cloud).nome}</b>`;
+  $("fine-box").style.display = "block"; $("ripr").style.display = $("oll").style.display = "none";
+  try {
+    const stileUi = (document.querySelector('input[name="stileui"]:checked') || {}).value || "completo";
+    localStorage.setItem("tema", JSON.stringify({ accent: TEMI.find(t => t.id === S.tema).c, leggera: !!S.leggera || stileUi === "basico", stile: stileUi, stileNuovo: true }));   // l'interfaccia applica i valori dello stile alla prima apertura
+    localStorage.setItem("utente", S.nome);
+    localStorage.setItem("avatar", S.avatar === "tuo" ? (S.avatarId || "alisa") : S.avatar);
+  } catch (_) {}
+  const body = { ...S, avatar: S.avatar === "tuo" ? (S.avatarId || "alisa") : S.avatar };
+  for (let i = 0; i < 3600; i++) {   // prima finisco di scaricare i componenti scelti (voci, pacchetti)
+    await caricaComp(); const inCorso = COMP.filter(c => !c.installato && c.fase && !["pronto", "errore"].includes(c.fase)); if (!inCorso.length) break;
+    $("fase").textContent = "Scarico i componenti scelti…"; $("fase-d").textContent = inCorso.map(c => `${c.nome}: ${c.fase} ${c.pct}%`).join(" · "); $("pct").style.width = Math.round(inCorso.reduce((a, c) => a + c.pct, 0) / inCorso.length) + "%";
+    await new Promise(r => setTimeout(r, 1000)); }
+  let r; try { r = await (await fetch("/api/wizard/salva", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json(); }
+  catch (_) { $("fase").textContent = "Non riesco a salvare"; $("fase-d").textContent = "Il programma non risponde: chiudi AlisAI e riaprila."; return; }
+  S.token = r.token; segui();
+}
+function segui() {
+  clearInterval(polling);
+  polling = setInterval(async () => {
+    let d; try { d = await (await fetch("/api/wizard/stato")).json(); } catch (_) { return; }
+    $("pct").style.width = d.pct + "%";
+    if (d.fase === "errore") { clearInterval(polling); $("fase").textContent = "Il cervello non è stato scaricato";
+      $("fase-d").textContent = d.errore; $("ripr").style.display = "inline-block"; if (/Ollama non/i.test(d.errore)) $("oll").style.display = "inline-block"; return; }
+    if (d.fase === "pronto") { clearInterval(polling); $("fase").textContent = "Tutto scaricato"; $("fase-d").textContent = "Riavvio AlisAI e la apro…"; setTimeout(avvia, 1200); return; }
+    $("fase").textContent = d.fase.startsWith("installo") ? "Installo Ollama…" : "Preparo il cervello…";
+    $("fase-d").textContent = `${d.fase}${d.pct ? " · " + d.pct + "%" : ""}`;
+  }, 1000);
+}
+$("ripr").onclick = async () => { $("ripr").style.display = $("oll").style.display = "none"; $("fase").textContent = "Riprovo…"; await fetch("/api/wizard/salva", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...S, avatar: S.avatar === "tuo" ? (S.avatarId || "alisa") : S.avatar }) }); segui(); };
+$("oll").onclick = async () => { $("oll").style.display = "none"; $("fase").textContent = "Installo Ollama…"; await fetch("/api/wizard/installa_ollama", { method: "POST" });
+  const w = setInterval(async () => { const d = await (await fetch("/api/wizard/stato")).json(); $("fase-d").textContent = d.fase;
+    if (d.fase === "pronto" || d.fase === "errore") { clearInterval(w); if (d.fase === "pronto") $("ripr").click(); else { $("fase-d").textContent = d.errore; $("fase").textContent = "Installazione non riuscita"; } } }, 2000); };
+async function avvia() {
+  let boot0 = null; try { boot0 = (await (await fetch("/api/wizard/stato")).json()).boot; } catch (_) {}
+  try { await fetch("/api/wizard/applica", { method: "POST" }); } catch (_) {}
+  const url = "/app#utente=" + encodeURIComponent(S.nome) + "&token=" + encodeURIComponent(S.token) + ($("imp-dopo") && $("imp-dopo").checked ? "&imp=1" : "");
+  let n = 0;
+  $("fase").textContent = "Riavvio AlisAI…";
+  const t = setInterval(async () => { n++;
+    try { const b = (await (await fetch("/api/wizard/stato", { cache: "no-store" })).json()).boot; if (b && boot0 && b !== boot0) { clearInterval(t); $("fase-d").textContent = "Fatto! Apro AlisAI…"; location.replace(url); return; } } catch (_) {}
+    if (n === 20) { $("fase-d").innerHTML = `Ci sta mettendo un po'… <a href="${url}" style="color:var(--c)">apri AlisAI adesso</a>`; }
+    if (n > 60) { $("fase-d").innerHTML = `Non riesco a riaprirmi da sola: chiudi la finestra nera di AlisAI e riaprila dal collegamento sul Desktop, poi <a href="${url}" style="color:var(--c)">apri AlisAI</a>.`; clearInterval(t); } }, 1000);
+}pick("profili", PROFILI, "profilo"); carica(); mostra();
+</script>
+</body>
+</html>

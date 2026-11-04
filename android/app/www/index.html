@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#03070d">
+<title>AlisAI</title>
+<style>
+  :root { --bg:#03070d; --c:#4fd8ff; --t:#d8f3ff; --m:#7fa6b8; --err:#ff6b6b; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--t); font:16px/1.4 system-ui,sans-serif;
+         display:flex; align-items:center; justify-content:center; padding:20px; }
+  main { width:100%; max-width:420px; }
+  h1 { letter-spacing:.3em; font-weight:300; color:var(--c); text-align:center; margin:0 0 4px; }
+  p.sub { text-align:center; color:var(--m); margin:0 0 22px; font-size:14px; }
+  label { display:block; margin:14px 0 4px; font-size:13px; color:var(--m); }
+  input { width:100%; padding:12px; border-radius:10px; border:1px solid #1d3a4a; background:#07131d; color:var(--t); font-size:16px; }
+  input:focus { outline:none; border-color:var(--c); }
+  button { width:100%; margin-top:18px; padding:14px; border-radius:10px; border:1px solid var(--c);
+           background:#0a2a3a; color:var(--c); font-size:16px; letter-spacing:.1em; }
+  button.sec { background:transparent; border-color:#1d3a4a; color:var(--m); margin-top:10px; }
+  #msg { min-height:1.4em; margin-top:14px; font-size:14px; color:var(--m); text-align:center; }
+  #msg.err { color:var(--err); }
+  .hint { font-size:12px; color:var(--m); margin-top:3px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ALISAI</h1>
+  <p class="sub">Il tuo assistente di casa, anche fuori casa</p>
+
+  <section id="avvio" hidden>
+    <div id="msg-avvio" class="sub">Collegamento a casa…</div>
+    <button class="sec" id="b-cambia">Cambia impostazioni</button>
+  </section>
+
+  <form id="conf" hidden autocomplete="off">
+    <label for="srv">Indirizzo del server (nome Tailscale)</label>
+    <input id="srv" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://server.tuo-nome.ts.net">
+    <div class="hint">Il microfono funziona solo con indirizzo https://</div>
+    <label for="usr">Utente</label>
+    <input id="usr" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="tommaso">
+    <label for="tok">Token</label>
+    <input id="tok" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="il token di AlisAI">
+    <button type="submit" id="b-ok">COLLEGA</button>
+    <button type="button" class="sec" id="b-mic">Dai il permesso al microfono</button>
+  </form>
+  <div id="msg"></div>
+</main>
+<script>
+  // Tutto resta sul telefono: indirizzo, utente e token sono in localStorage dell'app e vanno solo al server di casa.
+  const $ = id => document.getElementById(id);
+  const S = { get(k) { try { return localStorage.getItem(k) || ""; } catch (_) { return ""; } },
+              set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
+  const msg = (t, err) => { $("msg").textContent = t; $("msg").className = err ? "err" : ""; };
+
+  function normalizza(s) {
+    s = (s || "").trim().replace(/\/+$/, "");
+    if (!s) return "";
+    if (!/^https?:\/\//i.test(s)) s = "https://" + s;
+    return s;
+  }
+  function permesso(u) {   // solo la rete Tailscale: nomi *.ts.net oppure indirizzi 100.x
+    try { const h = new URL(u).hostname; return /\.ts\.net$/i.test(h) || /^100\./.test(h); } catch (_) { return false; }
+  }
+  function mostraForm() {
+    $("avvio").hidden = true; $("conf").hidden = false;
+    $("srv").value = S.get("srv"); $("usr").value = S.get("usr"); $("tok").value = S.get("tok");
+  }
+  async function raggiungibile(srv) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+    try { await fetch(srv + "/api/build", { mode: "no-cors", cache: "no-store", signal: ctl.signal }); return true; }
+    catch (_) { return false; } finally { clearTimeout(t); }
+  }
+  function vai(srv, usr, tok) {
+    // il token sta nel frammento (#…): non viene mai inviato in rete né finisce nei log del server
+    location.href = srv + "/app#utente=" + encodeURIComponent(usr) + "&token=" + encodeURIComponent(tok);
+  }
+  async function microfono() {
+    try {
+      const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+      st.getTracks().forEach(t => t.stop());
+      return true;
+    } catch (_) { return false; }
+  }
+
+  $("b-mic").onclick = async () => {
+    const ok = await microfono();
+    msg(ok ? "Microfono consentito." : "Microfono non consentito: attivalo da Impostazioni Android → App → AlisAI → Autorizzazioni.", !ok);
+  };
+
+  $("conf").onsubmit = async e => {
+    e.preventDefault();
+    const srv = normalizza($("srv").value), usr = $("usr").value.trim(), tok = $("tok").value.trim();
+    if (!srv || !usr || !tok) return msg("Compila indirizzo, utente e token.", true);
+    if (!permesso(srv)) return msg("L'indirizzo deve essere un nome Tailscale (…ts.net) o un indirizzo 100.x.", true);
+    $("b-ok").disabled = true; msg("Provo a raggiungere il server…");
+    if (!(await raggiungibile(srv))) { $("b-ok").disabled = false; return msg("Server non raggiungibile. Tailscale è acceso sul telefono?", true); }
+    S.set("srv", srv); S.set("usr", usr); S.set("tok", tok);
+    if (srv.startsWith("https://")) await microfono();   // chiede subito il permesso del microfono
+    vai(srv, usr, tok);
+  };
+
+  (async function avvio() {
+    const srv = S.get("srv"), usr = S.get("usr"), tok = S.get("tok");
+    if (!srv || !usr || !tok) return mostraForm();
+    $("avvio").hidden = false;
+    let annulla = false;
+    $("b-cambia").onclick = () => { annulla = true; mostraForm(); };
+    if (await raggiungibile(srv)) { if (!annulla) vai(srv, usr, tok); }
+    else if (!annulla) {
+      $("msg-avvio").textContent = "Casa non raggiungibile. Controlla che Tailscale sia acceso sul telefono.";
+      const r = document.createElement("button"); r.textContent = "RIPROVA"; r.onclick = () => location.reload();
+      $("avvio").prepend(r);
+    }
+  })();
+</script>
+</body>
+</html>

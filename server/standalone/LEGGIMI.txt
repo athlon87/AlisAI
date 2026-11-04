@@ -1,0 +1,33 @@
+ALISAI 1.6b  (b = beta)
+=======================
+Sviluppata da DannyDanno - (c) 2026
+Un'assistente personale che gira sul TUO computer: i tuoi dati non escono dal PC.
+
+REQUISITI
+- Windows 10/11 e connessione internet per l'installazione (circa 10 GB tra componenti e modello)
+- Meglio con una scheda video NVIDIA (>= 8 GB di VRAM per il cervello "Equilibrato"); funziona anche senza, con un cervello piu' piccolo
+- Un microfono (facoltativo) e le casse
+
+COME SI USA
+1. Doppio clic su INSTALLA.cmd e aspetta (10-20 minuti). Non installa niente in Windows: Python e Ollama restano
+   dentro questa cartella (sottocartelle "python" e "ollama"), con i tuoi dati in "dati". Puoi spostare la cartella dove vuoi.
+2. Alla fine AlisAI si apre da sola con la configurazione guidata: scegli nome, cervello, voce, volto, carattere e colori.
+   Aspetta il download del cervello (qualche GB): poi AlisAI si riavvia e si apre da sola.
+3. Dalla volta dopo basta il collegamento "AlisAI" sul Desktop (o AVVIA.cmd). Lascia aperta la finestra nera: e' il suo cuore.
+4. Premi il microfono e parla, oppure scrivi.
+   Tasti in alto: PERSONALIZZA (colori, dimensioni), AVATAR (scegli o aggiungi il tuo, dimensione, solo chat), SONNO (la spegne del tutto; al risveglio si riavvia).
+
+SE QUALCOSA NON VA
+- "Non risponde / nessun modello": il cervello potrebbe essere ancora in download; AlisAI te lo dice con la percentuale.
+- Per rifare la configurazione: PERSONALIZZA > "Rifai la procedura guidata" oppure RIFAI_CONFIGURAZIONE.cmd.
+- Il file dati\alisai.log racconta cosa e' successo: mandalo a chi ti ha dato AlisAI.
+
+DISINSTALLARE
+- Nel resto di Windows non c'e' niente da togliere: basta cancellare la cartella di AlisAI.
+- Se preferisci, doppio clic su DISINSTALLA.cmd: mostra cosa occupa e la cancella solo dopo il tuo si'.
+  Per provare senza cancellare: DISINSTALLA.ps1 -ProvaASecco
+
+PRIVACY
+- L'intelligenza gira in locale (Ollama): niente va nel cloud.
+- Claude (cloud) e' spento di base; se lo attivi con una tua chiave, riceve solo la domanda attuale.
+- Il programma ascolta solo su questo computer (127.0.0.1).

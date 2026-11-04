@@ -1,0 +1,1 @@
+"""AlisAI - assistente personale locale."""

@@ -1,0 +1,15 @@
+{
+  "appId": "it.alisai.app",
+  "appName": "AlisAI",
+  "webDir": "www",
+  "backgroundColor": "#03070d",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true,
+    "allowNavigation": ["*.ts.net", "100.*"]
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}

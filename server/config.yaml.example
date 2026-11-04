@@ -1,0 +1,73 @@
+# ============================================================
+#  Configurazione di AlisAI — SERVER
+#  Sul server questo file si trova in /mnt/user/Docker/alisai/config.yaml
+#  Copia questo file in config.yaml e adattalo: nomi, indirizzi e MAC qui sotto sono solo esempi.
+# ============================================================
+
+nome_utente: "Il tuo nome"
+famiglia: ["Il tuo nome"]       # chi vive in casa (aggiungi altri nomi se servono)
+citta: "La tua città"
+
+server:
+  nome: "SERVER"
+  porta: 8765
+
+# ---- Cervello -----------------------------------------------
+# Ordine dei motori: 1) Ollama del PC se è collegato, 2) Ollama sul server, 3) Claude.
+cervello:
+  modalita: "ibrido"
+  ollama_server_url: "http://127.0.0.1:11434"   # container Ollama sul server (opzionale)
+  ollama_server_modello: "qwen3:4b-instruct"
+  ollama_ragionamento: true
+  claude_modello: "claude-opus-5-5"
+  claude_effort: "medium"
+  schede_note:                 # schede dei PC: se il programma è spento compaiono comunque come OFFLINE
+    - {nome: "PC (esempio)", dove: "PC di casa", gpu: "NVIDIA GeForce RTX 4070 Ti", modello: "qwen3:8b", vram_tot: 12282}
+  claude_privacy: true        # a Claude va SOLO la domanda attuale: niente ricordi, cronologia, mail, documenti, casa
+  tieni_in_memoria: "3m"
+  tieni_in_memoria_server: "2m"
+  claude_uso: "chiedi"        # auto | chiedi | off (si cambia anche dall'app: interruttore CLAUDE in alto)
+  max_turni_memoria: 12
+
+# ---- Voce (per il telefono: trascrizione e risposte parlate) --
+voce:
+  whisper_modello: "small"
+  whisper_device: "auto"
+  whisper_compute: "int8"
+  lingua: "it"
+  tts: "kokoro"
+  kokoro_voce: "if_sara"        # if_sara (femminile) | im_nicola (maschile)
+  piper_voce: "voci/it_IT-paola-medium.onnx"
+  velocita: 1.0
+
+# ---- Domotica -----------------------------------------------
+home_assistant:
+  url: "http://192.168.1.50:8123"   # indirizzo di Home Assistant, se lo usi
+  notifica: ""                   # vuoto = trova da solo l'app mobile di HA (notify.mobile_app_...)
+  assist_veloce: true            # i comandi di casa brevi li esegue direttamente HA Assist (< 1 s, niente LLM)
+  # Token: variabile HA_TOKEN nel container
+
+# ---- Secondo cervello (documenti) ----------------------------
+# Le cartelle sono quelle viste DENTRO il container.
+# L'indice sta in dati/archivio.db; si aggiorna da solo (solo file nuovi o modificati).
+archivio:
+  attivo: false
+  cartelle:
+    - "/archivio/esempio"
+  escluse: []                      # altre cartelle da saltare (nomi, anche con *), es. ["*privato*"]
+  aggiorna_ogni_ore: 6
+  modello: "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+
+# ---- Rete ---------------------------------------------------
+rete:
+  subnet: "192.168.1.0/24"
+  mac_pc: ""    # MAC del PC da accendere da remoto (Wake-on-LAN), facoltativo
+
+# ---- Avvisi proattivi ---------------------------------------
+monitor:
+  attivo: true
+  intervallo_min: 5
+  temp_hdd_max: 50
+  temp_ssd_max: 65
+  nuovi_dispositivi: true        # avvisa quando un dispositivo sconosciuto entra in rete
+  notifica_telefono: true        # invia gli avvisi anche come notifica push (app Home Assistant)
