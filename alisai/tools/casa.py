@@ -83,6 +83,10 @@ def _resolve(target: str, url: str, h: dict) -> list[str]:
       frase="Il comando in italiano, es. 'accendi la luce della cucina al 40%', 'spegni tutte le luci', "
             "'quante luci sono accese?'")
 def casa(frase: str) -> str:
+    if alias_casa(frase):   # «accendi la studio»: la luce che hai scelto tu, senza chiedere ad Assist (che accende anche la striscia)
+        out = veloce(frase)
+        if out:
+            return out
     ok, speech = assist(frase)
     return (speech or "Fatto.") if ok else (
         f"Home Assistant non ha capito ({speech}). Prova casa_dispositivi + casa_comando.")
@@ -151,6 +155,73 @@ def casa_aree() -> str:
     return casa_template("{% for a in areas() %}{{ area_name(a) }}: "
                          "{{ area_entities(a) | map('state_attr', 'friendly_name') | select | join(', ') }}\n"
                          "{% endfor %}") or "Nessuna area configurata in Home Assistant."
+
+
+def mappa_casa_testo(massimo: int = 2200) -> str:
+    """La mappa salvata della casa (stanza → dispositivi con id), per il prompt. Vuota se non è mai stata fatta."""
+    from alisai.config import DATA
+    try:
+        return (DATA / "casa_mappa.txt").read_text(encoding="utf-8").strip()[:massimo]
+    except OSError:
+        return ""
+
+
+@tool("Salva in modo permanente la MAPPA della casa letta da Home Assistant (stanze e dispositivi controllabili con il loro id), "
+      "così i prossimi comandi di domotica sono più rapidi e precisi. Usalo quando l'utente chiede di mappare/memorizzare la casa.")
+def casa_mappa_salva() -> str:
+    from alisai.config import DATA
+    righe = _leggi_mappa()
+    if not righe or len(righe) < 10:
+        return "Non sono riuscita a leggere le stanze da Home Assistant: la mappa non è stata salvata."
+    testo = "MAPPA DELLA CASA (letta da Home Assistant; usala per scegliere stanza e dispositivo, comanda con `casa`/`casa_comando`):\n" + righe
+    (DATA / "casa_mappa.txt").write_text(testo[:6000], encoding="utf-8")
+    return f"Mappa salvata: {len(righe.splitlines())} stanze. Da ora la uso per i comandi di casa.\n{righe[:1500]}"
+
+
+def aggiorna_mappa_notturna() -> str:
+    """Di notte (prima del Rebrain): rilegge Home Assistant, aggiorna la mappa della casa (stanze, nomi, dispositivi) e dice cosa è cambiato:
+    dispositivi nuovi, spariti, rinominati e quelli non raggiungibili. Sola lettura. Restituisce una frase breve per il riepilogo."""
+    import re
+    from alisai.config import DATA
+    righe = _leggi_mappa()
+    if not righe or len(righe) < 10:
+        return "Home Assistant non ha risposto: mappa non aggiornata"
+    f = DATA / "casa_mappa.txt"
+    coppie = lambda t: dict(re.findall(r"\b([a-z_]+\.[a-z0-9_]+) «([^»]*)»", t))   # noqa: E731
+    vecchi = coppie(f.read_text(encoding="utf-8")) if f.exists() else {}
+    nuovi_d = coppie(righe)
+    f.write_text("MAPPA DELLA CASA (letta da Home Assistant; usala per scegliere stanza e dispositivo, comanda con `casa`/`casa_comando`):\n" + righe[:6000], encoding="utf-8")
+    try:   # stato: quanti dispositivi non rispondono (staccati, batteria, rete)
+        url, h = _ha()
+        stati = {s["entity_id"]: s["state"] for s in requests.get(f"{url}/api/states", headers=h, timeout=15).json()}
+        off = sorted(e for e in nuovi_d if stati.get(e) in ("unavailable", "unknown"))
+    except Exception:  # noqa: BLE001
+        off = []
+    if not vecchi:
+        return f"mappa creata ({len(nuovi_d)} dispositivi in {len(righe.splitlines())} stanze)" + (f", {len(off)} non raggiungibili" if off else "")
+    nuovi = sorted(set(nuovi_d) - set(vecchi))
+    spariti = sorted(set(vecchi) - set(nuovi_d))
+    rinom = sorted(e for e in set(vecchi) & set(nuovi_d) if vecchi[e] != nuovi_d[e])
+    parti = []
+    if nuovi:
+        parti.append(f"{len(nuovi)} nuovi (" + ", ".join(nuovi_d[e] for e in nuovi[:4]) + ")")
+    if spariti:
+        parti.append(f"{len(spariti)} spariti (" + ", ".join(vecchi[e] for e in spariti[:4]) + ")")
+    if rinom:
+        parti.append(f"{len(rinom)} rinominati")
+    if off:
+        parti.append(f"{len(off)} non raggiungibili (" + ", ".join(nuovi_d[e] for e in off[:3]) + ")")
+    return ("; ".join(parti) or f"nessuna novità ({len(nuovi_d)} dispositivi)")
+
+
+def _leggi_mappa() -> str:
+    try:
+        return (casa_template(
+            "{% for a in areas() %}{{ area_name(a) }}: "
+            "{% for e in area_entities(a) if e.split('.')[0] in ['light','switch','climate','cover','fan','media_player','vacuum','lock','scene','script','camera'] %}"
+            "{{ e }} «{{ state_attr(e,'friendly_name') }}»{% if not loop.last %}, {% endif %}{% endfor %}\n{% endfor %}") or "").strip()
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 @tool("Chiama qualsiasi servizio di Home Assistant (per tutto ciò che casa_comando non copre: media player, "
@@ -392,10 +463,43 @@ def casa_scena(entity_id: str) -> str:
     return f"Avviato {entity_id}."
 
 
+def alias_casa(text: str):
+    """(azione, entity_id) se la frase è «accendi/spegni <nome>» e il nome è un alias scelto in `casa.alias`
+    (es. studio: light.studio_studio = la luce principale, non la striscia). Altrimenti None."""
+    import re
+    try:
+        alias = REGISTRY.context["cfg"].get_path("casa.alias", {}) or {}
+    except Exception:  # noqa: BLE001
+        return None
+    if not alias:
+        return None
+    t = text.lower().strip(" .!?,")
+    m = re.search(r"\b(accendi|accendere|spegni|spegnere)\b\s+(.*)$", t)
+    if not m or len(t.split()) > 10 or re.search(r"\btutt[ei]\b", m.group(2)):
+        return None
+    parole = [w for w in re.findall(r"[a-zàèéìòù0-9]+", m.group(2))
+              if w not in GENERICHE and w not in SINONIMI and w not in ("per", "favore", "ora", "adesso", "subito", "casa", "mia", "tua", "lampadine", "lampadina")]
+    chiave = " ".join(parole)
+    for nome, ent in alias.items():
+        if _norm(str(nome)) == chiave:
+            return ("accendi" if m.group(1).startswith("accend") else "spegni"), str(ent)
+    return None
+
+
 def veloce(text: str) -> str | None:
     """Accendi/spegni luci e prese senza passare dal modello: capisce frasi come «spegni le luci», «accendi la luce della
     cucina», «spegni tutte le luci di studio». Se non è sicura di cosa fare restituisce None e decide il modello."""
     import re
+    a = alias_casa(text)
+    if a:   # nome scelto da te (alias): solo quella luce, mai tutte quelle con lo stesso nome
+        azione_a, ent = a
+        url, h = _ha()
+        dom = ent.split(".")[0]
+        r = requests.post(f"{url}/api/services/{dom}/{'turn_on' if azione_a == 'accendi' else 'turn_off'}", headers=h,
+                          json={"entity_id": [ent]}, timeout=10)
+        r.raise_for_status()
+        nome = next((s["attributes"].get("friendly_name", ent) for s in r.json() if s["entity_id"] == ent), ent) if r.text.startswith("[") else ent
+        return f"Fatto: {'accesa' if azione_a == 'accendi' else 'spenta'} {nome}."
     t = text.lower().strip(" .!?,")
     m = re.search(r"\b(accendi|accendere|spegni|spegnere)\b\s+(.*)$", t)
     if not m or len(t.split()) > 10:

@@ -442,7 +442,7 @@ def rapporto(core) -> str:
     righe = [f"# Rapporto di AlisAI per lo sviluppo ({time.strftime('%d/%m/%Y %H:%M')})", ""]
     try:
         v = (DATA.parent / "VERSIONE.txt")
-        righe.append("Versione: " + (v.read_text(encoding="utf-8").strip() if v.exists() else "1.6b"))
+        righe.append("Versione: " + (v.read_text(encoding="utf-8").strip() if v.exists() else "1.7b"))
     except OSError:
         pass
     hw = autoconfig.rileva_hw()
@@ -458,7 +458,7 @@ def rapporto(core) -> str:
             righe.append(f"- {getattr(b, 'label', '?')}: non leggibile")
     ext = core.brain.cloud_nome if core.brain.claude_available else "nessuna"
     righe += ["", f"IA esterna: {ext} · modo uso: {core.brain.claude_policy}",
-              f"Impostazioni: coscienza={core.cfg.get('coscienza', 'consapevole')}, personalità={core.cfg.get('personalita', 'stark')}, "
+              f"Impostazioni: coscienza={core.cfg.get('coscienza', 'consapevole')}, personalità={core.cfg.get('personalita', 'brillante')}, "
               f"tier server={getattr(core.server_ollama, 'tier', '?')}", ""]
     per_mod: dict[str, int] = {}
     from alisai.tools import REGISTRY

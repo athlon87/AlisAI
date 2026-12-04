@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import logging
 import os
 import queue
@@ -76,6 +77,8 @@ class Client:
     stt: bool = False
     tools: list = field(default_factory=list)
     connected: float = field(default_factory=time.time)
+    ai: str = ""                # profilo scelto ESPLICITAMENTE per la chiamata in corso (tasto cornetta AI): vuoto = conversazione normale
+    conv: bool = False          # l'ultimo audio veniva dalla conversazione continua dell'interfaccia
 
 
 class AgentOllama:
@@ -113,7 +116,7 @@ class Core:
         self.memory.imposta_proprietario(cfg.get("nome_utente", ""))   # conversazioni salvate: le righe senza firma sono sue
         REGISTRY.context.update(cfg=cfg, memory=self.memory, app=self)
         REGISTRY.confirm = self.confirm
-        load_core_tools(tuple(dict.fromkeys([*cfg.get_path("server.moduli", SERVER_MODULES), "domotica", "toolkit", "sorgente", "autocoscienza"])))   # MQTT, UPnP, openHAB, Hue, IFTTT: anche con configurazioni vecchie
+        load_core_tools(tuple(dict.fromkeys([*cfg.get_path("server.moduli", SERVER_MODULES), "domotica", "toolkit", "sorgente", "autocoscienza", "cervello"])))   # MQTT, UPnP, openHAB, Hue, IFTTT: anche con configurazioni vecchie
         if cfg.get_path("server.standalone", False):   # un solo PC: carica gli strumenti del PC locale e togli quelli da server Unraid
             import importlib
             try:
@@ -147,6 +150,7 @@ class Core:
         self.brain = Brain(cfg, self.memory, REGISTRY, backends=self._backends, where=self._where)
         if cfg.get_path("home_assistant.assist_veloce", True):
             self.brain.fast_paths.append(self._ha_fast_path)
+        self.brain.fast_paths.append(self._discord_fast_path)
         self.brain.fast_paths.append(self._memoria_fast_path)
         self.brain.fast_paths.append(self._base_fast_path)
         from alisai.governor import Governor
@@ -257,6 +261,82 @@ class Core:
     _RX_COSA = re.compile(r"(?i)^\W*(?:alisa[,:\s]+)?(?:cosa|che\s+cosa)\s+(?:sai|puoi|riesci\s+a)\s+fare\W*$|^\W*(?:alisa[,:\s]+)?quali\s+sono\s+le\s+tue\s+(?:capacit|abilit|funzion)\w*\W*$")
     _RX_STAI = re.compile(r"(?i)^\W*(?:ciao[,\s]+|hey[,\s]+|ehi[,\s]+)*(?:alisa[,:\s]+)?(?:come\s+stai|come\s+va|tutto\s+bene)(?:\s+oggi)?(?:[,\s]+alis+a)?\W*$")
 
+    # «Raggiungimi su Discord»: entrare nella stanza vocale di chi lo chiede si fa in codice, senza il modello (che scriveva un messaggio privato invece di entrare)
+    _RX_RAGGIUNGIMI = re.compile(r"(?i)^\W*(?:alisa[,:\s]+)?(?:per\s+favore[,\s]+)?(?:(?:puoi|potresti|vuoi|riesci\s+a)\s+)?"
+                                 r"(?:raggiungimi|raggiungermi|mi\s+raggiungi|raggiungi\s+me|(?:vieni|venire|entra|entrare|connettiti)\s+(?:da\s+me|qui|nella\s+mia\s+stanza)|(?:vieni|venire|entra|entrare|connettiti)\s+(?:su|in|sul)\s+discord)"
+                                 r"(?:\s+(?:su|in|sul|nel)\s+(?:discord|stanza|canale\s+vocale))?(?:\s+(?:ora|adesso|subito))?(?:\s+per\s+favore)?\W*$")
+
+    def _in_stanza_con(self, c) -> bool:
+        """True se Alisa è adesso in una stanza vocale Discord dove c'è questa persona (e non è in silenzio): la voce di quella persona si ascolta solo da lì."""
+        try:
+            bot = getattr(self, "discord", None)
+            vc = getattr(bot, "_vc", None)
+            if vc is None or not vc.is_connected() or getattr(bot, "_muto", False):
+                return False
+            if (c.user or "") != str(self.cfg.get("nome_utente", "")):
+                return False
+            from alisai.discordbot import _cfg_get, _id
+            uid = _id(_cfg_get(self, "discord.utente_id"))
+            return any(m.id == uid for m in vc.channel.members)
+        except Exception:  # noqa: BLE001
+            return False
+
+    _RX_CHI_CE = re.compile(r"(?i)^\W*(?:alisa[,:\s]+)?(?:(?:mi\s+dici|dimmi|puoi\s+dirmi|sai\s+dirmi)\s+)?chi\s+(?:c.[èe]|[èe]\s+(?:presente|connesso)|ci\s+sono)"
+                            r"(?:\s+(?:nella|in)\s+(?:stanza|chiamata)(?:\s+(?:vocale|discord))?|\s+(?:con\s+(?:te|noi)|qui|su\s+discord|nel\s+canale(?:\s+vocale)?))?\W*$")
+
+    def _registra_velocita(self, s: dict) -> None:
+        """Una riga per risposta in dati/velocita.jsonl (modello, scheda, token al secondo): serve a confrontare i giorni e accorgersi se qualcosa rallenta."""
+        try:
+            if not s.get("tps") or not s.get("tout"):
+                return
+            f = DATA / "velocita.jsonl"
+            if f.exists() and f.stat().st_size > 1_500_000:   # tiene solo l'ultima metà: il file non cresce senza fine
+                righe = f.read_text(encoding="utf-8").splitlines()
+                f.write_text("\n".join(righe[len(righe) // 2:]) + "\n", encoding="utf-8")
+            r = {"t": int(time.time()), "modello": s.get("modello", ""), "unita": s.get("unita", ""), "tps": s["tps"], "tout": s["tout"], "tin": s.get("tin", 0),
+                 "ctx": s.get("ctx", 0), "ragiona": bool(s.get("ragiona")), "giri": s.get("giri", 0)}
+            with f.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+        except Exception:  # noqa: BLE001
+            log.debug("registro velocità", exc_info=True)
+
+    _RX_IMPARA_ALTRI = re.compile(r"(?i)^\W*(?:alisa[,:\s]+)?(?:per\s+favore[,\s]+)?(?:impara|ascolta|inizia\s+a\s+imparare|avvia\s+(?:la\s+)?sessione(?:\s+di\s+apprendimento)?|comincia\s+a\s+imparare)"
+                                  r"(?:\s+(?:dagli\s+altri|da\s+loro|dalla\s+stanza|da\s+tutti|gli\s+altri|da\s+quello\s+che\s+dicono))?\W*$")
+    _RX_STOP_IMPARA = re.compile(r"(?i)^\W*(?:alisa[,:\s]+)?(?:smetti\s+di\s+(?:imparare|ascoltare)|basta\s+(?:imparare|ascoltare)|ferma\s+(?:la\s+)?sessione|chiudi\s+la\s+sessione|stop\s+(?:ascolto|sessione))\W*$")
+
+    def _discord_fast_path(self, text: str) -> str | None:
+        t = (text or "").strip()
+        if len(t) <= 80 and (self._RX_STOP_IMPARA.match(t) or (self._RX_IMPARA_ALTRI.match(t) and re.search(r"(?i)altri|loro|stanza|tutti|sessione|imparare", t))):
+            bot = getattr(self, "discord", None)   # la sessione di apprendimento la avvia il codice (e avvisa tutti a voce nella stanza): il modello inventava di aver imparato
+            if bot is None or getattr(bot, "_client", None) is None:
+                return None
+            if bot.admin.da_client(getattr(self.tl, "client", None)) is None:
+                return None
+            ferma = bool(self._RX_STOP_IMPARA.match(t))
+            r = bot.sessione("ferma" if ferma else "avvia")
+            if r and not ferma and bot._sessione and getattr(getattr(self.tl, "client", None), "kind", "") != "discord":
+                bot._parla_async(r)   # scritto dall'app: l'avviso lo sentono comunque tutti nella stanza (da Discord lo dice già la risposta normale)
+            return r
+        if len(t) <= 70 and self._RX_CHI_CE.match(t):   # «chi c'è nella stanza?»: lo dice il codice guardando Discord, mai il modello (inventava persone)
+            bot = getattr(self, "discord", None)
+            if bot is None or getattr(bot, "_client", None) is None:
+                return None
+            chi = bot.admin.da_client(getattr(self.tl, "client", None))
+            if chi is None:
+                return None
+            if bot.presenti():
+                return bot.chi_ce()
+            return bot.admin.prova("chi c'è sul server", chi[0], chi[1]) or "Non sono in nessuna stanza vocale."
+        if len(t) > 60 or not self._RX_RAGGIUNGIMI.match(t):
+            return None
+        bot = getattr(self, "discord", None)
+        if bot is None or getattr(bot, "_client", None) is None:
+            return "Discord non è collegato in questo momento."
+        chi = bot.admin.da_client(getattr(self.tl, "client", None))
+        if chi is None:
+            return "Solo il proprietario e le persone autorizzate possono chiedermi di entrare in una stanza."
+        return bot.admin.prova("raggiungi me", chi[0], chi[1]) or "Non ho capito chi raggiungere."
+
     _RX_VELOCITA = re.compile(r"(?i)(?P<n>\d+(?:[.,]\d+)?)\s*(?:token|tok)\b[^?]*?\bcon\s+(?:una\s+|un\s+|la\s+|il\s+)?(?P<b>[^?]+?)\s*\?*\s*$")
     _RX_RIF = re.compile(r"(?i)\b(?:mia|mio|nostra|nostro|attuale|adesso|ora)\s+(?P<a>[A-Za-z]*\s?\d{3,4}\s?(?:ti|super)?(?:\s?ti)?)")
 
@@ -347,7 +427,15 @@ class Core:
             return None
         if len(text.split()) > 14 or not os.environ.get("HA_TOKEN"):
             return None
-        from alisai.tools.casa import assist, veloce
+        from alisai.tools.casa import alias_casa, assist, veloce
+        try:
+            if alias_casa(text):   # nome scelto in `casa.alias`: prima di Assist, che con «studio» accende più luci
+                diretto = veloce(text)
+                if diretto:
+                    log.info("Casa (alias): %r -> %r", text, diretto)
+                    return diretto
+        except Exception:  # noqa: BLE001
+            log.debug("alias di casa fallito", exc_info=True)
         try:
             ok, speech = assist(text)
         except Exception:  # noqa: BLE001
@@ -384,7 +472,16 @@ class Core:
 
     def _telemetry(self) -> dict:
         import requests
-        t: dict = {"ora": time.time()}
+        t: dict = {"ora": time.time(), "tutto_locale": bool(self.brain.tutto_locale)}   # flag per l'indicatore «TUTTO LOCALE» nel quadratino HUD
+        from alisai import attese
+        t["attese"] = attese.conteggio(self)   # quante cose aspettano il proprietario (badge nel menu del nome; la pagina lo mostra solo a lui)
+        try:   # tetti di spesa (chip vicino al nome): solo livello e percentuale, mai cifre; il chip lo mostra solo il proprietario
+            from alisai import costi
+            r_c = costi.riassunto(self.cfg)
+            if r_c.get("attivo") and r_c.get("tetti"):
+                t["costi"] = {"l": r_c["livello"], "p": round(r_c["pct"] * 100)}
+        except Exception:  # noqa: BLE001
+            log.debug("telemetria costi", exc_info=True)
         if self.standalone and self.sonno:   # dorme: niente letture dell'hardware (nvidia-smi, sensori, rete)
             return {**t, "ia": [], "casa": [], "servizi": []}
         # server (con --pid=host /proc mostra i valori dell'host)
@@ -685,11 +782,14 @@ class Core:
         self.brain.legion = bool(d.get("legion", False))
         if d.get("uso_claude"):
             self.brain.uso_claude = d["uso_claude"]
+        self.brain.tutto_locale = bool(d.get("tutto_locale", False))   # «tutto locale» resta anche dopo il riavvio
+        self.brain.tutto_locale_prima = d.get("tutto_locale_prima") or {}
 
     def save_impostazioni(self):
         import json
         (DATA / "impostazioni.json").write_text(json.dumps(
-            {"claude": self.brain.claude_policy, "free": self.brain.free_servizio, "uso_claude": self.brain.uso_claude, "legion": self.brain.legion},
+            {"claude": self.brain.claude_policy, "free": self.brain.free_servizio, "uso_claude": self.brain.uso_claude, "legion": self.brain.legion,
+             "tutto_locale": self.brain.tutto_locale, "tutto_locale_prima": self.brain.tutto_locale_prima},
             ensure_ascii=False), encoding="utf-8")
 
     def set_legion(self, on: bool) -> str:
@@ -813,7 +913,9 @@ class Core:
         while not self.stop.wait(60 if primo else 1800):
             try:
                 from alisai.tools.casa import ha_ws
-                for f in ha_ws({"type": "config_entries/flow/progress"})[0] or []:
+                flussi = ha_ws({"type": "config_entries/flow/progress"})[0] or []
+                self.scoperte_aperte = len(flussi)   # solo il numero: lo legge «Cosa aspetta te»
+                for f in flussi:
                     nome = (f.get("context", {}).get("title_placeholders") or {}).get("name") or f.get("handler")
                     k = f"{f.get('handler', '')}|{nome}"   # non il flow_id: Home Assistant lo rifà nuovo a ogni scansione e l'avviso tornava ogni ora
                     if k in visti:
@@ -1024,7 +1126,7 @@ class Core:
         c.send({"type": "hey", "on": self.hey_attivo()})
         c.send({"type": "info", "brain": self.brain.describe(), "tools": len(REGISTRY.tools), "skills": self.skills,
                 "pending": [p.stem for p in PENDING.glob("*.py")], "pc_online": self.pc_client() is not None,
-                "claude": self.brain.claude_policy, "legion": self.brain.legion, "cloud": self.brain.cloud_nome,
+                "claude": self.brain.claude_policy, "legion": self.brain.legion, "cloud": self.brain.cloud_nome, "tutto_locale": bool(self.brain.tutto_locale), "lab": self.cfg.get_path("interfaccia.lab", False) in (True, "true", "True", 1),
                 "standalone": self.standalone, "srv_nome": str(self.cfg.get_path("server.nome", "SERVER")),
                 "claude_ok": bool(self.brain.claude_available), "claude_msg": self._claude_motivo(),
                 "free": self.brain.free_servizio, "free_servizi": self._servizi_free(),
@@ -1084,12 +1186,28 @@ class Core:
             self.set_muto(c.user or "", bool(msg.get("on")))
         elif t == "hey":
             self.set_hey(bool(msg.get("on")))
+        elif t in ("text", "audio") and (t == "audio" or msg.get("speak")) and not msg.get("chiamata") and c.kind in ("pc", "web") and self._in_stanza_con(c):
+            # Alisa è in una stanza vocale con te: la voce passa da Discord. Se ascoltasse anche il microfono dell'app o del PC, ogni frase avrebbe due risposte
+            log.info("voce da %s ignorata: sono in stanza su Discord con te e ti ascolto da lì", c.kind)
+            if time.time() - getattr(self, "_avviso_stanza", 0) > 60:
+                self._avviso_stanza = time.time()
+                c.send({"type": "message", "role": "system", "text": "🎙️ Sono in una stanza vocale su Discord con te: ti ascolto da lì. Qui puoi scrivermi; per parlarmi da questo microfono falla uscire.", "final": True})
         elif t in ("text", "audio", "files") and (c.user or "") in self.sonno:
             c.send({"type": "message", "role": "system", "text": "💤 Sto dormendo. Riaccendimi con il tasto ⏻.", "final": True})
         elif t == "text":
             self.submit(msg.get("text", ""), c, speak=bool(msg.get("speak")), rid=msg.get("rid"))
         elif t == "audio":
             threading.Thread(target=self._handle_audio, args=(c, msg), daemon=True).start()
+        elif t == "chiamata_fine":   # il tasto cornetta AI ha terminato la chiamata: prova delle regole candidate e riepilogo di 2-3 righe
+            def _fine(c=c):
+                try:
+                    from alisai import chiamata_appr as _ap
+                    testo = _ap.chiudi(self, str(c.id))
+                    if testo:
+                        c.send({"type": "message", "role": "system", "final": True, "text": "📞 Riepilogo della chiamata: " + testo})
+                except Exception:  # noqa: BLE001
+                    log.debug("riepilogo chiamata", exc_info=True)
+            threading.Thread(target=_fine, daemon=True, name="chiamata-fine").start()
         elif t == "finestra":  # modalità mini: primo piano, trasparenza, dimensione (le applica il programma sul PC)
             def _fin(c=c, msg=msg):
                 par = {k: msg[k] for k in ("topmost", "opacita", "w", "h") if k in msg}
@@ -1108,6 +1226,16 @@ class Core:
             def _tts(c=c, msg=msg):
                 c.send({"type": "tts_wav", "id": msg.get("id"), "audio": self.tts_b64(msg.get("testo", ""))})
             threading.Thread(target=_tts, daemon=True).start()
+        elif t == "saluto_dati":  # il PC collegato non ha i database: la frase con i numeri veri gliela dà il server (solo se è del proprietario)
+            def _sal(c=c, msg=msg):
+                frase = ""
+                try:
+                    if c.kind == "pc" and c.user == self.cfg.get("nome_utente", ""):
+                        frase = self.frase_saluto()
+                except Exception:  # noqa: BLE001
+                    log.debug("frase del saluto non composta", exc_info=True)
+                c.send({"type": "saluto_dati", "id": msg.get("id"), "frase": frase})
+            threading.Thread(target=_sal, daemon=True).start()
         elif t == "files":
             threading.Thread(target=self._handle_files, args=(c, msg), daemon=True).start()
         elif t in ("account_lista", "account_salva", "account_prova", "account_rimuovi"):  # finestra Account
@@ -1286,6 +1414,8 @@ class Core:
                     "rid": msg.get("rid"), "final": True})
             c.send({"type": "state", "state": "idle", "detail": ""})
             return
+        c.ai = str(msg.get("ai") or "")   # solo se la chiamata e' stata avviata con il tasto cornetta AI (o la Scuola)
+        c.conv = bool(msg.get("conv"))   # conversazione continua dell'interfaccia: vale il profilo «Chiamata»
         self.submit(text, c, speak=True, rid=msg.get("rid"))
 
     def transcribe(self, raw: bytes) -> str:
@@ -1361,10 +1491,26 @@ class Core:
                 prima = self.brain.uso_claude.get("richieste", 0)
                 self.memory.tl.canale = getattr(c, "kind", "") or ""
                 t_ask = time.time()
-                answer = self.brain.ask(text, on_status=status, chi=c.user, allegati=allegati, on_step=passo)
+                vocale = bool(speak) or str(getattr(c, "id", "")).startswith("dcvoce_")   # microfono dell'app o chiamata Discord
+                in_chiamata = str(getattr(c, "id", "")).startswith("dcvoce_") or (bool(speak) and bool(getattr(c, "conv", False)))   # chiamata Discord o conversazione continua
+                turno_ch = 0
+                if in_chiamata:
+                    try:
+                        from alisai import chiamata as _ch
+                        from alisai import chiamata_appr as _ap
+                        if getattr(c, "ai", "") or _ch.attiva(self.cfg):
+                            o_ch = _ch.opzioni(self.cfg, getattr(c, "ai", "") or None)
+                            c.send({"type": "chiamata", "on": True, "testo": _ch.etichetta(o_ch)})
+                            turno_ch = _ap.inizia_turno(self.cfg, str(c.id))
+                            if o_ch["id"] in ("altra_ia", "ospiti") and o_ch["apprendimento"] in ("auto", "proposte"):   # i consigli dell'altra voce diventano regole candidate (con prova) o proposte, mai ricordi diretti
+                                _ap.impara_in_background(self, str(c.id), o_ch, text)
+                    except Exception:  # noqa: BLE001
+                        log.debug("chiamata", exc_info=True)
+                answer = self.brain.ask(text, on_status=status, chi=c.user, allegati=allegati, on_step=passo, vocale=vocale, chiamata=in_chiamata, profilo=(getattr(c, "ai", "") or ""), chiamata_turno=turno_ch, chiamata_id=str(c.id))
                 stats = self.brain.ultime_stats()
                 if stats:
                     stats["t"] = round(time.time() - t_ask, 1)
+                    self._registra_velocita(stats)
                 da_claude =self.brain.uso_claude.get("richieste", 0) != prima  # per colorare la risposta nell'app
                 try:   # la mente: i ricordi usati si «accendono» nella Sinapsi, e se hai detto qualcosa di durevole la impara (in locale)
                     usati = list(getattr(self.memory, "usati", []))[:40]
@@ -1379,7 +1525,7 @@ class Core:
                             daemon=True,
                             name="mente-grafo",
                         ).start()
-                    elif mente.candidato(text):
+                    elif mente.candidato(text) and not (in_chiamata and getattr(self.brain._tl, "chiamata", None) and self.brain._tl.chiamata["apprendimento"] != "si"):
                         threading.Thread(target=mente.impara, args=(self, text, answer, c), daemon=True, name="mente").start()
                 except Exception:  # noqa: BLE001
                     log.debug("mente", exc_info=True)
@@ -1480,6 +1626,12 @@ class Core:
         self.broadcast({"type": "pending", "pending": [p.stem for p in PENDING.glob("*.py")], "new": name,
                         "description": description})
 
+    def frase_saluto(self) -> str:
+        """La frase del saluto con i numeri veri (ricordi, documenti, cose che aspettano il proprietario). Solo per il proprietario."""
+        from alisai import attese, saluti
+        dati = saluti.dati_veri(self.memory, REGISTRY.context.get("archivio"), attese.conteggio(self))
+        return saluti.frase_dati(dati, str(self.cfg.get("personalita", "brillante")))
+
     # ---------------------------------------------------------------- conferme
     def confirm(self, prompt: str) -> bool:
         c = getattr(self.tl, "client", None)
@@ -1529,7 +1681,8 @@ class Core:
             def _tg(t=text):
                 try:
                     from alisai import telegram
-                    telegram.invia("🚨 " + t)
+                    for cid in telegram.chat_proprietario(self.cfg):   # i problemi tecnici solo al proprietario
+                        telegram._scrivi(cid, "🚨 " + t)
                 except Exception:  # noqa: BLE001
                     log.debug("avviso non inviato su Telegram", exc_info=True)
             threading.Thread(target=_tg, daemon=True).start()

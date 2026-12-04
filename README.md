@@ -1,17 +1,17 @@
-# AlisAI 1.6b
+# AlisAI 1.7b
 
-> 🇬🇧 **AlisAI 1.6b** (4 November 2026), beta. This page is a snapshot of that release. AlisAI is an Italian-speaking home assistant; the full presentation in English is on the [project home page](../../). 🇮🇹 Made in Italy.
+> 🇬🇧 **AlisAI 1.7b** (4 December 2026), beta. This page is a snapshot of that release. AlisAI is an Italian-speaking home assistant; the full presentation in English is on the [project home page](../../). 🇮🇹 Made in Italy.
 
 **AlisAI** («Alisa») è un'assistente personale per la casa che gira sul tuo computer o sul tuo server, in italiano, con modelli di linguaggio locali.
 
-> **Questa è la versione 1.6b del 4 novembre 2026** (beta, sperimentale). La pagina fotografa il progetto com'era in quella versione. La presentazione completa, l'ultima versione e il confronto tra le versioni sono nella [pagina principale del progetto](../../).
+> **Questa è la versione 1.7b del 4 dicembre 2026** (beta, sperimentale). La pagina fotografa il progetto com'era in quella versione. La presentazione completa, l'ultima versione e il confronto tra le versioni sono nella [pagina principale del progetto](../../).
 
 ## Cosa portava questa versione
-- Palestra, Rebrain e Wiki girano in fila di notte; al mattino arriva un solo rapporto.
-- Una regola nuova resta solo se le 33 prove della Palestra migliorano.
-- Nasce la Wiki: la conoscenza diventa un insieme di file di testo leggibili e modificabili.
-- Pacchetti con controllo di integrità, senza configurazioni vere dentro.
-- Interfaccia più solida su finestre strette e tablet.
+- Modalità chiamata, stanza vocale di Discord e dispositivo vocale da tavolo.
+- Fa quello che dice: esegue davvero i comandi chiari e non inventa azioni o dati.
+- Privacy e spesa sotto controllo: «Tutto locale», Centro permessi, tetti di spesa in euro.
+- Musica, radio, file, foto e video in un posto solo.
+- Interfaccia rifatta per il telefono e Impostazioni su tre livelli.
 
 L'elenco completo delle novità, versione per versione, è nel file `NOVITA.md` della [pagina principale del progetto](../../).
 

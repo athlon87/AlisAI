@@ -16,6 +16,7 @@ class _Finto:
         self._tl = type("T", (), {"chiamati": chiamati})()
 
     _verifica_azioni = Brain._verifica_azioni
+    _azioni_mancanti = Brain._azioni_mancanti
 
 
 class ControlloAzioni(unittest.TestCase):

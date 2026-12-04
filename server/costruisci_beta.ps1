@@ -1,6 +1,6 @@
-﻿# Costruisce la cartella "AlisAI 1.6b" (versione per un solo PC Windows, senza Unraid) pronta da dare a un amico.
-# Uso:  powershell -File server\costruisci_beta.ps1 -Dest "$env:USERPROFILE\Desktop\AlisAI-1.6b" [-Versione 1.6b]
-param([string]$Dest = "$env:USERPROFILE\Desktop\AlisAI-1.6b", [string]$SegnalaUrl = "", [string]$SegnalaChiave = "", [string]$Versione = "1.6b")
+﻿# Costruisce la cartella "AlisAI 1.7b" (versione per un solo PC Windows, senza Unraid) pronta da dare a un amico.
+# Uso:  powershell -File server\costruisci_beta.ps1 -Dest "$env:USERPROFILE\Desktop\AlisAI-1.7b" [-Versione 1.7b]
+param([string]$Dest = "$env:USERPROFILE\Desktop\AlisAI-1.7b", [string]$SegnalaUrl = "", [string]$SegnalaChiave = "", [string]$Versione = "1.7b")
 $ErrorActionPreference = "Stop"
 $src = Split-Path -Parent $PSScriptRoot
 $e = New-Object Text.UTF8Encoding($false)
@@ -47,25 +47,19 @@ Sostituisci "modelli.py" @(
   @("Ideale per la 1050 Ti e per lo Xeon.", "Ideale per schede video piccole (4-6 GB) o per il solo processore."),
   @("Perfetto per la 4070 Ti.", "Perfetto per schede video da 8-12 GB."),
   @("La scelta migliore per la 4070 Ti (12 GB)", "La scelta migliore per una scheda da 12 GB"),
-  @("nella 4070 Ti entra solo in parte", "in una scheda da 12 GB entra solo in parte"),
   @(" (già in uso sullo Xeon)", ""),
   @("per la 4070 Ti.", "per una scheda da 12 GB."),
   @("Server (1050 Ti)", "Scheda secondaria"),
-  @("Xeon CPU del server", "Processore"), @('"gpu": "1050 Ti"', '"gpu": ""'),
+  @("Xeon CPU del server", "Processore"),
   @("non è sullo Xeon:", "non è sul processore:"),
   @("Xeon: {m}", "Processore: {m}")
 )
 Sostituisci "web\modelli.js" @(
   @("Lo Xeon resta a 8192 al massimo.", "Il processore resta a 8192 al massimo."),
-  @("Usa la 4070 Ti anche mentre gioco", "Usa la scheda video anche mentre gioco"),
-  @("rispondono la 1050 Ti e lo Xeon.", "risponde il processore."),
   @('u.id === "cpu" ? "Xeon"', 'u.id === "cpu" ? "Processore"'),
   @("Server e Xeon insieme", "Tutte le unità insieme")
 )
 Sostituisci "impostazioni.py" @(
-  @("La 4070 Ti lavora per AlisAI", "La scheda video lavora per AlisAI"),
-  @("usa la 1050 Ti e lo Xeon.", "usa il processore."),
-  @("vanno alla 4070 Ti del tuo PC", "vanno alla scheda video del tuo PC"),
   @("della seconda persona (Giada)", "della seconda persona"),
   @("(di solito Giada)", ""),
   @("tua e di Giada", "tua e della seconda persona"),
@@ -114,8 +108,14 @@ $scrub = @(
   @('RTX 3080', 'scheda video'), @('3080', 'scheda video'), @('4070 Ti', 'scheda video'), @('1050 Ti', 'scheda video'),
   @('Xeon', 'processore'), @('SERVER', 'LOCALE'), @('Server', 'Locale'), @('server', 'locale'),
   @('UNRAID', 'SERVER'), @('Unraid', 'server'),
-  @('tua-tailnet', 'esempio'), @('utente', 'utente')
+  @('tua-tailnet', 'esempio'), @('utente', 'utente'),
+  @('Jarvis', 'AlisAI'), @('JARVIS', 'ALISAI'), @('jarvis', 'alisai')
 )
+# riferimenti a marchi altrui (non devono comparire nel pacchetto pubblico): testo neutro
+$scrub = @(
+  @('un reattore ARC come quello di Iron Man', 'un reattore ARC'), @('Un reattore ARC come quello di Iron Man', 'Un reattore ARC'),
+  @('stile J.A.R.V.I.S.', 'luminoso'), @('J.A.R.V.I.S.', 'AlisAI'), @('Tony Stark', 'AlisAI'), @('Iron Man', 'AlisAI')
+) + $scrub
 $est = @('.py', '.js', '.html', '.json', '.md', '.txt', '.yaml', '.yml', '.ps1', '.cmd', '.css')
 Get-ChildItem $Dest -Recurse -File | Where-Object { $est -contains $_.Extension.ToLower() -and $_.FullName -notmatch '\\vendor\\|\\python\\|\\ollama\\|\\runtime\\' } | ForEach-Object {
   $t0 = [IO.File]::ReadAllText($_.FullName, $e); $t = $t0
@@ -128,6 +128,12 @@ Get-ChildItem $Dest -Recurse -File | Where-Object { $est -contains $_.Extension.
 $resto = Get-ChildItem $Dest -Recurse -File | Where-Object { $est -contains $_.Extension.ToLower() -and $_.FullName -notmatch '\\vendor\\|\\python\\|\\ollama\\|\\runtime\\' } |
   Select-String -CaseSensitive -Pattern 'Tommaso|Tommy(?!Tom)|(?<!Tommy)Tom|Giada|Rossi|RTX 3080|4070 Ti|1050 Ti|Xeon|Unraid|Server|192\.168\.1\.(2|192)\b|tail99|tuo_bot' -List
 if ($resto) { Write-Host "ATTENZIONE: restano nomi privati in:" -ForegroundColor Yellow; $resto | ForEach-Object { Write-Host "  $($_.Path):$($_.LineNumber): $($_.Line.Trim())" } }
+
+# CONTROLLO FINALE (blocca la costruzione): marchi altrui. Nel pacchetto non deve restare nessun riferimento a Jarvis, Tony Stark, Iron Man.
+# La firma dell'autore (DannyDanno) e' l'unica eccezione ammessa e non contiene questi termini.
+$marchi = Get-ChildItem $Dest -Recurse -File | Where-Object { $_.FullName -notmatch '\\vendor\\|\\python\\|\\ollama\\|\\runtime\\|\\\.venv\\' } |
+  Select-String -Pattern 'j\.?a\.?r\.?v\.?i\.?s\b|tony\s+stark|iron\s*man' -List
+if ($marchi) { $marchi | ForEach-Object { Write-Host "  MARCHIO: $($_.Path):$($_.LineNumber)" -ForegroundColor Red }; throw "Nel pacchetto restano riferimenti a Jarvis / Tony Stark / Iron Man (vedi sopra): costruzione fermata." }
 
 & "$PSScriptRoot\firma_pacchetto.ps1" -Dest $Dest -Versione $Versione | Out-Null
 Write-Host "Cartella pronta: $Dest"

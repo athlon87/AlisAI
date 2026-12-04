@@ -6,8 +6,8 @@ dedicato è acceso, i messaggi arrivati da Telegram. Un piccolo modello LOCALE s
 ricordi nuovi, fusioni di ricordi doppi o superati, regole di tono meno robotiche, abitudini (separate per persona), scorciatoie per
 rispondere più in fretta, lacune da colmare.
 
-Le proposte NON si applicano da sole: stanno in dati/rebrain.json e compaiono in Impostazioni → Rebrain, dove si approvano, si
-modificano o si rifiutano. Niente viene mai cancellato: una fusione disattiva i ricordi doppi (restano nel database) e si può annullare.
+Da sole si applicano solo le proposte fino al livello scelto («Quanto decide da solo», di giorno e di notte); le altre stanno in dati/rebrain.json
+e compaiono nella revisione rapida, dove si approvano, si modificano o si rifiutano. Niente viene mai cancellato: una fusione disattiva i ricordi doppi (restano nel database) e si può annullare.
 Privacy: i messaggi con IBAN, carte, codici fiscali, chiavi o documenti riservati non vengono letti; email, telefoni, IP e indirizzi sono
 oscurati anche per il modello locale. Parte solo con l'app aperta, si ferma da sola alla chiusura e dopo il limite di tempo.
 """
@@ -24,7 +24,7 @@ import time
 import uuid
 from collections import Counter
 
-from alisai import privacy
+from alisai import guardia, privacy
 from alisai.config import DATA
 from alisai.mente import SENSIBILE, _backend
 from alisai.memory import ETICHETTE, TIPI, _radici
@@ -239,8 +239,6 @@ class Rebrain:
         except (TypeError, ValueError):
             self.livello = 1
         self.notturna = bool(notturna)
-        if notturna:
-            self.livello = max(self.livello, 2)   # di notte applica da sola le cose tranquille e quelle verificabili; il resto aspetta il rapporto
         if not self._c("attivo"):
             return {"ok": False, "errore": "Rebrain è spento nelle impostazioni."}
         with self.lock:
@@ -570,12 +568,14 @@ class Rebrain:
         cit = str(v.get("citazione", "")).strip()
         if _di_sviluppo(cit) or _di_sviluppo(str(v.get("testo", ""))):   # sessioni di sviluppo: niente ricordi
             return None
+        if guardia.avvelenato(str(v.get("testo", ""))) or guardia.discorso_a_lei(cit):   # prediche rivolte a lei (anche di altre IA): non sono ricordi
+            return None
         if len(cit) < 8 or _norma(cit) not in _norma(b["testo"]):   # senza una frase vera del materiale è un'invenzione
             return None
         testo = self._alias(str(v.get("testo", "")).strip().rstrip("."))
         # Scarta osservazioni meta-conversazionali inutili, frasi troncate, tautologie o citazioni intime
         if re.search(
-            r"\b(non ha capito che|ha chiesto esplicitamente|ripete (?:spesso|chiaramente|le stesse)|"
+            r"\b(non ha capito che|ha chiesto esplicitamente|ripet(?:e|ono|uto|ute|endo)|continua a ripetere|"
             r"per confermare o riacquistare|non può raggiungere|smetta di rispondere|in bagno\s*,?\s*nuda)\b|"
             r"\b(\w+)\s+(?:o|e|oppure)\s+\2\b|"
             r"\b(?:e|o|di|da|in|con|su|per|tra|fra|che|non|un|una|il|lo|la)\s*$",
@@ -656,7 +656,7 @@ class Rebrain:
         return nuove
 
     NEGATIVO = re.compile(r"(?i)\b(?:non\s+(?:si\s+)?(?:connett\w+|collega\w*|funzion\w+|riesc\w+|è\s+(?:ancora\s+)?(?:collegat\w+|attiv\w+|disponibil\w+|configurat\w+))|bloccat\w+|disattivat\w+|non\s+va\b|non\s+disponibil\w+)")
-    EFFIMERO = re.compile(r"(?i)\b(?:ripete|ha\s+(?:appena\s+)?chiesto|chiede|richiede|sta\s+chiedendo)\b[^.]{0,60}\b(?:esplicitamente|di\s+nuovo|ancora)\b")
+    EFFIMERO = re.compile(r"(?i)\b(?:ripete|ha\s+(?:appena\s+)?chiesto|chiede|richiede|sta\s+chiedendo)\b[^.]{0,60}\b(?:esplicitamente|di\s+nuovo|ancora)\b|\b(?:ripete|ripetono|ripetuto|ripetute)\b")
     DURATURO = re.compile(r"(?i)\b(?:sempre|mai|ogni\s+volta|preferisce|vuole\s+che|odia|ama|si\s+chiama|abita|lavora)\b")
 
     def _servizi_attivi(self) -> dict[str, bool]:
@@ -689,6 +689,9 @@ class Rebrain:
                     n = {"tipo": "correggi", "mem": r["tipo"], "chi": r["chi"], "ids": [r["id"]], "testo": t.rstrip(". ") + f". Il collegamento di AlisAI a {nome.title() if nome != 'home assistant' else 'Home Assistant'} funziona ed è attivo.",
                          "orig": t, "motivo": f"Dice che {nome} non funziona, ma adesso è collegato", "fonte": "controllo coerenza", "rischio_fisso": 2}
                     break
+            if n is None and r["tipo"] in ("regola", "carattere", "fatto", "profilo", "persona", "preferenza", "obiettivo") and guardia.avvelenato(t):   # predica di un'altra IA (o discorso lungo) salvata come ricordo: da disattivare
+                n = {"tipo": "correggi", "mem": r["tipo"], "chi": r["chi"], "ids": [r["id"]], "testo": t, "disattiva": True,
+                     "orig": t, "motivo": "Sembra un discorso rivolto a me (forse di un'altra IA), non un fatto o una regola tua", "fonte": "controllo coerenza", "rischio_fisso": 2}
             if n is None and self.EFFIMERO.search(t) and not self.DURATURO.search(t):
                 n = {"tipo": "correggi", "mem": r["tipo"], "chi": r["chi"], "ids": [r["id"]], "testo": t, "disattiva": True,
                      "orig": t, "motivo": "È la richiesta di un momento, non qualcosa da ricordare per sempre", "fonte": "controllo coerenza", "rischio_fisso": 2}
@@ -755,14 +758,15 @@ class Rebrain:
                 try:
                     c.send({"type": "message", "role": "system", "final": True,
                             "text": f"🔁 Rebrain ha applicato da solo {len(mie)} cose: " + "; ".join(p["testo"][:80] for p in mie[:5]) +
-                                    ". Puoi annullarle in Impostazioni → Rebrain."})
+                                    ". Puoi annullarle in Impostazioni → Memoria e Mente → Sogno REM."})
                 except Exception:  # noqa: BLE001
                     pass
 
     def _cancello(self, nuove: list[dict], massimo: int = 3):
         """Le regole di tono non si decidono a occhio: si PROVANO con la Palestra. Se non peggiorano nessuna prova (e non sono vietate) entrano da sole
         (annullabili); se ne peggiorano una vengono scartate; se la prova non è possibile aspettano il tuo parere. Al massimo `massimo` a notte."""
-        if not self.notturna and getattr(self, "livello", 1) < 2:
+        livello = getattr(self, "livello", 1)
+        if livello == 0 or (not self.notturna and livello < 2):   # «decido io» vale sempre, anche di notte
             return
         from alisai import palestra
         provate = 0
@@ -795,8 +799,69 @@ class Rebrain:
         if provate:
             self._salva()
 
+    # parole troppo generiche per dire che due proposte parlano della stessa cosa
+    _STOP = {"alisai", "alisa", "chiede", "chiedere", "richiede", "richiedono", "ripete", "ripetere", "esplicitamente", "vuole",
+             "preferisce", "sempre", "spesso", "questo", "questa", "quella", "tutti", "nessuno", "volte", "invece", "quando", "perché"}
+
+    @classmethod
+    def _parole(cls, t: str) -> set:
+        return {w for w in re.findall(r"[a-zàèéìòù]{5,}", (t or "").lower()) if w not in cls._STOP}
+
+    def _gruppi(self, props: list[dict]) -> list[list[dict]]:
+        """Proposte che parlano della stessa cosa (anche se dicono il contrario) si presentano insieme: una decisione sola."""
+        gruppi: list[dict] = []
+        for p in props:
+            w = self._parole(p["testo"])
+            for g in gruppi:
+                comuni = w & g["w"]   # confronto solo con la prima del gruppo (niente catene che uniscono tutto)
+                if len(g["p"]) < 4 and (any(len(x) >= 8 for x in comuni) or len(comuni) >= 2 or _simili(p["testo"], g["p"][0]["testo"]) > .55):
+                    g["p"].append(p)
+                    break
+            else:
+                gruppi.append({"p": [p], "w": set(w)})
+        return [g["p"] for g in gruppi]
+
+    def _consiglio(self, p: dict, n_gruppo: int) -> tuple[str, str]:
+        """(simbolo, perché): cosa farei io, in una frase. Prudente: nel dubbio non spinge verso il sì."""
+        t, testo = p["tipo"], p.get("testo", "")
+        if n_gruppo > 1:
+            return "🤔", f"Ci sono {n_gruppo} proposte simili, forse in contrasto: decidi una volta sola per tutte"
+        if _di_sviluppo(testo) or _di_sviluppo(p.get("citazione", "")) or re.search(r"\b(?:funzion[ei]|struttura|codice|script|modulo)\b", testo, re.I):
+            return "❌", "Riguarda il lavoro di sviluppo, non la vita di casa: non serve ricordarlo"
+        if t == "lacuna":
+            return "❌", "Non cambia come risponde: è solo un appunto di cosa manca. Lo gestisco io da sviluppo"
+        if "ultime 200 risposte" in (p.get("motivo", "") or "") or "Nelle ultime" in (p.get("motivo", "") or ""):
+            return "✅", "È basata su dati veri (successo davvero più volte)"
+        if self._rischio(p) == 1:
+            return "✅", "Innocua: aggiunge una cosa su di te, la togli con «annulla»"
+        if t == "tono":
+            return "🤔", "Cambia il modo di rispondere: va bene solo se è davvero come lo vuoi"
+        return "🤔", "Decidi tu: tocca come ti conosce"
+
+    def da_decidere(self, massimo: int = 3) -> list[dict]:
+        """Le proposte che aspettano il tuo parere, già raggruppate e spiegate: a ognuna una frase semplice, cosa cambia se dici sì/no e un consiglio."""
+        with self.lock:
+            # al mattino solo quelle nate di recente: le vecchie restano in coda (e in Impostazioni), non si rovesciano tutte addosso a te
+            attesa = [p for p in self.d["proposte"] if p["stato"] == "nuova" and p.get("v") == 2 and time.time() - p.get("creata", 0) < 3 * 86400]
+        attesa.sort(key=lambda p: (self._rischio(p), -p.get("creata", 0)))
+        out = []
+        for g in self._gruppi(attesa)[:massimo]:
+            p = g[0]
+            simb, perche = self._consiglio(p, len(g))
+            eff = self._effetto(p)
+            out.append({"ids": [x["id"] for x in g], "id": p["id"], "testo": p["testo"], "tipo": p["tipo"], "categoria": CATEGORIE.get(p["tipo"], p["tipo"]),
+                        "rischio": self._rischio(p), "motivo": p.get("motivo", ""), "citazione": p.get("citazione", ""), "si": eff["si"], "no": eff["no"],
+                        "consiglio": simb, "perche": perche, "altre": [x["testo"] for x in g[1:]]})
+        return out
+
     def sommario_notte(self) -> dict:
         """Per il rapporto del mattino: cosa ha fatto l'ultima sessione (se di meno di 18 ore fa)."""
+        with self.lock:   # le proposte in attesa da più di 14 giorni scadono da sole (segnate «scaduta», niente si cancella)
+            vecchie = [p for p in self.d["proposte"] if p["stato"] == "nuova" and time.time() - p.get("creata", 0) > 14 * 86400]
+            for p in vecchie:
+                p.update(stato="rifiutata", quando=time.time(), motivo_rifiuto="scaduta: nessuno l'ha decisa in 14 giorni")
+        if vecchie:
+            self._salva()
         with self.lock:
             sess = self.d["sessioni"][-1] if self.d["sessioni"] else None
             if not sess or time.time() - sess.get("fine", 0) > 18 * 3600:
@@ -809,7 +874,7 @@ class Rebrain:
             return {"stato": sess["stato"], "nuove": sess["nuove"],
                     "applicate": [dict(id=p["id"], testo=p["testo"], tipo=p["tipo"]) for p in mie if p["stato"] == "applicata" and p.get("auto")],
                     "scartate": [p["testo"] for p in mie if p["stato"] == "rifiutata" and p.get("gate")],
-                    "da_decidere": [dict(id=p["id"], testo=p["testo"], tipo=p["tipo"], motivo=p.get("motivo", ""), citazione=p.get("citazione", "")) for p in attesa if p.get("v") == 2][:5],
+                    "da_decidere": self.da_decidere(), "n_vecchie": sum(1 for p in attesa if time.time() - p.get("creata", 0) > 14 * 86400),
                     "in_attesa": len(attesa),
                     "stat30": {"applicate": sum(1 for p in ultimi30 if p["stato"] == "applicata"), "rifiutate": sum(1 for p in ultimi30 if p["stato"] == "rifiutata"), "in_attesa": len(attesa)}}
 

@@ -14,6 +14,8 @@ from alisai.config import DATA, ROOT
 log = logging.getLogger("impostazioni")
 
 ON_OFF = [["true", "Sì"], ["false", "No"]]
+PR = [["profilo", "Come il profilo scelto"]]   # Impostazioni → Chiamata: «come il profilo» o una scelta propria
+SN = PR + [["true", "Sì"], ["false", "No"]]
 DURATE = [["1m", "1 minuto"], ["3m", "3 minuti"], ["5m", "5 minuti"], ["15m", "15 minuti"], ["60m", "1 ora"], ["-1", "Mai (sempre in memoria)"]]
 ACCEL = [["auto", "AUTO (sceglie da solo il meglio)"], ["gpu", "Scheda video (GPU)"], ["cpu", "Processore (CPU)"], ["misto", "Misto GPU + CPU (poca VRAM)"]]
 
@@ -29,6 +31,8 @@ SERVIZI_ESTERNI = _servizi_esterni()
 
 # (chiave, sezione, etichetta, tipo, opzioni/min-max, spiegazione, riavvio)
 VOCI = [
+    ("interfaccia.minimal", "Modalità Lab", "Livello Essenziale", "bool", None, "Poche impostazioni, compatte: solo quelle per cominciare. Si cambia al volo anche dal selettore Essenziale · Standard · Esperto in fondo al menu delle impostazioni. Le scelte nascoste restano valide.", False),
+    ("interfaccia.lab", "Modalità Lab", "🧪 Livello Esperto", "bool", None, "Livello Esperto. Spento (Standard) Alisa è semplice, con le scelte importanti già fatte per te. Acceso vedi tutto: ogni impostazione, tutti i modi, Palestra, Rebrain e gli strumenti tecnici, con più scelta e moduli sperimentali, a tuo rischio. Cambia ciò che vedi, non ciò che Alisa fa: le scelte già fatte restano valide anche se torni indietro. Per avere meno impostazioni scegli Essenziale.", False),
     # ---- Generali
     ("nome_utente", "Generali", "Il tuo nome", "testo", None, "Come ti chiama Alisa.", False),
     ("citta", "Generali", "Città (meteo)", "testo", None, "Usata per meteo e previsioni.", False),
@@ -36,7 +40,7 @@ VOCI = [
      "Quando dici qualcosa di durevole (chi sei, preferenze, come vuoi essere trattato) lo ricorda, solo in locale. Lo vedi e lo cancelli in Mente.", False),
     ("cervello.post_filtro", "Generali", "Risposte più naturali (filtro)", "bool", None,
      "Toglie dalle risposte le formule da assistente (aperture come «Certamente!», chiusure come «se hai bisogno dimmelo», markdown, azioni tra asterischi). Non cambia mai il contenuto.", False),
-    ("personalita", "Generali", "Carattere", "scelta", [["stark", "Brillante e sarcastica"], ["dolce", "Dolce e rassicurante"], ["sobria", "Sobria e diretta"]],
+    ("personalita", "Generali", "Carattere", "scelta", [["tagliente", "Tagliente e pungente"], ["brillante", "Brillante e sarcastica"], ["spiritosa", "Spiritosa e affettuosa"], ["dolce", "Dolce e rassicurante"], ["gentile", "Calma e gentile"], ["sobria", "Sobria e diretta"], ["professionale", "Professionale e concisa"]],
      "Come ti parla: cambia tono e battute.", False),
     ("coscienza", "Generali", "Consapevolezza di sé", "scelta", [["robotica", "Robotica (sobria)"], ["consapevole", "Consapevole (realistica)"], ["fantascienza", "Fantascienza (computer di bordo)"]],
      "Quanto Alisa parla di sé: sa di essere un'IA che impara, a quali servizi e dispositivi è collegata e cosa ha imparato. «Robotica» la spegne; «Fantascienza» aggiunge un tocco da computer di bordo. Non cambia mai privacy e conferme.", False),
@@ -60,6 +64,21 @@ VOCI = [
                                                                              ["free", "FREE: solo un servizio gratuito"]],
      "Per le domande difficili: Claude, ChatGPT, Gemini, Groq… FREE = in automatico, ma solo con un servizio gratuito già configurato "
      "(scelto dal menu FREE ▾ in alto), con privacy sempre al massimo: esce solo la domanda, mai ricordi o dati di casa. Claude solo se lo chiedi.", False),
+    # ---- Budget e costi (alisai/costi.py): tutte le cifre sono stime
+    ("costi.attivo", "Budget e costi", "Controllo dei costi", "bool", None,
+     "Stima quanto spendi con i servizi esterni (token veri quando il servizio li dice), tiene lo storico in dati/costi.json (solo date, modello, token e costo) e rispetta i tetti.", False),
+    ("costi.tetto_giorno", "Budget e costi", "Tetto giornaliero totale (euro, 0 = nessuno)", "numero", [0, 1000, 0.5],
+     "A 80 % ti avviso, al 100 % passo al cervello locale per i servizi a consumo fino a domani.", False),
+    ("costi.tetto_mese", "Budget e costi", "Tetto mensile totale (euro, 0 = nessuno)", "numero", [0, 10000, 1],
+     "Come sopra, per il mese: si riapre il primo del mese.", False),
+    ("costi.tetto_richiesta", "Budget e costi", "Chiedimi prima se una richiesta costa più di (euro, 0 = mai)", "numero", [0, 100, 0.05],
+     "Stima prima di mandare: se supera la soglia chiedo conferma.", False),
+    ("costi.limiti", "Budget e costi", "Tetti per servizio", "testo", None,
+     "Formato: servizio=euro al giorno/euro al mese[/richieste al giorno], separati da punto e virgola. Esempi: claude=2/30; openrouter=0/5; groq=-/-/200 (200 richieste al giorno, per i servizi gratuiti con limiti). 0 o - = nessun limite.", False),
+    ("costi.cambio", "Budget e costi", "Cambio: euro per un dollaro", "numero", [0.5, 2, 0.01],
+     "I listini sono in dollari per milione di token: qui li converto in euro.", False),
+    ("costi.prezzi", "Budget e costi", "Tabella prezzi (dollari per milione di token)", "testo", None,
+     "Formato: modello=ingresso/uscita, separati da punto e virgola (basta un pezzo del nome). Es.: gpt-4o-mini=0.15/0.60; claude-opus=5/25. Ha la precedenza sul listino indicativo di Alisa; per OpenRouter i prezzi si leggono dal sito. Claude con abbonamento e Hermes non si stimano in euro.", False),
     ("cervello.free_modello", "Servizio esterno", "FREE: modello (avanzato)", "testo", None,
      "Lascia vuoto: uso quello consigliato del servizio gratuito scelto. Con Hermes non serve (decide Hermes).", True),
     ("cervello.claude_privacy", "Servizio esterno", "Privacy: manda solo la domanda", "bool", None,
@@ -119,6 +138,28 @@ VOCI = [
     ("voce.edge_voce", "Voce", "Voce Edge", "scelta", [["it-IT-ElsaNeural", "Elsa"], ["it-IT-IsabellaNeural", "Isabella"], ["it-IT-DiegoNeural", "Diego (maschile)"]],
      "Voci neurali di Microsoft: molto naturali, richiedono internet.", True),
     ("voce.velocita", "Voce", "Velocità", "numero", [0.7, 1.5, 0.05], "1 = normale.", False),
+    # ---- Chiamata (alisai/chiamata.py): conversazione a voce continua e chiamata Discord
+    ("chiamata.tasto", "Chiamata", "Tasto 📞 AI: con chi parlo", "scelta", [["altra_ia", "Un'altra IA"], ["ospiti", "Persone ospiti"], ["io", "Io (il proprietario)"]],
+     "COME FUNZIONA: 1) scegli qui con chi parli (di solito «Un'altra IA»); 2) premi il tasto 📞 AI in alto nella barra; 3) metti l'altra IA (telefono o altro dispositivo) vicino al microfono, o usa il cavo audio virtuale; 4) Alisa risponde da sola, a voce; per finire premi di nuovo il tasto. Il profilo vale SOLO per la durata della chiamata avviata con il tasto, poi si torna a «Io». Regola in breve: se premi solo l'auto-microfono e parli tu, Alisa sa che sei tu e non applica restrizioni.", False),
+    ("chiamata.con", "Chiamata", "Conversazione continua normale (senza tasto AI)", "scelta", [["io", "Io (il proprietario): i miei strumenti, il mio nome"], ["altra_ia", "Un'altra IA (sempre, anche se parlo io)"], ["ospiti", "Persone ospiti (sempre)"]],
+     "Il profilo usato quando parli a voce con l'auto-microfono o in una chiamata Discord SENZA aver premuto il tasto AI. Di partenza «Io»: compatto, senza ragionamento lento e con anti-ripetizione, ma con i tuoi strumenti e il tuo nome. Cambialo solo se vuoi che sia sempre così.", False),
+    ("chiamata.attiva", "Chiamata", "Profilo compatto anche nella conversazione normale", "bool", None, "Acceso: quando parli a voce (senza tasto AI) valgono le protezioni compatte del profilo «con chi parlo» qui sopra (risposte brevi, niente ragionamento lento, niente ripetizioni). Spento: la conversazione continua resta com'era. NON avvia nessuna chiamata e non riguarda il tasto 📞 AI, che applica sempre il suo profilo.", False),
+    ("chiamata.ragiona", "Chiamata", "Ragionamento in chiamata", "scelta", PR + [["true", "Acceso (più lento)"], ["false", "Spento (consigliato)"]], "A voce il ragionamento allunga i tempi (13-34 s) e con il modello piccolo peggiora i loop.", False),
+    ("chiamata.risposte", "Chiamata", "Lunghezza delle risposte", "scelta", PR + [["breve", "Brevi: 1-3 frasi"], ["normale", "Normali"]], "In chiamata le risposte sono lette ad alta voce.", False),
+    ("chiamata.compatto", "Chiamata", "Contesto compatto", "scelta", SN, "Persona breve, pochi strumenti, ultimi 4 scambi: il prompt resta sotto il 60 % del contesto del modello.", False),
+    ("chiamata.anti_ripetizione", "Chiamata", "Anti-ripetizione", "scelta", SN, "Se una risposta è quasi uguale alle ultime tre la riformula una volta; se resta uguale risponde con una frase brevissima.", False),
+    ("chiamata.strumenti", "Chiamata", "Strumenti in chiamata", "scelta", PR + [["tutti", "Come sempre"], ["lettura", "Solo lettura (informazioni, nessuna azione)"], ["nessuno", "Nessuno"]],
+     "Con un'altra IA o ospiti, di partenza nessuno: niente accesso a casa, PC, server o ai tuoi ricordi (con «Solo lettura» solo informazioni pubbliche o di stato).", False),
+    ("chiamata.apprendimento", "Chiamata", "Apprendimento in chiamata", "scelta", PR + [["auto", "Automatico con prova"], ["proposte", "Solo proposte da approvare"], ["si", "Come sempre (solo il proprietario)"], ["no", "Spento"]],
+     "Con un'altra IA o ospiti: ciò che consigliano diventa una regola candidata. «Automatico con prova»: si applica da sola SOLO se riguarda tono, stile o modo di conversare, è breve, non ha niente di sospetto e la Palestra dice che non peggiora nessuna prova (massimo 3 per chiamata e 6 al giorno), con «Annulla» sempre disponibile. «Solo proposte»: aspetta il tuo ok in «Cosa aspetta te». Mai direttamente nei ricordi.", False),
+    ("chiamata.obiettivo", "Chiamata", "Obiettivo della chiamata", "scelta", [["rispondere_meglio", "Rispondere meglio"], ["tono", "Rivedere il mio tono e il carattere"], ["ripetizioni", "Evitare ripetizioni e risposte vuote"],
+                                                                                   ["ragionamento", "Capire meglio come ragiono e come uso la memoria"], ["libero", "Libero (scrivo io qui sotto)"]],
+     "Alisa guida la chiamata: apre con una domanda legata all'obiettivo, ne fa una per volta e dopo circa 8 scambi propone di concludere con un riepilogo.", False),
+    ("chiamata.obiettivo_libero", "Chiamata", "Obiettivo libero (facoltativo)", "testo", None, "Una frase: su cosa vuoi che Alisa faccia domande all'altra IA. Con «Libero» sostituisce l'obiettivo, con gli altri si aggiunge.", False),
+    ("chiamata.componenti_privati", "Chiamata", "Parole da non dire in chiamata", "testo", None, "Nomi di componenti, servizi o macchine di casa (separati da virgola) che Alisa non pronuncia mai a un'altra IA: vengono sostituiti con «un servizio di casa». Sono già inclusi Hermes, Ollama, Unraid, Server, Immich, n8n, Home Assistant, Docker… e sempre nomi di persone, percorsi, indirizzi IP e dischi.", False),
+    ("chiamata.argomenti_privati", "Chiamata", "Argomenti di casa da non trattare in chiamata", "testo", None, "Parole (separate da virgola) che, nella domanda di un'altra IA, fanno declinare ad Alisa senza interrogare il modello (in più di casa, famiglia, dispositivi, rete, Wi-Fi, telefoni, server, sensori, telecamere, posizione, dati personali…).", False),
+    ("chiamata.automodifica", "Chiamata", "Modificare se stessa", "scelta", PR + [["no", "Mai"], ["proponi", "Può solo proporre a parole"], ["conferma", "Solo il proprietario, con conferma"]],
+     "Impostazioni, regole e carattere non cambiano da sole in chiamata. Le voci che non sono del proprietario non hanno mai questi strumenti.", False),
     # ---- Casa
     ("home_assistant.url", "Casa", "Home Assistant: indirizzo", "testo", None, "Es. http://192.168.1.50:8123", True),
     ("@HA_TOKEN", "Casa", "Home Assistant: token", "segreto", None, "Token di accesso a lungo termine (Profilo → Sicurezza).", True),
@@ -162,7 +203,7 @@ VOCI = [
     ("rebrain.auto", "Rebrain (opzioni)", "Parte da solo", "bool", None, "Lancia una sessione in automatico, ma solo con l'app aperta (mai a app chiusa).", False),
     ("rebrain.autonomia", "Rebrain (opzioni)", "Quanto decide da solo", "scelta", [["0", "0 · Manuale: decido tutto io"], ["1", "1 · Prudente: applica da sola solo le 🟢 tranquille"],
      ["2", "2 · Equilibrato: applica 🟢 e 🟡, chiede per le 🔴"], ["3", "3 · Autonomo: applica tutto, con avviso in chat (si può annullare)"]],
-     "Ogni proposta ha un colore: 🟢 tranquilla (un ricordo di contorno o una preferenza), 🟡 da guardare (cambia come ti conosce o come risponde), 🔴 delicata (tocca ricordi esistenti o regole di casa). Quello che applica da solo resta annullabile.", False),
+     "Vale di giorno e di notte. Ogni proposta ha un colore: 🟢 tranquilla (un ricordo di contorno o una preferenza), 🟡 da guardare (cambia come ti conosce o come risponde), 🔴 delicata (tocca ricordi esistenti o regole di casa). Quello che applica da solo resta annullabile.", False),
     ("rebrain.modello", "Rebrain (opzioni)", "Modello per Rebrain (facoltativo)", "testo", None, "Vuoto = lo stesso del server (piccolo). Con una scheda più grossa (es. V100) scrivi qui un modello più capace già installato su Ollama: le proposte miglioreranno.", False),
     ("rebrain.ricco", "Rebrain (opzioni)", "Modalità ricca (modello grande)", "bool", None, "Da accendere quando il modello è più capace (es. con la V100): più proposte per blocco e anche archivio, log, NAS e dispositivi diventano fonti di proposte (sempre con citazione).", False),
     ("wiki.attiva", "Second brain (wiki)", "Ordina gli appunti di notte", "bool", None, "Ogni notte Alisa ordina gli appunti arrivati in dati/wiki/raw in pagine per argomento, con indici e un diario. Gli appunti si aggiungono dicendole «annota…», dalla pagina Wiki o mettendo file .md/.txt nella cartella indicata qui sotto.", False),
@@ -173,9 +214,9 @@ VOCI = [
     ("notte.telegram", "Palestra", "Rapporto della mattina su Telegram", "bool", None, "UN solo messaggio con Palestra, Rebrain e Wiki della notte, e i pulsanti solo dove serve il tuo parere. Se non tocchi niente restano applicate solo le cose sicure o già provate.", False),
     ("notte.rapporto_ora", "Palestra", "A che ora arriva il rapporto", "testo", None, "Formato 07:30.", False),
     ("notte.solo_server", "Palestra", "Di notte lavora solo il server", "bool", None, "Le prove della Palestra (e la notte di lavoro) usano le schede del server e non la scheda del tuo PC, anche se è acceso: niente peso sulla 4070 Ti e punteggi confrontabili da una notte all'altra. Spegnilo per provare anche il modello del PC.", False),
-    ("notte.giri", "Palestra", "Notte di lavoro: quanti giri", "numero", [1, 8, 1], "Un giro = Palestra, poi Rebrain, poi Wiki. Alla fine c'è una misura finale per vedere se il punteggio è migliorato. Il tasto «Lascia lavorare Alisa» sta in alto (NOTTE) e in Impostazioni → Palestra.", False),
+    ("notte.giri", "Palestra", "Notte di lavoro: quanti giri", "numero", [1, 8, 1], "Un giro = Palestra, poi Rebrain, poi Wiki. Alla fine c'è una misura finale per vedere se il punteggio è migliorato. Il tasto «Lascia lavorare Alisa» sta in Impostazioni → Palestra.", False),
     ("notte.ore_max", "Palestra", "Notte di lavoro: durata massima (ore)", "numero", [1, 12, 1], "Si ferma da sola anche se i giri non sono finiti.", False),
-    ("rebrain.notte", "Palestra", "Rebrain lavora anche di notte", "bool", None, "Di notte (dalle 03:00, se nessuno usa Alisa) Rebrain mette in ordine i ricordi da solo: unisce i doppioni, corregge i ricordi smentiti dai fatti e prova le regole di tono con la Palestra. Tutto annullabile dal rapporto.", False),
+    ("rebrain.notte", "Palestra", "Rebrain lavora anche di notte", "bool", None, "Di notte (dalle 03:00, se nessuno usa Alisa) Rebrain mette in ordine i ricordi da solo: unisce i doppioni, corregge i ricordi smentiti dai fatti e prova le regole di tono con la Palestra. Applica da sola solo fin dove permette «Quanto decide da solo»; il resto lo chiede nel rapporto. Tutto annullabile.", False),
     ("palestra.ora", "Palestra", "A che ora parte", "testo", None, "Formato 02:30. È il primo lavoro della notte (poi Rebrain, poi la Wiki). Parte solo se nessuno ha usato Alisa nell'ultima mezz'ora e finisce entro il tempo massimo.", False),
     ("palestra.max_min", "Palestra", "Tempo massimo (minuti)", "numero", [10, 240, 5], "Dopo questo tempo la sessione si ferma da sola e il punteggio è parziale.", False),
     ("palestra.telegram", "Palestra", "Rapporto su Telegram", "bool", None, "La mattina ricevi il punteggio e, per ogni regola proposta, i pulsanti Approva / Rifiuta.", False),
@@ -250,7 +291,7 @@ VOCI = [
 ]
 
 # valori usati quando nessuno ha ancora scelto (devono coincidere con quelli di alisai/sentinelle.py)
-PREDEFINITI = {"sentinelle.attive": True, "sentinelle.silenzio_da": "22:30", "sentinelle.silenzio_a": "07:30", "sentinelle.riepilogo_ora": "08:00",
+PREDEFINITI = {"chiamata.attiva": True, "chiamata.con": "io", "chiamata.tasto": "altra_ia", "chiamata.obiettivo": "rispondere_meglio", "costi.attivo": True, "costi.cambio": 0.92, "sentinelle.attive": True, "sentinelle.silenzio_da": "22:30", "sentinelle.silenzio_a": "07:30", "sentinelle.riepilogo_ora": "08:00",
                "sentinelle.meteo.attiva": True, "sentinelle.meteo.ogni_min": 60, "sentinelle.traffico.attiva": False, "sentinelle.traffico.ogni_min": 15,
                "sentinelle.traffico.fasce": "06:30-09:30,16:30-19:30", "sentinelle.consegne.attiva": True, "sentinelle.consegne.ogni_min": 30,
                "sentinelle.mail.attiva": True, "sentinelle.mail.ogni_min": 10, "sentinelle.calendari.attiva": True, "sentinelle.calendari.anticipo_min": 60,
@@ -265,7 +306,7 @@ PREDEFINITI = {"sentinelle.attive": True, "sentinelle.silenzio_da": "22:30", "se
                "discord.perm_casa": True, "discord.perm_pc": True, "discord.conferma_sempre": False,
                "telegram.attivo": True, "telegram.voce": True, "telegram.avvisi": True,
                "telegram.perm_file": True, "telegram.perm_casa": True, "telegram.perm_pc": True,
-               "governor.scheda_pc_sempre": True, "voce.hey_alisa": True, "discord.umana": "0", "wiki.attiva": True, "wiki.ora": "04:30", "wiki.inbox": "", "wiki.riepilogo": True, "notte.telegram": True, "notte.rapporto_ora": "07:30", "notte.solo_server": True, "notte.giri": 3, "notte.ore_max": 7, "rebrain.notte": True, "palestra.attiva": True, "palestra.ora": "02:30", "palestra.max_min": 90, "palestra.telegram": True, "palestra.maestro_esterno": False, "palestra.raccogli": False}
+               "governor.scheda_pc_sempre": True, "voce.hey_alisa": True, "discord.umana": "0", "wiki.attiva": True, "wiki.ora": "04:30", "wiki.inbox": "", "wiki.riepilogo": True, "notte.telegram": True, "notte.rapporto_ora": "07:30", "notte.solo_server": True, "notte.giri": 3, "notte.ore_max": 7, "rebrain.notte": True, "palestra.attiva": True, "palestra.ora": "02:30", "palestra.max_min": 90, "palestra.telegram": True, "palestra.maestro_esterno": False, "palestra.raccogli": False, "interfaccia.lab": False, "interfaccia.minimal": False}
 
 
 def livello_umana(cfg) -> int:
@@ -291,10 +332,10 @@ def livello_umana(cfg) -> int:
 # ---- come le voci sono presentate (le CHIAVI di configurazione non cambiano mai: qui solo gruppo, ordine ed etichette) ----
 # (gruppo, [vecchie schede che ci finiscono, in ordine])
 GRUPPI = [
-    ("Generale", ["Generali", "Stile delle risposte", "Avvio"]),
+    ("Generale", ["Modalità Lab", "Generali", "Stile delle risposte", "Avvio"]),
     ("Cervello e modelli", ["Cervello", "Scheda del server", "Scheda video", "Accelerazione"]),
-    ("Claude e servizi esterni", ["Servizio esterno", "Hermes", "Privacy: cosa esce"]),
-    ("Voce", ["Voce", "Riconoscimento vocale (ascolto)"]),
+    ("Claude e servizi esterni", ["Servizio esterno", "Budget e costi", "Hermes", "Privacy: cosa esce"]),
+    ("Voce", ["Voce", "Riconoscimento vocale (ascolto)", "Chiamata"]),
     ("Memoria e Mente", ["Apprendimento", "Documenti", "Rebrain (opzioni)", "Palestra", "Second brain (wiki)"]),
     ("Casa", ["Casa"]),
     ("Canali", ["Discord", "Discord · Diritti e permessi", "Discord · Prestazioni", "Telegram", "Telegram · Diritti e permessi"]),
@@ -326,14 +367,42 @@ SPOSTA = {
 }
 SOTTO = {
     "Generali": "Profilo", "Avvio": "Avvio del programma", "Cervello": "Modello e memoria della conversazione",
-    "Accelerazione": "Accelerazione hardware", "Servizio esterno": "Servizio esterno (Claude, ChatGPT, Gemini)", "Voce": "Voce di AlisAI",
+    "Accelerazione": "Accelerazione hardware", "Modalità Lab": "Livello dell'interfaccia", "Servizio esterno": "Servizio esterno (Claude, ChatGPT, Gemini)", "Budget e costi": "Budget e costi (tetti, prezzi, cambio)", "Chiamata": "Chiamata (conversazione a voce, altra IA, ospiti)", "Voce": "Voce di AlisAI",
     "Documenti": "Documenti e archivio", "Rebrain (opzioni)": "Rebrain (auto-miglioramento)", "Palestra": "Palestra (allenamento notturno)", "Second brain (wiki)": "Second brain (wiki di appunti)", "Casa": "Home Assistant",
     "Discord": "Discord — Connessione e stanze vocali", "Discord · Diritti e permessi": "Discord — Diritti e permessi sul server",
     "Telegram": "Telegram — Bot e messaggi", "Telegram · Diritti e permessi": "Telegram — Diritti e permessi",
     "Sentinelle": "Sentinelle (avvisi)", "n8n": "n8n (flussi)", "Sistema": "Controlli del server",
 }
 # dati della scheda del server: li imposta da solo «Auto-configura» (scelta semplice per taglia); non si mostrano come caselle da compilare
-NASCOSTE = {"cervello.etichetta_locale", "cervello.tier_locale", "modelli.vram_server_gb"}
+NASCOSTE = {"cervello.etichetta_locale", "cervello.tier_locale", "modelli.vram_server_gb",
+            "palestra.telegram"}   # senza effetto: il rapporto è unico (notte.telegram)
+
+# MODALITÀ LAB: cosa si vede solo con l'interruttore acceso. Nascondere non cambia il valore: la scelta continua a valere.
+LAB_SCHEDE = {"Rebrain (opzioni)", "Palestra", "Second brain (wiki)", "Accelerazione", "Discord · Diritti e permessi", "Hermes", "Sistema"}
+LAB_VOCI = {"chiamata.ragiona", "chiamata.risposte", "chiamata.compatto", "chiamata.anti_ripetizione", "chiamata.strumenti", "chiamata.automodifica", "chiamata.obiettivo_libero", "chiamata.componenti_privati", "chiamata.argomenti_privati", "coscienza", "n8n.flussi", "governor.solo_principale", "governor.scheda_pc_sempre", "discord.usa_scheda_pc", "cervello.post_filtro", "archivio.aggiorna_ogni_ore", "cervello.ollama_server_ragionamento", "cervello.ollama_server_contesto",
+            "cervello.max_turni_memoria", "cervello.tieni_in_memoria", "cervello.tieni_in_memoria_server", "cervello.free_modello", "cervello.claude_modello_abbonamento",
+            "cervello.cloud.comando", "costi.limiti", "costi.cambio", "costi.prezzi", "voce.whisper_device", "voce.whisper_compute", "voce.whisper_modello",
+            "sentinelle.meteo.ogni_min", "sentinelle.zona_lat", "sentinelle.zona_lon", "sentinelle.traffico.ogni_min", "sentinelle.traffico.fasce",
+            "sentinelle.consegne.ogni_min", "sentinelle.mail.ogni_min", "sentinelle.mail.mittenti", "sentinelle.calendari.anticipo_min", "sentinelle.monitor.attiva",
+            "discord.segui_auto", "discord.impara_voce", "discord.ascolta_altri", "discord.ospiti", "discord.utente2_id", "discord.utente2_nome", "discord.umana", "discord.canale_id"}
+# protezioni e interruttori generali: sempre a vista, anche se la loro scheda è da Lab
+SEMPRE_VISIBILI = {"cervello.claude_privacy", "cervello.hermes_privacy", "discord.admin", "discord.conferma_sempre"}
+# fanno uscire o raccolgono dati: se sono accese si vedono comunque, così nessuno le dimentica accese di nascosto
+SE_ACCESA = {"palestra.raccogli", "palestra.maestro_esterno", "rebrain.telegram", "discord.impara_voce", "discord.ascolta_altri", "discord.ospiti", "discord.dm_attivo"}
+# chiavi degli altri servizi: fuori dal Lab stanno raccolte finché non servono
+CHIAVI_RACCOLTE = {"@OPENAI_API_KEY", "@GEMINI_API_KEY", "@GROQ_API_KEY", "@OPENROUTER_API_KEY", "@MISTRAL_API_KEY", "@DEEPSEEK_API_KEY", "@XAI_API_KEY", "@TOGETHER_API_KEY",
+                   "@CEREBRAS_API_KEY", "@FIREWORKS_API_KEY", "@NVIDIA_API_KEY", "@SAMBANOVA_API_KEY"}
+
+
+# Impostazioni "Essenziale": poche, quelle che servono per cominciare. Privacy e protezioni ci sono sempre.
+BASE_VOCI = {"nome_utente", "citta", "personalita", "avvio.browser", "cervello.modalita", "cervello.claude_uso", "cervello.claude_privacy", "cervello.hermes_privacy",
+             "costi.tetto_mese", "mente.impara_auto", "voce.tts", "voce.velocita", "voce.hey_alisa", "voce.ascolto_sempre", "home_assistant.url", "@HA_TOKEN",
+             "telegram.attivo", "telegram.avvisi", "telegram.perm_casa", "telegram.perm_pc", "telegram.perm_file", "discord.attivo", "discord.admin", "discord.conferma_sempre",
+             "sentinelle.attive", "sentinelle.zona_provincia", "palestra.attiva", "wiki.attiva", "interfaccia.lab", "interfaccia.minimal"}
+
+
+def e_da_lab(k: str, scheda: str) -> bool:
+    return k not in SEMPRE_VISIBILI and (scheda in LAB_SCHEDE or k in LAB_VOCI)
 
 # opzioni consigliate: mostrate con la dicitura «consigliato» (valore, non cambia nulla se già scelto)
 CONSIGLIATI = {"cervello.modalita": "ibrido", "cervello.claude_uso": "chiedi", "cervello.claude_privacy": True, "voce.whisper_compute": "int8",
@@ -387,7 +456,7 @@ def leggi(cfg) -> dict:
             continue
         g, sotto = _gruppo_di(k, sez)
         sezioni.setdefault(g, []).append({"k": k, "et": et, "tipo": tipo, "opz": opz, "nota": spieg, "riavvio": riavvio, "sotto": sotto,
-                                           "cons": CONSIGLIATI.get(k)})
+                                           "cons": CONSIGLIATI.get(k), "lab": e_da_lab(k, sez), "se_accesa": k in SE_ACCESA, "raccolta": k in CHIAVI_RACCOLTE, "base": k in BASE_VOCI})
         if tipo == "segreto":
             segreti[k] = bool(env.get(k[1:]))
         else:
@@ -442,6 +511,11 @@ def salva(core, valori: dict, segreti: dict) -> dict:
                 os.environ[k[1:]] = str(v).strip()
                 riavvio = True
         (ROOT / ".env").write_text("\n".join(f"{a}={b}" for a, b in env.items()) + "\n", encoding="utf-8")
+        try:
+            import os as _os
+            _os.chmod(ROOT / ".env", 0o600)   # solo il proprietario (Linux/Mac; su Windows vale l'ACL della cartella utente)
+        except OSError:
+            pass
     applica_subito(core, valori or {})
     return {"ok": True, "riavvio": riavvio}
 

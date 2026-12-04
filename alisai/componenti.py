@@ -209,7 +209,7 @@ def _lavoro_rimuovi(c: dict):
             p = _percorso(f["dest"])
             if p.is_file() and ROOT in p.resolve().parents:   # solo dentro la cartella di AlisAI
                 p.unlink()
-        if c.get("pip"):
+        if c.get("pip") and sys.platform != "linux":   # sul server i pacchetti fanno parte del contenitore: si tolgono solo i file scaricati
             STATO[cid].update(fase="rimuovo i pacchetti Python", pct=60)
             r = subprocess.run([sys.executable, "-m", "pip", "uninstall", "-y", *[p.split("[")[0] for p in c["pip"]]],
                                capture_output=True, text=True, timeout=600, creationflags=0x08000000 if sys.platform == "win32" else 0)
@@ -232,7 +232,7 @@ def rimuovi(cid: str) -> dict:
         return {"ok": False, "errore": "componente sconosciuto"}
     if c.get("modello_ollama"):
         return {"ok": False, "errore": "Il modello si toglie da Impostazioni → Modelli."}
-    if sys.platform == "linux":   # sul server i pacchetti stanno nel contenitore: si tolgono ricostruendolo, non da qui (romperebbe Discord, le voci…)
+    if sys.platform == "linux" and not c.get("file"):   # sul server i pacchetti stanno nel contenitore: si tolgono ricostruendolo, non da qui (romperebbe Discord, le voci…)
         return {"ok": False, "errore": "Sul server i componenti non si rimuovono da qui: sono parte del contenitore. Si possono aggiungere, non togliere."}
     with _lock:
         if STATO.get(cid, {}).get("fase") not in (None, "", "pronto", "errore"):

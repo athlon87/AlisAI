@@ -66,6 +66,10 @@ function moPillola() {
   return b;
 }
 
+// fuori dalla Modalità Lab pochi modi chiari; quello attivo si vede sempre, e con /modo nome funzionano tutti
+const MO_LAB = ["casa", "segretaria", "voce", "dialogo_ia"];
+const moVisibili = () => MO.st.modi.filter(p => !MO_LAB.includes(p.id) || p.id === MO.st.attivo || (typeof labOn === "function" && labOn()));
+
 function moDisegnaPillola() {
   const b = moPillola(), a = moAttivo(); if (!b || !a) return;
   b.innerHTML = `<span class="mi">${esc(a.icona)}</span><span class="mn">${esc(a.nome)}</span><span class="mv">▾</span>`;
@@ -75,7 +79,7 @@ function moDisegnaPillola() {
 function moMenu() {
   const m = document.getElementById("modo-menu"), b = document.getElementById("modo-btn"); if (!m || !MO.st) return;
   if (m.classList.contains("open")) { m.classList.remove("open"); return; }
-  m.innerHTML = `<h6>Come deve comportarsi Alisa?</h6>` + MO.st.modi.map(p =>
+  m.innerHTML = `<h6>Come deve comportarsi Alisa?</h6>` + moVisibili().map(p =>
     `<button class="mo-i ${p.id === MO.st.attivo ? "sel" : ""}" data-id="${esc(p.id)}"><span class="mi">${esc(p.icona)}</span><b>${esc(p.nome)}</b><span class="ck">${p.id === MO.st.attivo ? "✓" : ""}</span><small>${esc(p.desc || "")}</small></button>`).join("")
     + `<button class="mo-gest" id="mo-gest">⚙ Gestisci i modi…</button>`;
   m.classList.add("open");
@@ -148,7 +152,7 @@ function moPag(c) {
   }).join("");
   c.innerHTML = `<h3>Modi di Alisa</h3>
   <div class="avhelp">Un modo cambia <b>come</b> Alisa parla e lavora (tono, formato, modello, ragionamento, strumenti a portata). Non cambia mai la privacy: scudo, conferme e paletti restano uguali in tutti i modi. Il modo attivo vale per te su app, Telegram e Discord (<code>/modo nome</code>). Ora: <b>${esc(moAttivo().icona)} ${esc(moAttivo().nome)}</b>.</div>
-  <div class="mo-grid">${st.modi.map(m => `<button class="mo-card ${!MO.nuovo && m.id === p.id ? "sel" : ""}" data-id="${esc(m.id)}">${m.id === st.attivo ? '<span class="tag">● ATTIVO</span>' : ""}<span class="mi">${esc(m.icona)}</span><b>${esc(m.nome)}</b><small>${esc(m.desc || "")}</small></button>`).join("")}
+  <div class="mo-grid">${moVisibili().map(m => `<button class="mo-card ${!MO.nuovo && m.id === p.id ? "sel" : ""}" data-id="${esc(m.id)}">${m.id === st.attivo ? '<span class="tag">● ATTIVO</span>' : ""}<span class="mi">${esc(m.icona)}</span><b>${esc(m.nome)}</b><small>${esc(m.desc || "")}</small></button>`).join("")}
     <button class="mo-card" id="mo-nuovo"><span class="mi">＋</span><b>Nuovo modo</b><small>Crea un profilo tutto tuo</small></button></div>
   ${MO.msg ? `<div class="mo-msg ${MO.msg.ok ? "" : "no"}">${esc(MO.msg.t)}</div>` : ""}
   <div class="mo-f">

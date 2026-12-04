@@ -50,8 +50,8 @@ const dwCamSalva = c => { try { localStorage.setItem("destra_cam_v1", JSON.strin
 const dwId = p => p.tipo === "casa" ? "t-casa" : p.tipo === "video" ? "t-video" : "dw-" + p.id;
 
 function dwCarica() {
-  try { const s = JSON.parse(localStorage.getItem("destra_v1") || "null"); if (s && Array.isArray(s.pagine)) { DW.pagine = s.pagine.filter(p => DW_TIPI[p.tipo]); DW.attiva = s.attiva; } } catch (_) {}
-  if (!DW.pagine) { DW.pagine = [{ id: "casa", tipo: "casa", titolo: "CASA" }, { id: "video", tipo: "video", titolo: "VIDEOSORVEGLIANZA" }]; DW.attiva = "casa"; }
+  try { const s = JSON.parse(localStorage.getItem("destra_v1") || "null"); if (s && Array.isArray(s.pagine)) { DW.pagine = s.pagine.filter(p => DW_TIPI[p.tipo]); DW.pagine.forEach(p => { if (p.titolo === "VIDEOSORVEGLIANZA") p.titolo = "TELECAMERE"; }); DW.attiva = s.attiva; } } catch (_) {}
+  if (!DW.pagine) { DW.pagine = [{ id: "casa", tipo: "casa", titolo: "CASA" }, { id: "video", tipo: "video", titolo: "TELECAMERE" }]; DW.attiva = "casa"; }
 }
 
 function dwStruttura() {   // crea i contenitori delle pagine nuove e rimette in ordine quelle esistenti

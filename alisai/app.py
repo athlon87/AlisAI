@@ -62,9 +62,20 @@ class VoiceMixin:
             ev = getattr(self, "connected", None)
             if ev is not None:
                 ev.wait(15)
-            self.say(saluti.saluto(str(self.cfg.get("nome_utente", "")), str(self.cfg.get("personalita", "stark"))))
+            self.say(saluti.saluto(str(self.cfg.get("nome_utente", "")), str(self.cfg.get("personalita", "brillante")), dati=self._dati_saluto()))
         except Exception:  # noqa: BLE001
             log.debug("saluto non pronunciato", exc_info=True)
+
+    def _dati_saluto(self):
+        """I numeri veri per il saluto (solo conteggi). Col server collegato li compone il server (`_frase_dati`); da solo, qui dai database."""
+        try:
+            if hasattr(self, "_frase_dati"):
+                return {"frase": self._frase_dati()}
+            from alisai import saluti
+            return saluti.dati_veri(getattr(self, "memory", None), REGISTRY.context.get("archivio"))
+        except Exception:  # noqa: BLE001
+            log.debug("dati del saluto non letti", exc_info=True)
+            return None
 
     def toggle_voice(self) -> bool:
         if not self.voice:

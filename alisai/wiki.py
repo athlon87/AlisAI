@@ -624,10 +624,9 @@ class Wiki:
             self.stato["fase"] = f"{e['elaborati']} appunti ordinati" + (f", {e['saltati']} saltati (dati riservati)" if e["saltati"] else "")
             if settimana and self._c("riepilogo", True) in (True, "true", "True", 1):
                 from alisai import telegram
-                owner = str(self.core.cfg.get("nome_utente", ""))
                 testo = riepilogo_settimana()
                 if telegram._token():
-                    for cid in [int(c) for c, u in telegram.chats().items() if u == owner] or [int(c) for c in telegram.chats()]:
+                    for cid in telegram.chat_proprietario(self.core.cfg):
                         telegram._scrivi(cid, testo, True)
         except Exception as e:  # noqa: BLE001
             log.warning("wiki: lavoro fallito", exc_info=True)

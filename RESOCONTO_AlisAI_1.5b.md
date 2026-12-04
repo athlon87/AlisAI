@@ -42,7 +42,7 @@ Numeri del progetto: **71 file Python (~19.500 righe)**, `index.html` ≈ 448 KB
 
 **Installer e portabilità** — risolti blocchi reali emersi in Windows Sandbox: Python che non partiva, VC++ runtime (DLL `msvcp140*` incluse), `Expand-Archive` assente (estrazione .NET), pip che rifiuta `python whl/pip` (bootstrap via `-c`), Ollama installer bloccato (passato a Ollama portabile), console che sembrava ferma (**QuickEdit disattivato**).
 **Grafica** — modalità *mini* per tutti gli avatar, layout Sinapsi (grafo + chat senza sovrapposizioni), sottotitoli solo in mini, regole anti-sovrapposizione, tasto VOCE/muto.
-**Voce** — ritenta Edge poi ripiega su Kokoro, avvisi se manca l'audio; saluto d'avvio con battute (stili stark/dolce/sobria).
+**Voce** — ritenta Edge poi ripiega su Kokoro, avvisi se manca l'audio; saluto d'avvio con battute (stili brillante/dolce/sobria).
 **Accesso da fuori** — Tailscale, VPN, tunnel Cloudflare (provato dal vivo), QR code, pagine di configurazione solo da locale.
 **Componenti facoltativi** — Kokoro, Piper, visione (gemma3:4b), archivio (fastembed), Discord, **Accelerazione Intel (NPU/Arc via OpenVINO)**, Terminale PC; ognuno con download verificati e avvisi onesti.
 **Risorse di casa** — altri PC con Ollama come motori aggiuntivi (solo IP privati), bilanciamento con il meccanismo esistente.

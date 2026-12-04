@@ -75,6 +75,8 @@ def load_config() -> Config:
     ov = DATA / "config_utente.yaml"   # scelte fatte con la procedura guidata (versione standalone)
     if ov.exists():
         _merge(cfg, yaml.safe_load(ov.read_text(encoding="utf-8")) or {})
+    if str(cfg.get("personalita", "")).strip().lower() == "stark":   # vecchio nome del carattere di base: migrazione dolce
+        cfg["personalita"] = "brillante"
     return cfg
 
 

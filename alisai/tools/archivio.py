@@ -64,7 +64,8 @@ def _nas():
 
 @tool("Cerca sul NAS di casa una FOTO, un DOCUMENTO o un VIDEO preciso per nome, cartella o anno (non guarda dentro le "
       "immagini: cerca nei nomi dei file e delle cartelle). Per 'trova la foto di…', 'il pdf della caldaia', 'i video "
-      "delle vacanze 2022'. Poi usa invia_file con il percorso scelto.",
+      "delle vacanze 2022'. NON serve per foto di un soggetto ('un cane', 'il mare', 'un gatto'): quelle stanno su Immich, usa "
+      "immich_cerca/immich_manda_ultime. Poi usa invia_file con il percorso scelto.",
       nome="Parole da cercare nel nome o nel percorso (es. 'passaporto', 'vacanze grecia')",
       tipo="foto, documento o video (vuoto = tutti)", anno="Anno, es. 2023 (0 = qualsiasi)",
       ultimi_giorni="Solo file degli ultimi N giorni (0 = qualsiasi)")

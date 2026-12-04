@@ -326,10 +326,18 @@ class Voice:
         self.on_level(0)
         return np.concatenate(chunks).astype(np.float32) / 32768.0
 
+    def _prompt_trascrizione(self) -> str:
+        """Suggerimento a Whisper: le parole di casa (stanze, luci) altrimenti le scambia («studio» -> «hammerina»).
+        L'elenco è in `voce.vocabolario` (lista o testo separato da virgole)."""
+        voci = self.cfg.get("vocabolario") or ["studio", "striscia led", "cucina", "soggiorno", "camera da letto", "giardino", "termostato", "tapparella"]
+        if isinstance(voci, str):
+            voci = [v.strip() for v in voci.split(",") if v.strip()]
+        return "Alisa, assistente personale. Comandi in italiano per la casa: accendi la luce della studio, spegni la striscia led. " + ", ".join(str(v) for v in voci[:30]) + "."
+
     def transcribe(self, audio: np.ndarray) -> str:
         segments, _ = self._big().transcribe(
             audio, language=self.cfg.get("lingua", "it"), beam_size=5, vad_filter=True,
-            initial_prompt="Alisa, assistente personale. Comandi in italiano.")
+            initial_prompt=self._prompt_trascrizione())
         text = " ".join(s.text for s in segments).strip()
         # Whisper a volte "allucina" questi testi sul silenzio
         if re.fullmatch(r"(?i)[\s.]*(sottotitoli.*|grazie( a tutti)?( per la visione)?[.!]*|amara\.org.*)?", text):

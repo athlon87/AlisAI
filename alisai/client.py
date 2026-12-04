@@ -322,6 +322,13 @@ class ClientApp(VoiceMixin):
     def _on_message(self, ws, raw):
         # il thread del websocket deve restare libero per rispondere ai ping del server: se si blocca
         # (es. mentre AlisAI parla) il server chiude la connessione. Il lavoro vero lo fa _dispatch_loop.
+        if '"saluto_dati"' in raw[:40]:   # la frase con i numeri veri, composta dal server
+            e = json.loads(raw)
+            slot = self._tts_wait.get(e.get("id"))
+            if slot:
+                slot[1] = e
+                slot[0].set()
+            return
         if '"tts_wav"' in raw[:40]:  # audio della voce del server: va consegnato subito a chi lo aspetta
             e = json.loads(raw)
             slot = self._tts_wait.get(e.get("id"))
@@ -330,6 +337,19 @@ class ClientApp(VoiceMixin):
                 slot[0].set()
             return
         self._inbox.put(raw)
+
+    def _frase_dati(self) -> str:
+        """Il server compone la frase del saluto con i numeri veri (il PC non ha i database)."""
+        if not self.connected.is_set():
+            return ""
+        rid = uuid.uuid4().hex
+        slot = [threading.Event(), None]
+        self._tts_wait[rid] = slot
+        try:
+            self._send({"type": "saluto_dati", "id": rid})
+            return str((slot[1] or {}).get("frase", "")) if slot[0].wait(8) else ""
+        finally:
+            self._tts_wait.pop(rid, None)
 
     def _remote_tts(self, testo: str) -> bytes:
         """Voce del server (Kokoro sullo Xeon): così PC, telefono e app hanno la stessa voce."""

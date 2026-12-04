@@ -57,12 +57,20 @@ async function impModelliPag(c) {
 
 function mdMsg(t, ok) { MD.msg = { t, ok }; const e = document.getElementById("md-msg"); if (e) { e.className = "md-msg " + (ok ? "ok" : "no"); e.textContent = t; e.style.display = "block"; e.scrollIntoView({ block: "nearest" }); } }
 
+// «ci sta / non ci sta»: STIMA prudente (regola pratica ~0,6 GB per miliardo di parametri a 4 bit + contesto), mai una certezza
+function mdCiSta(lista, breve) {
+  const L = Array.isArray(lista) ? lista : (lista ? [lista] : []);
+  if (!L.length) return "";
+  const t = { ci_sta: "ci sta", stretto: "ci sta stretto", no: "non ci sta" };
+  return L.map(x => `<span class="md-bd ${x.esito === "ci_sta" ? "uso" : ""}" ${x.esito === "no" ? 'style="color:var(--bad)"' : ""} title="Stima: servono circa ${mdNum(x.stima_gb)} GB (modello + contesto) su ${mdNum(x.vram_gb)} GB di VRAM. Non è una misura: dipende dal contesto e dal modello.">${esc(x.scheda)}${x.in_arrivo ? " (in arrivo)" : ""}: ${t[x.esito] || x.esito}${breve ? "" : " · ~" + mdNum(x.stima_gb) + " GB"}</span>`).join(" ") + ' <span class="n">(stima)</span>';
+}
 function mdUnita(u) {
   const modelli = u.modelli.map(m => `<div class="md-m" data-u="${u.id}" data-m="${esc(m.nome)}">
       <div class="md-mn"><b>${esc(m.nome)}</b> <span class="n">${mdNum(m.gb)} GB</span></div>
       <div class="md-az"><button class="btn sm" data-a="misura" title="Prova quanto è veloce">⏱ Misura</button><button class="btn no sm" data-a="rimuovi">Togli</button></div>
       <div class="md-mi">${esc([m.famiglia && "famiglia " + m.famiglia, m.param, m.quant && "quantizzazione " + m.quant].filter(Boolean).join(" · "))}</div>
       <div class="md-mi">${m.usi.length ? m.usi.map(x => `<span class="md-bd uso">in uso: ${esc(x)}</span>`).join("") : '<span class="md-bd">non assegnato</span>'}${m.caricato ? `<span class="md-bd ram">acceso ora${m.vram_ora_gb ? " · " + mdNum(m.vram_ora_gb) + " GB nella scheda" : ""}</span>` : ""}${m.chat ? "" : '<span class="md-bd">non per la chat</span>'}${m.visione ? '<span class="md-bd visione">vede le foto</span>' : ""}<span class="md-ris" data-r></span></div>
+      ${m.ci_sta ? `<div class="md-mi">${mdCiSta(m.ci_sta)}</div>` : ""}
     </div>`).join("");
   const sc = (u.scarichi || []).map(s => mdScarico(u.id, s)).join("");
   return `<div class="md-u" data-unita="${u.id}"><div class="md-uh"><b>${esc(u.nome)}</b><span>${u.cpu ? "processore · usa la RAM" : mdNum(u.vram_gb) + " GB di VRAM"}${u.occupato ? " · adesso occupata da un gioco o dallo schermo condiviso" : ""}</span>${u.disco ? `<span>disco: ${mdNum(u.disco.libero_gb)} GB liberi</span>` : ""}</div>
@@ -113,9 +121,11 @@ function mdDisegna(c) {
   <div class="md-pf">${Object.entries(st.profili).map(([n, p]) => `<button data-p="${esc(n)}"><b>${esc(n)}</b><span>${esc(p.info)}</span></button>`).join("")}${mio.map(n => `<button data-p="${esc(n)}"><b>${esc(n)}</b><span>Tuo profilo · <u data-del="${esc(n)}">elimina</u></span></button>`).join("")}</div>
   <div class="md-box"><div><label>Salva i cursori attuali come profilo</label><input type="text" id="md-pnome" maxlength="30" placeholder="Es. Serata film"></div><span></span><button class="btn sm" id="md-psalva">Salva profilo</button></div>
   <div class="md-sub">4 · Aggiungi un modello <small>scaricato da Ollama, resta in casa</small></div>
+  <div class="n">«Ci sta / non ci sta» è una <b>stima prudente</b>: circa 0,6 GB di memoria per ogni miliardo di parametri (a 4 bit) più un margine per il contesto. Serve a orientarsi, non è una garanzia.</div>
   <div class="md-box"><div><label>Su quale unità</label><select id="md-su">${optU}</select></div><div><label>Nome del modello</label><input type="text" id="md-nome" list="md-sugg" placeholder="Es. qwen3:8b-q4_K_M oppure gemma3:4b" autocomplete="off"><datalist id="md-sugg">${cat.map(m => `<option value="${esc(m.nome)}">`).join("")}</datalist></div><button class="btn ok sm" id="md-scarica">Scarica</button></div>
   <div class="n" style="margin-top:4px">Il nome è quello della libreria di Ollama (ollama.com/library): famiglia, dimensione e, dopo il trattino, la compressione (q4_K_M = piccolo e veloce, q8_0 = più fedele ma più grande). Il download può pesare diversi GB e la barra mostra l'avanzamento.</div>
-  <div class="md-cat">${cat.map(m => `<div><span class="md-bd ${m.tipo}">${m.tipo}</span> <b style="font-family:var(--mono);font-weight:400">${esc(m.nome)}</b> <span class="n">~${mdNum(m.gb)} GB · origine: ${esc(m.origine || "n/d")}</span><p>${esc(m.nota)}</p>
+  <div class="md-cat">${cat.map(m => `<div><span class="md-bd ${m.tipo}">${m.tipo}</span> <b style="font-family:var(--mono);font-weight:400">${esc(m.nome)}</b> <span class="n">~${mdNum(m.gb)} GB${m.mld ? " · " + mdNum(m.mld) + " mld di parametri" : ""} · origine: ${esc(m.origine || "n/d")}</span><p>${esc(m.nota)}</p>
+     <div class="md-mi">${mdCiSta(m.ci_sta, true)}</div>
      ${st.unita.filter(u => u.online).map(u => installati[u.id] && installati[u.id].has(m.nome) ? `<span class="md-bd uso">✓ su ${esc(u.id === "pc" ? "PC" : u.id === "cpu" ? "Xeon" : "server")}</span>` : `<button class="btn sm" data-sc="${u.id}|${esc(m.nome)}">⬇ ${esc(u.id === "pc" ? "PC" : u.id === "cpu" ? "Xeon" : "server")}</button>`).join(" ")}</div>`).join("")}</div>
   <div class="md-sub">5 · A cosa serve ogni modello <small>ruoli</small></div>
   ${st.ruoli.map(r => mdRuolo(r)).join("")}`;

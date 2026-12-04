@@ -32,6 +32,13 @@ Cosa fa AlisAI: accetta solo da indirizzi di casa, max 30 eventi al minuto, pass
 Sono ammessi solo indirizzi della rete locale (IP privati o nomi che puntano a IP privati): niente internet, niente redirect.
 Il corpo che riceve n8n: `{"fonte": "alisai", "flusso": "<nome>", "dati": "<testo>"}`.
 
+## 4. Flussi di sorveglianza
+`server/n8n_flussi_sicurezza.js` crea due flussi, senza credenziali nuove:
+- **Guardia porte** (ogni ora): avvisa se su router o server risponde una porta che deve restare chiusa. Nessun dato esce di casa.
+- **Bollettini di sicurezza** (ogni mattina alle 8:30): legge i bollettini pubblici di n8n, Vaultwarden, Immich, Home Assistant e AdGuard Home su GitHub e l'ultima RouterOS stabile da MikroTik. Fa solo letture e avvisa una volta per ogni novità alta o critica.
+
+Si lanciano anche a mano con `POST /webhook/alisai-guardia-porte` e `POST /webhook/alisai-bollettini`. Per reinstallarli: esporta i flussi, esegui lo script dentro il contenitore, importa il risultato, usa `n8n publish:workflow --id=...` e riavvia n8n. L'esportazione contiene il token: va cancellata subito.
+
 ## Prove rapide
 ```bash
 curl -X POST http://192.168.1.10:8765/api/n8n/evento -H "X-AlisAI-Token: <token>" -H "Content-Type: application/json" -d "{\"testo\":\"Prova da n8n\",\"gravita\":\"info\"}"

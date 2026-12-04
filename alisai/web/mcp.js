@@ -15,7 +15,7 @@
   window.impMcpPag = async function (c) {
     const q = "?" + authQ() + adminQ();
     const post = b => fetch("/api/mcp" + q, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }).then(r => r.json());
-    let d; try { const r = await fetch("/api/mcp" + q); if (!r.ok) throw 0; d = await r.json(); } catch (_) { c.innerHTML = '<h3>MCP</h3><div class="avhelp">Serve l\'accesso da proprietario.</div>'; return; }
+    let d; try { const r = await fetch("/api/mcp" + q); if (!r.ok) throw 0; d = await r.json(); } catch (_) { return adminBox(c, "MCP", () => impApri()); }
     const url = location.origin + "/mcp", tok = store.get("token") || "";
     let sel = d.server.strumenti === null ? new Set(d.tools.filter(t => t.offerto).map(t => t.nome)) : new Set(d.server.strumenti);
     const gruppi = [...new Set(d.tools.map(t => t.gruppo))].sort();

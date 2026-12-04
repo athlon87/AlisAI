@@ -25,7 +25,7 @@ FOTO_TELEGRAM = {".jpg", ".jpeg", ".png", ".webp"}   # le altre (heic, tiff...) 
 COMANDI = [("foto", "Cerca e ricevi una foto dal NAS"), ("doc", "Cerca e ricevi un documento dal NAS"),
            ("file", "Cerca qualsiasi file (foto, documenti, video)"), ("claude", "Chiedi a Claude"),
            ("instinct", "Ultra Istinto on/off"), ("restart", "Riavvia AlisAI sul server"), ("stato", "Stato di AlisAI"),
-           ("ricorda", "Memorizza un fatto"), ("privacy", "Cosa è uscito dal computer"), ("aiuto", "Cosa so fare")]
+           ("ricorda", "Memorizza un fatto"), ("privacy", "Cosa è uscito dal computer"), ("rete", "Stato del router di casa"), ("aiuto", "Cosa so fare")]
 AIUTO = ("Sono Alisa. Scrivimi o mandami un vocale, come con una persona.\n\n"
          "📷 /foto gatto 2023 — cerco foto sul NAS e ti faccio scegliere\n"
          "📄 /doc contratto affitto — cerco documenti\n"
@@ -93,6 +93,12 @@ def _scrivi(cid: int, testo: str, silenzioso: bool = False, **extra):
     for i, p in enumerate(parti):
         _call("sendMessage", chat_id=cid, text=p, **({"disable_notification": True} if silenzioso else {}),
               **(extra if i == len(parti) - 1 else {}))
+
+
+def chat_proprietario(cfg) -> list[int]:
+    """Le chat del solo proprietario. Rapporti e resoconti di Alisa vanno qui e basta: se la sua chat non c'è non si manda niente, mai agli altri."""
+    owner = str(cfg.get("nome_utente", "") or "").strip().casefold()
+    return [int(c) for c, u in chats().items() if owner and str(u).strip().casefold() == owner]
 
 
 def invia(testo: str, utente: str = "", silenzioso: bool = False) -> str:
@@ -200,6 +206,8 @@ class TelegramBot:
             [{"text": f"⚡ Ultra Istinto: {'ON' if istinto_on else 'OFF'}", "callback_data": "m:istinto"}],
             [{"text": "🔁 Riavvia Alisa", "callback_data": "m:restart"}],
         ]
+        if self._rete_ammessa(cid):   # il router: solo la chat del proprietario e solo se è collegato
+            righe.insert(-1, [{"text": "🌐 Rete di casa", "callback_data": "m:rete"}])
         if brain is not None:
             try:
                 if brain.claude_policy == "free":
@@ -215,6 +223,35 @@ class TelegramBot:
                 righe.append([{"text": f"🛰 Modalità Hermes (AI esterna FREE): {'ON' if cid in self.modo_hermes else 'OFF'}",
                                "callback_data": "m:hermes"}])
         return {"inline_keyboard": righe}
+
+    # --- router MikroTik (sola lettura): menu «Rete», solo per il proprietario -------
+    def _rete_ammessa(self, cid: int) -> bool:
+        """Solo la chat del proprietario. Il tasto si vede anche se il router non è ancora collegato: toccandolo dice cosa manca."""
+        try:
+            return bool(cid) and cid in chat_proprietario(self.core.cfg)
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _menu_rete(self, cid: int):
+        from alisai import mikrotik
+        if not mikrotik.configurato():
+            _scrivi(cid, "🌐 Il router non è ancora collegato. Prima crei sul router un utente di sola lettura "
+                         "(i comandi sono in server/ROUTER_MIKROTIK.md), poi nell'app: Account → MikroTik, con indirizzo, utente, password e impronta del certificato.")
+            return
+        tasti = [[{"text": et, "callback_data": f"r:{k}"}] for k, et in mikrotik.VOCI]
+        _scrivi(cid, "🌐 Rete di casa — solo lettura. Cosa vuoi vedere?", reply_markup={"inline_keyboard": tasti})
+
+    def _voce_rete(self, cid: int, chiave: str):
+        """Una voce del menu Rete: la richiesta al router può durare qualche secondo, quindi gira da sola."""
+        from alisai import mikrotik
+        try:
+            testo = mikrotik.voce(chiave)
+        except mikrotik.RouterErrore as e:
+            testo = f"⚠ {e}"
+        except Exception:  # noqa: BLE001
+            log.warning("menu rete", exc_info=True)
+            testo = "⚠ Non sono riuscita a leggere il router."
+        _scrivi(cid, testo)
 
     # --- client "virtuale" che fa da ponte tra Alisa e la chat -----------------
     def _client(self, cid: int, utente: str):
@@ -396,9 +433,20 @@ class TelegramBot:
             elif dati.startswith("s:") and dati[2:].isdigit():   # cartella scelta per un salvataggio
                 _call("answerCallbackQuery", callback_query_id=q["id"], text="Ok…")
                 self.core.submit(str(int(dati[2:]) + 1), self._client(cid, chats()[str(cid)]))
+            elif dati.startswith("r:"):   # voci del menu Rete (lista bianca nel modulo mikrotik)
+                from alisai import mikrotik
+                if not self._rete_ammessa(cid) or dati[2:] not in dict(mikrotik.VOCI):
+                    _call("answerCallbackQuery", callback_query_id=q["id"], text="Non disponibile.", show_alert=True)
+                    return
+                _call("answerCallbackQuery", callback_query_id=q["id"], text="Chiedo al router…")
+                threading.Thread(target=self._voce_rete, args=(cid, dati[2:]), daemon=True).start()
             elif dati.startswith("m:"):   # tasti del menu /start · /aiuto
                 voce = dati[2:]
-                if voce == "motore":   # solo informativo: non manda nulla al cervello
+                if voce == "rete":
+                    _call("answerCallbackQuery", callback_query_id=q["id"])
+                    if self._rete_ammessa(cid):
+                        self._menu_rete(cid)
+                elif voce == "motore":   # solo informativo: non manda nulla al cervello
                     brain = getattr(self.core, "brain", None)
                     if getattr(brain, "claude_policy", "off") == "free" and getattr(brain, "free_disponibile", False):
                         testo = (f"IA esterna FREE: {brain.free_nome}. Gratuita, usata da sola quando i modelli di casa non bastano, "
@@ -493,6 +541,12 @@ class TelegramBot:
             return
         if cmd in ("/foto", "/doc", "/file"):
             self._cerca_file(cid, arg, {"/foto": "foto", "/doc": "documento"}.get(cmd, ""))
+            return
+        if cmd == "/rete":
+            if self._rete_ammessa(cid):
+                self._menu_rete(cid)
+            else:
+                _scrivi(cid, "Il menu del router è solo per il proprietario e va prima collegato nell'app (Account → MikroTik).")
             return
         if self._allegati(cid, m, c, testo):
             return

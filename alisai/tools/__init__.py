@@ -86,7 +86,8 @@ class Registry:
             return f"Mancano i parametri: {', '.join(missing)}", True
         if t.dangerous and not confirmed:
             pretty = ", ".join(f"{k}={v!r}" for k, v in args.items())
-            if not self.confirm(f"Vuoi che esegua «{t.name}» ({pretty})?"):
+            msg = getattr(t.func, "conferma", None)   # frase di conferma più chiara, se lo strumento ne ha una
+            if not self.confirm(msg() if callable(msg) else f"Vuoi che esegua «{t.name}» ({pretty})?"):
                 return "L'utente NON ha confermato: azione annullata.", False
         try:
             log.info("tool %s %s", name, args)
@@ -130,7 +131,7 @@ def tool(description: str, dangerous: bool = False, local: bool = True, **param_
 
 
 PC_MODULES = ("pc",)
-SERVER_MODULES = ("web", "memoria", "casa", "apprendimento", "unraid", "rete", "archivio", "servizi", "tecnico", "n8n", "domotica", "toolkit", "sorgente", "autocoscienza", "wiki")
+SERVER_MODULES = ("web", "memoria", "casa", "apprendimento", "unraid", "rete", "archivio", "immich", "servizi", "tecnico", "n8n", "domotica", "toolkit", "sorgente", "autocoscienza", "wiki", "cervello", "attese", "costi")
 
 
 def load_core_tools(modules=PC_MODULES + ("web", "memoria", "casa", "apprendimento")):

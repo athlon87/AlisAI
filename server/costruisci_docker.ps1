@@ -1,6 +1,6 @@
-﻿# Costruisce il pacchetto Docker universale "AlisAI 1.6b" (per NAS Unraid/Synology, VM Linux, Docker Desktop) pronto da avviare con `docker compose up -d`.
-# Uso:  powershell -ExecutionPolicy Bypass -File server\costruisci_docker.ps1 [-Versione 1.6b]
-param([string]$Dest = "$env:TEMP\alisai_docker_$([guid]::NewGuid().ToString('N').Substring(0,8))\AlisAI-Docker", [string]$Zip = "$env:USERPROFILE\Desktop\AlisAI-1.6b-Docker.zip", [string]$Versione = "1.6b")
+﻿# Costruisce il pacchetto Docker universale "AlisAI 1.7b" (per NAS Unraid/Synology, VM Linux, Docker Desktop) pronto da avviare con `docker compose up -d`.
+# Uso:  powershell -ExecutionPolicy Bypass -File server\costruisci_docker.ps1 [-Versione 1.7b]
+param([string]$Dest = "$env:TEMP\alisai_docker_$([guid]::NewGuid().ToString('N').Substring(0,8))\AlisAI-Docker", [string]$Zip = "$env:USERPROFILE\Desktop\AlisAI-1.7b-Docker.zip", [string]$Versione = "1.7b")
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 $src = Split-Path -Parent $PSScriptRoot
@@ -86,7 +86,7 @@ services:
     working_dir: /app
     command: ["/bin/sh", "/app/avvio.sh"]
     ports:
-      - "8765:8765"
+      - "127.0.0.1:8765:8765"   # solo questo computer. Per usarla da altri dispositivi usa una VPN (Tailscale, WireGuard): NON aprire la porta su internet
     volumes:
       - ./:/app
     environment:
@@ -99,7 +99,7 @@ services:
     container_name: alisai-ollama
     restart: unless-stopped
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"   # Ollama non ha password: mai esporlo alla rete
     volumes:
       - ./dati/modelli_ollama:/root/.ollama
 "@ -replace "`r`n", "`n"
@@ -118,6 +118,9 @@ COME AVVIARLA CON DOCKER COMPOSE
 3. Apri il browser su:
      http://127.0.0.1:8765   (dallo stesso computer)
    La prima volta partirà la procedura guidata (Wizard); la chiave di accesso viene salvata in `dati/token.txt`.
+4. Per sicurezza la porta è aperta SOLO sul computer che ospita il contenitore (127.0.0.1). Per usarla da un altro dispositivo
+   entra con una VPN (Tailscale, WireGuard) oppure, solo dentro la tua rete di casa e a tuo rischio, cambia in docker-compose.yml
+   "127.0.0.1:8765:8765" in "8765:8765". Non aprire mai la porta sul router: Ollama (11434) non ha password.
 
 USO SU UNRAID
 Puoi usare `docker compose up -d` oppure montare questa cartella in un contenitore `python:3.12-slim` con comando `/bin/sh /app/avvio.sh` e porta `8765`.

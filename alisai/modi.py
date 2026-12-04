@@ -95,7 +95,7 @@ DEFAULTS: dict[str, dict] = {
                        "- Puoi imparare da ciò che dice: ripetilo con parole tue e dì cosa ne hai capito; alla fine propongo io le lezioni da approvare."),
         "modello": [], "unita": "", "ragiona": "mai", "temperatura": 0.6, "gruppi_si": [], "gruppi_no": [], "filtro": "parlato", "senza_strumenti": True},
     "notte": {
-        "nome": "Notte", "icona": "🌙", "desc": "Silenziosa: minimo indispensabile, nessuna battuta, nessuna proposta.",
+        "nome": "Silenziosa", "icona": "🤫", "desc": "Minimo indispensabile, nessuna battuta, nessuna proposta. Comoda la sera.",
         "istruzioni": ("MODO NOTTE. È sera tardi o notte: rispondi in modo sommesso e minimo.\n"
                        "- Una frase, due al massimo. Nessuna battuta, nessuna domanda di ritorno, nessuna proposta non richiesta.\n"
                        "- Esegui ciò che viene chiesto (luci, sveglia, promemoria) e conferma con poche parole, in tono calmo."),
@@ -204,6 +204,36 @@ def imposta(core, chi: str, id_modo: str) -> dict:
     log.info("modo attivo cambiato: %s", id_modo)
     avvisa(core, chi)
     return t[id_modo]
+
+
+def entra_discord(core, chi: str):
+    """Alisa entra in una stanza vocale: si mette da sola nel modo «Discord» (se esiste) e si ricorda quello che avevi, per rimetterlo all'uscita."""
+    if "discord" not in tutti():
+        return None
+    d = _leggi()
+    k = persona_chiave(chi, core.cfg)
+    att = d["attivo"].get(k, PREDEFINITO)
+    if att != "discord":   # se l'avevi già scelto tu, resta tuo: all'uscita non si tocca
+        d.setdefault("prima_discord", {})[k] = att
+        _scrivi(d)
+    return imposta(core, chi, "discord")
+
+
+def ha_prima_discord(chi: str, cfg=None) -> bool:
+    return persona_chiave(chi, cfg) in _leggi().get("prima_discord", {})
+
+
+def esci_discord(core, chi: str):
+    """Alisa lascia la stanza: rimette il modo che avevi prima (solo se il «Discord» l'ha messo lei e non l'hai cambiato nel frattempo)."""
+    d = _leggi()
+    k = persona_chiave(chi, core.cfg)
+    prima = d.get("prima_discord", {}).pop(k, None)
+    if prima is None:
+        return None
+    _scrivi(d)
+    if d["attivo"].get(k) != "discord":
+        return None
+    return imposta(core, chi, prima if prima in tutti() and prima != "dialogo_ia" else PREDEFINITO)
 
 
 def avvisa(core, chi: str):

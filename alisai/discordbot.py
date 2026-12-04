@@ -196,7 +196,10 @@ class DiscordBot:
         self._ult_gate = 0.0
         self._dette = collections.deque(maxlen=12)   # cosa ha detto lei di recente (orario, parole): serve a non rispondere alla propria eco
         self._parla_fino = 0.0         # mentre parla lei (e un attimo dopo) non ascolta: niente eco
-        self._conf_voce = None         # id della conferma di sicurezza in attesa di un «sì» a voce
+        self._parla_inizio = 0.0       # quando ha cominciato a parlare (l'interruzione scatta solo dopo il primo secondo: niente scatti per l'eco)
+        self._barge = [0, 0.0]         # pacchetti di voce del proprietario ascoltati di fila mentre lei parla, e quando è arrivato l'ultimo
+        self._interruzione_t = 0.0     # quando il proprietario l'ha interrotta: le frasi in coda create prima non si dicono più
+        self._conf_voce = None        # id della conferma di sicurezza in attesa di un «sì» a voce
         self._cv = None
         self._cvs = {}
         self.voce_stato = ""
@@ -326,6 +329,17 @@ class DiscordBot:
         self._vc = vc
         self.voce_stato = f"in voce in «{ch.name}»"
         log.warning("Discord: entrata nella stanza vocale «%s»", ch.name)
+        self._entrata = time.time()
+        try:
+            if any(m.id == _id(_cfg_get(self.core, "discord.utente_id")) for m in ch.members):   # c'è il proprietario: lo saluta a voce, così sa che è entrata e la conversazione parte
+                threading.Timer(2.5, lambda: self._parla_async("Eccomi, sono qui.")).start()
+        except Exception:  # noqa: BLE001
+            log.debug("saluto all'ingresso", exc_info=True)
+        try:   # in stanza si mette da sola nel modo «Discord» (si vede dalla Home); all'uscita rimette quello di prima
+            from alisai import modi
+            modi.entra_discord(self.core, self._utente())
+        except Exception:  # noqa: BLE001
+            log.debug("modo Discord all'entrata", exc_info=True)
         threading.Thread(target=self._osserva, args=(vc,), daemon=True, name="discord-voce").start()
         threading.Thread(target=self._riscalda, daemon=True, name="discord-riscalda").start()
 
@@ -457,6 +471,11 @@ class DiscordBot:
             except Exception:  # noqa: BLE001
                 log.debug("uscita dalla stanza vocale", exc_info=True)
         self.voce_stato = ""
+        try:
+            from alisai import modi
+            modi.esci_discord(self.core, self._utente())
+        except Exception:  # noqa: BLE001
+            log.debug("modo precedente all'uscita", exc_info=True)
         threading.Thread(target=self._scheda_pc, args=(False,), daemon=True, name="discord-pc").start()
         with self._lock:
             self._bufs.clear()
@@ -473,7 +492,19 @@ class DiscordBot:
                 self._dec = {}
 
             def write(self, user, data):
-                if time.time() < bot._parla_fino:
+                ora_p = time.time()
+                if ora_p < bot._parla_fino:
+                    # sta parlando lei: se è il proprietario a parlarle sopra (almeno ~0,25 s di voce di fila, dopo il primo secondo) si ferma e lo ascolta
+                    try:
+                        if (user is not None and user.id == _id(_cfg_get(bot.core, "discord.utente_id")) and data.opus and len(data.opus) > 30
+                                and ora_p - bot._parla_inizio > 1.0 and _cfg_get(bot.core, "discord.interrompi", True) in (True, "true", "True", 1)):
+                            n, ult = bot._barge
+                            bot._barge = [(n + 1) if ora_p - ult < 0.15 else 1, ora_p]
+                            if bot._barge[0] >= 12:
+                                bot._barge = [0, 0.0]
+                                bot._interrompi()
+                    except Exception:  # noqa: BLE001
+                        log.debug("interruzione", exc_info=True)
                     return
                 if user is None:   # pacchetto di un ssrc non ancora associato a una persona: provo a ricavarla dalla mappa della connessione
                     try:
@@ -513,6 +544,9 @@ class DiscordBot:
                     if len(b[0]) < 48000 * 4 * (60 if e_lui else 30):
                         b[0].extend(pcm)
                     b[1] = time.time()
+
+            def wants_opus(self) -> bool:   # le versioni nuove di discord-ext-voice-recv lo richiedono: vogliamo l'Opus grezzo (lo decifriamo e decodifichiamo noi)
+                return True
 
             def cleanup(self):
                 pass
@@ -729,8 +763,16 @@ class DiscordBot:
         return sorted(idonei, key=lambda b: (rango(b) + (1.5 if in_uso.get(b.label, 0) else 0), rango(b)))[0]
 
     def _chat(self, b, messaggi: list, num_ctx: int = 4096, temperatura: float = 0.4) -> str:
-        with self.core.brain._lease(b.label, b.model, "Discord"):   # il Governor e il pannello vedono la scheda impegnata
-            r = b.chat({"model": b.model, "stream": False, "think": False, "keep_alive": "30m", "messages": messaggi,
+        modello = b.model
+        if getattr(b, "client", None) is not None:   # sul PC: stesso modello e stesso contesto delle risposte. Ollama ricarica il modello quando cambiano (decine di secondi di attesa a ogni frase)
+            try:
+                from alisai import modi
+                modello = modi.modello_per(self.core, b, modi.corrente(self._utente(), self.core.cfg)) or b.model
+                num_ctx = int(getattr(b, "num_ctx", 0) or num_ctx)
+            except Exception:  # noqa: BLE001
+                log.debug("modello del modo per Discord", exc_info=True)
+        with self.core.brain._lease(b.label, modello, "Discord"):   # il Governor e il pannello vedono la scheda impegnata
+            r = b.chat({"model": modello, "stream": False, "think": False, "keep_alive": "30m", "messages": messaggi,
                         "options": {"temperature": temperatura, "num_ctx": num_ctx}})
         return (r.get("message", {}).get("content") or "").strip()
 
@@ -748,6 +790,15 @@ class DiscordBot:
 
     def _riscalda(self):
         """Carica il modello sulla 4070 Ti appena entra nella stanza: la prima risposta non aspetta il caricamento."""
+        try:   # senza il PC la trascrizione la fa il server: il suo Whisper si carica ora, non alla prima frase (prima ci metteva più di un minuto e la stanza restava sorda)
+            pc = self.core.pc_client()
+            if not (pc and pc.stt):
+                import numpy as np
+                t0 = time.time()
+                self.core._voice().transcribe(np.zeros(16000, dtype="float32"))
+                log.info("Discord voce: Whisper del server pronto in %.0f s (il PC non è collegato)", time.time() - t0)
+        except Exception:  # noqa: BLE001
+            log.debug("riscaldamento di Whisper sul server", exc_info=True)
         try:
             b = self._modello()
             if b is not None and getattr(b, "client", None) is not None:
@@ -822,7 +873,7 @@ class DiscordBot:
                       or (_cfg_get(self.core, "discord.ascolta_altri", False) in (True, "true", "True", 1) and not self._da_soli()))
         self._conv.append((time.time(), nome_p, testo))
         if not chiamata and self._umana():
-            d = self._decidi(nome_p, testo)
+            d = self._decidi(nome_p, testo, uid)
             if d == "DIRETTA" and self._livello() < 3:
                 d = "INTERVENTO"   # livello 2 (reagisce): anche ciò che le è rivolto senza nome passa dal freno degli interventi
             if d != "DIRETTA":
@@ -853,9 +904,14 @@ class DiscordBot:
         """True se può intervenire senza essere chiamata (livello 2 o 3)."""
         return self._livello() >= 2
 
-    def _decidi(self, nome: str, testo: str) -> str:
+    def _decidi(self, nome: str, testo: str, uid: int | None = None) -> str:
         """DIRETTA (ti sta chiedendo qualcosa, anche senza il nome), INTERVENTO (una domanda a cui può rispondere o una battuta calzante) o SILENZIO."""
-        if len(re.findall(r"\w+", testo)) < 4:
+        parole = len(re.findall(r"\w+", testo))
+        if uid and parole >= 2 and uid == _id(_cfg_get(self.core, "discord.utente_id")):   # finestra di conversazione: per 90 s dall'ingresso e per 40 s dopo ogni sua risposta, il proprietario le parla senza dover dire «Alisa»
+            ora = time.time()
+            if ora < getattr(self, "_entrata", 0.0) + 90 or ora < self._parla_fino + 40:
+                return "DIRETTA"
+        if parole < 4:
             return "SILENZIO"
         if CHIAMATA.search(testo):
             return "DIRETTA"
@@ -949,10 +1005,27 @@ class DiscordBot:
         except Exception:  # noqa: BLE001
             log.warning("risposta vocale Discord", exc_info=True)
 
+    def _interrompi(self):
+        """Il proprietario le parla sopra: smette subito di parlare e lascia perdere le frasi ancora in coda."""
+        vc, loop = self._vc, self._loop
+        if vc is None or loop is None:
+            return
+        self._interruzione_t = time.time()
+        self._parla_fino = 0.0
+        try:   # stop_playing ferma SOLO la voce di Alisa: nella libreria voice-recv stop() ferma anche l'ascolto (dopo la prima interruzione non sentiva più nessuno)
+            loop.call_soon_threadsafe(getattr(vc, "stop_playing", vc.stop))
+        except Exception:  # noqa: BLE001
+            log.debug("stop della riproduzione", exc_info=True)
+        log.info("Discord voce: interrotta, sta parlando il proprietario")
+
     def _parla_async(self, testo: str):
+        creata = time.time()
+
         def _vai():
             try:
                 with self._lock_voce:
+                    if creata < self._interruzione_t:
+                        return   # era in coda quando l'hai interrotta: non si dice più
                     log.info("Discord voce: rispondo a voce (%d caratteri)", len(testo))
                     self._parla(testo)
             except Exception:  # noqa: BLE001
@@ -979,14 +1052,16 @@ class DiscordBot:
                 self.i += 3840
                 return b.ljust(3840, b"\0") if b else b""
         fine = threading.Event()
+        self._parla_inizio = time.time()
         self._parla_fino = time.time() + len(pcm) / (48000 * 4) + 1.5
         asyncio.run_coroutine_threadsafe(self._suona(vc, Pcm(pcm), fine), self._loop).result(10)
         fine.wait(len(pcm) / (48000 * 4) + 15)
-        self._parla_fino = time.time() + 0.8
+        if self._interruzione_t < self._parla_inizio:   # se l'hai interrotta, non c'è nessuna pausa da aspettare: ti ascolta subito
+            self._parla_fino = time.time() + 0.8
 
     async def _suona(self, vc, src, fine):
         if vc.is_playing():
-            vc.stop()
+            getattr(vc, "stop_playing", vc.stop)()   # solo la riproduzione: stop() fermerebbe anche l'ascolto
         vc.play(src, after=lambda e: fine.set())
 
     def _disconnetti(self):

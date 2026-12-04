@@ -379,6 +379,69 @@ def stima_unita(u: dict, modello: str, gb: float, ctx: int, accel: str, det: dic
             "primo_s": primo, "dove": dove, "entra": bool(entra), "kv_gb": round(kv, 1)}
 
 
+# ---------------------------------------------------------------- «ci sta / non ci sta» (STIMA prudente, non certezza)
+GB_PER_MLD = 0.6   # regola pratica: circa 0,6 GB di memoria per miliardo di parametri a 4 bit (quantizzazione ridotta)
+_RX_MLD = re.compile(r"(?:^|[:\-_e])(\d+(?:\.\d+)?)b\b", re.I)
+
+
+def parametri_mld(nome: str, param: str = "") -> float:
+    """Miliardi di parametri: dal dato di Ollama («8.2B», «751M») se c'è, altrimenti dal nome («qwen3:4b», «gemma4:e4b»). 0 = non noto."""
+    p = (param or "").strip().upper()
+    try:
+        if p.endswith("B"):
+            return round(float(p[:-1]), 1)
+        if p.endswith("M"):
+            return round(float(p[:-1]) / 1000, 2)
+    except ValueError:
+        pass
+    m = _RX_MLD.search((nome or "").lower())
+    return float(m.group(1)) if m else 0.0
+
+
+def stima_memoria_gb(gb: float, mld: float, ctx: int = 8192, det: dict | None = None) -> float:
+    """Memoria stimata per tenere il modello in una scheda: il maggiore tra il peso dichiarato e la regola 0,6 GB per miliardo,
+    più il margine per il contesto (al massimo il 15 % del peso se Ollama non dice la struttura) e 0,4 GB di servizio."""
+    base = max(float(gb or 0), GB_PER_MLD * float(mld or 0))
+    kv = _kv_gb(det or {}, base, ctx)
+    if not (det or {}).get("layers"):
+        kv = min(kv, base * 0.15)
+    return round(base + kv + 0.4, 1)
+
+
+def esito_ci_sta(stima: float, vram_gb: float) -> str:
+    """ci_sta (con margine), stretto (entra ma con poco contesto libero), no (il resto andrebbe sul processore, molto più lento)."""
+    if vram_gb <= 0:
+        return "no"
+    r = stima / vram_gb
+    return "ci_sta" if r <= 0.85 else "stretto" if r <= 0.96 else "no"
+
+
+def schede_in_arrivo(core) -> list[dict]:
+    """Schede ancora non montate (es. la V100): config modelli.in_arrivo (lista di nomi); si scartano quelle già rilevate."""
+    visti = " ".join(str(u.get("gpu") or "") for u in unita(core)).lower()
+    out = []
+    for nome in (_cfg(core, "modelli.in_arrivo", ["V100"]) or []):
+        n = str(nome).strip()
+        v = vram_da_nome(n)
+        if n and v and n.lower() not in visti:
+            out.append({"id": "in_arrivo:" + n.lower(), "nome": n, "vram_gb": v, "in_arrivo": True})
+    return out
+
+
+def ci_sta_schede(schede: list[dict], gb: float, mld: float, ctx: int = 8192) -> list[dict]:
+    """Per ogni scheda: ci sta? (stima, mai certezza)."""
+    stima = stima_memoria_gb(gb, mld, ctx)
+    return [{"scheda": s["nome"], "vram_gb": s["vram_gb"], "in_arrivo": bool(s.get("in_arrivo")), "stima_gb": stima,
+             "esito": esito_ci_sta(stima, s["vram_gb"])} for s in schede]
+
+
+def schede_gpu(core) -> list[dict]:
+    """Le schede video rilevate (PC e server) più quelle in arrivo, con la VRAM."""
+    s = [{"id": u["id"], "nome": u["gpu"] or u["nome"], "vram_gb": u["vram_gb"], "in_arrivo": False}
+         for u in unita(core) if not u["cpu"] and u["vram_gb"]]
+    return s + schede_in_arrivo(core)
+
+
 def scegli_modello(u: dict, installati: list[dict], q: int, ctx: int, accel: str = "auto") -> str | None:
     """Tra i modelli di chat installati sull'unità, quello per la posizione del cursore velocità↔intelligenza che sta nella scheda."""
     cand = sorted((m for m in installati if adatto_chat(m["nome"])), key=lambda m: m["gb"])
@@ -407,6 +470,9 @@ def stato_unita(core, u: dict, ruoli_uso: dict) -> dict:
         m["usi"] = ruoli_uso.get(u["id"], {}).get(m["nome"], [])
         m["chat"] = adatto_chat(m["nome"])
         m["visione"] = bool(SOLO_VISIONE.search(m["nome"]))
+        m["mld"] = parametri_mld(m["nome"], m.get("param", ""))
+        if not u["cpu"] and u["vram_gb"]:   # sulla CPU non c'è il limite della VRAM: ci sta sempre (cambia solo la velocità)
+            m["ci_sta"] = ci_sta_schede([{"nome": u["gpu"] or u["nome"], "vram_gb": u["vram_gb"]}], m["gb"], m["mld"])[0]
         d["modelli"].append(m)
     d["modelli"].sort(key=lambda m: (not m["usi"], m["nome"]))
     try:
@@ -424,8 +490,10 @@ def stato(core) -> dict:
     with ThreadPoolExecutor(3) as ex:
         elenco = list(ex.map(lambda u: stato_unita(core, u, uso), us))
     dati = _dati()
+    schede = schede_gpu(core)
+    catalogo = [{**m, "mld": parametri_mld(m["nome"]), "ci_sta": ci_sta_schede(schede, m["gb"], parametri_mld(m["nome"]))} for m in CATALOGO]
     return {"unita": elenco, "cursori": cursori_correnti(core), "profili": {k: {**v} for k, v in PROFILI.items()},
-            "profili_utente": dati.get("profili", {}), "ruoli": RUOLI, "ruoli_correnti": ruoli_correnti(core), "catalogo": CATALOGO,
+            "profili_utente": dati.get("profili", {}), "ruoli": RUOLI, "ruoli_correnti": ruoli_correnti(core), "catalogo": catalogo,
             "scheda_pc_sempre": _cfg(core, "governor.scheda_pc_sempre", True) in (True, "true", "True", 1),
             "misure": dati.get("misure", {})}
 

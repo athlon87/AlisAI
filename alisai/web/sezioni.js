@@ -48,7 +48,8 @@
       const voluti = [...ord.filter(k => perChiave.has(k)), ...blocchi.map(b => b.dataset.g).filter(k => !ord.includes(k))];
       voluti.forEach(k => c.insertBefore(perChiave.get(k), fine || null));
       // 3) larghezze e chiusure
-      blocchi.forEach(b => { b.classList.toggle("pn-meta", larg[b.dataset.g] === "m"); const h = b.querySelector(GR); if (h) gruppo(h, !!chius[S + "|" + b.dataset.g]); });
+      const opzioni = typeof IMP !== "undefined" && IMP.dati && IMP.dati.sezioni.some(x => x.nome === S) && !IMP.q, primo = perChiave.get(voluti[0]);
+      blocchi.forEach(b => { b.classList.toggle("pn-meta", larg[b.dataset.g] === "m"); const h = b.querySelector(GR), v = chius[S + "|" + b.dataset.g]; if (h) gruppo(h, v === undefined ? opzioni && b !== primo : !!v); });
       c.classList.toggle("pn-griglia", blocchi.some(b => b.classList.contains("pn-meta")));
       c.classList.toggle("pn-riordina", riordina);
       // 4) il tasto «Riordina» accanto al titolo della pagina
@@ -73,7 +74,7 @@
     }
     const h = ev.target.closest("#imp-corpo .pn-gr"); if (!h || riordina) return;
     const chiuso = !h.classList.contains("pn-chiuso-h"); gruppo(h, chiuso);
-    const g = leggi("pannelli_gruppi"), k = sez() + "|" + h.closest(".pn-sez").dataset.g; if (chiuso) g[k] = 1; else delete g[k]; scrivi("pannelli_gruppi", g);
+    const g = leggi("pannelli_gruppi"), k = sez() + "|" + h.closest(".pn-sez").dataset.g; g[k] = chiuso ? 1 : 0; scrivi("pannelli_gruppi", g);
   });
   // trascinamento con il mouse o il dito sul manico ⠿
   document.addEventListener("pointerdown", ev => {

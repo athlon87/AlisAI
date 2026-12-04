@@ -21,7 +21,7 @@ New-Item -ItemType Directory "$Cartella\dati" -Force | Out-Null
 Copy-Item (Join-Path $radice "alisai") "$Cartella\alisai" -Recurse
 Get-ChildItem "$Cartella\alisai" -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
 (Get-Content (Join-Path $radice "server\standalone\config.yaml") -Raw).Replace("porta: 8765", "porta: $Porta") | Set-Content "$Cartella\config.yaml" -Encoding utf8
-'{"nome":"Prova","versione":"1.6b"}' | Set-Content "$Cartella\dati\utente.json"   # salta la procedura guidata (per vederla: cancella questo file)
+'{"nome":"Prova","versione":"1.7b"}' | Set-Content "$Cartella\dati\utente.json"   # salta la procedura guidata (per vederla: cancella questo file)
 $py = Join-Path $radice ".venv\Scripts\python.exe"; if (-not (Test-Path $py)) { $py = "python" }
 $env:ALISAI_CONFIG = "$Cartella\config.yaml"; $env:ALISAI_TOKEN = $Chiave; $env:ALISAI_SUPERVISORE = "1"
 $proc = Start-Process -FilePath $py -ArgumentList "-m", "alisai.server" -WorkingDirectory $Cartella -WindowStyle Hidden -PassThru -RedirectStandardOutput "$Cartella\out.log" -RedirectStandardError "$Cartella\err.log"

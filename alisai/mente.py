@@ -55,7 +55,8 @@ def candidato(testo: str) -> bool:
     t = (testo or "").strip()
     if re.search(r"\b(stai continuando a|smetti di risponder\w* capito|quindi la smetti)\b", t, re.I):
         return False
-    return 12 <= len(t) <= 500 and not t.startswith("/") and bool(SEGNALI.search(t))
+    from alisai import guardia   # una predica o un discorso lungo (anche di un'altra IA) non è qualcosa che lei ha detto di sé
+    return 12 <= len(t) <= 300 and not t.startswith("/") and bool(SEGNALI.search(t)) and not guardia.discorso_a_lei(t)
 
 
 def _backend(core, ruolo: str = "mente"):
@@ -102,8 +103,19 @@ def impara(core, testo: str, risposta: str, c) -> None:
         if re.fullmatch(r"(?i)\s*(?:capito|ok|okay|va bene|inteso|ricevuto)[.!…]*\s*", (risposta or "").strip()):
             return
         chi = (getattr(c, "user", "") or "").strip()
+        try:
+            from alisai import modi
+            if modi.corrente(chi, core.cfg).get("senza_strumenti"):   # «Chiamata con un'altra IA»: non impara da sola
+                return
+        except Exception:  # noqa: BLE001
+            pass
+        from alisai import guardia
         nuove = []
         for v in estrai(core, testo, risposta, chi or core.cfg.get("nome_utente", "l'utente")):
+            ok_g, _m = guardia.puo_salvare(v["testo"], v["tipo"], chi, core.cfg.get("nome_utente", ""), core.cfg.get("famiglia", []) or [])
+            if not ok_g:
+                log.info("mente: non salvo (%s): %r", _m, v["testo"][:60])
+                continue
             # le cose personali restano della persona che le ha dette; il resto è di casa
             fid = core.memory.add_fact(v["testo"], tipo=v["tipo"], fonte="auto", chi=chi if v["tipo"] in TIPI_OK else "")
             nuove.append(v["testo"])

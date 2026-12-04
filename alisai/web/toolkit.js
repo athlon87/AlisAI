@@ -256,7 +256,7 @@
 
   // ------------------------------------------------------------------ Impostazioni → Toolkit IT
   window.impToolkitPag = async function (c) {
-    let d; try { const r = await fetch("/api/toolkit" + q()); if (!r.ok) throw 0; d = await r.json(); D = d; } catch (_) { c.innerHTML = '<h3>Toolkit IT</h3><div class="avhelp">Serve l\'accesso da proprietario.</div>'; return; }
+    let d; try { const r = await fetch("/api/toolkit" + q()); if (!r.ok) throw 0; d = await r.json(); D = d; } catch (_) { return adminBox(c, "Toolkit IT", () => impApri()); }
     let ssh = d.ssh.map(x => ({ ...x }));
     const t = d.terminale;
     c.innerHTML = `<div class="tk-p"><h3>🧰 Toolkit IT</h3><div class="avhelp">Banco di lavoro per chi fa informatica, reti e sicurezza: diagnostica, scansione della <b>tua</b> rete, utilità offline, terminale e SSH. Lo trovi anche come <b>pannello a destra</b> nell'app (layout Chat/Dashboard e stili semplici) con i tasti che scegli tu: tocca ⚙ nel pannello. Il tasto <b>IT</b> in alto lo mostra o lo nasconde.</div>

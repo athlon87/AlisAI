@@ -15,7 +15,7 @@
     const post = body => fetch("/api/risorse" + q, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(r => r.json());
     let d;
     try { const r = await fetch("/api/risorse" + q); if (!r.ok) throw 0; d = await r.json(); }
-    catch (_) { c.innerHTML = '<h3>Computer di casa</h3><div class="avhelp">Non riesco a leggere questa pagina (serve l\'accesso da proprietario).</div>'; return; }
+    catch (_) { return adminBox(c, "Computer di casa", () => impApri()); }
     let lista = d.risorse.map(x => ({ ...x, _modelli: [] }));
     const salva = async () => {
       const r = await post({ azione: "salva", risorse: lista.map(({ id, nome, url, modello, tier, attivo }) => ({ id, nome, url, modello, tier, attivo })) });

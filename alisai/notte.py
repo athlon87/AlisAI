@@ -93,18 +93,22 @@ def componi(core) -> dict:
     reb = rebrain.get(core).sommario_notte()
     if reb:
         novita = True
-        parti = []
+        righe.append("🧠 Rebrain: cosa ha imparato Alisa stanotte")
         if reb["applicate"]:
-            parti.append(f"applicate da sola {len(reb['applicate'])} cose")
+            righe.append(f"   ✔ Imparato da sola ({len(reb['applicate'])}), senza chiederti niente. Se una non ti va, c'è «↩» qui sotto:")
+            for a in reb["applicate"][:3]:
+                righe.append(f"      • {a['testo'][:90]}")
         if reb["scartate"]:
-            parti.append(f"scartate {len(reb['scartate'])} regole che peggioravano le prove")
+            righe.append(f"   ✖ Scartate da sola ({len(reb['scartate'])}): le ho provate con la Palestra e peggioravano le risposte")
+            for t in reb["scartate"][:2]:
+                righe.append(f"      • {t[:90]}")
         if reb["da_decidere"]:
-            parti.append(f"{len(reb['da_decidere'])} da decidere")
-        righe.append("🧠 Rebrain: " + ("; ".join(parti) if parti else "niente di nuovo da proporre"))
-        for a in reb["applicate"][:3]:
-            righe.append(f"   • {a['testo'][:90]}")
-        s30 = reb["stat30"]
-        righe.append(f"   (ultimi 30 giorni: {s30['applicate']} applicate, {s30['rifiutate']} rifiutate, {s30['in_attesa']} in attesa)")
+            righe.append(f"   ❓ Aspettano te: {len(reb['da_decidere'])} (le trovi qui sotto, con cosa cambia e il mio consiglio)")
+        elif not reb["applicate"] and not reb["scartate"]:
+            righe.append("   Niente di nuovo da proporre.")
+        vecchie = reb.get("n_vecchie", 0)
+        if vecchie > 20:
+            righe.append(f"   🗂 In coda ci sono altre {vecchie} proposte vecchie (oltre 14 giorni): non servono per forza, le ignoro finché non le guardi")
     wk = [x for x in wiki.elenco() if time.time() - x["agg"] < RECENTE]
     attesa = wiki.stato()["in_attesa"]
     if wk or attesa:
@@ -124,20 +128,31 @@ def invia(core, forza: bool = False) -> str:
         return "Niente di nuovo da raccontare."
     if not telegram._token():
         return "Telegram non è collegato."
-    owner = str(core.cfg.get("nome_utente", ""))
-    dest = [int(x) for x, u in telegram.chats().items() if u == owner] or [int(x) for x in telegram.chats()]
+    dest = telegram.chat_proprietario(core.cfg)
     if not dest:
-        return "Nessuna chat Telegram collegata."
+        return "Nessuna chat Telegram collegata per il proprietario."
     for cid in dest:
         telegram._scrivi(cid, c["testo"], True)
         for p in c["palestra"]:
             telegram._scrivi(cid, f"Regola proposta dalla Palestra: «{p['testo']}»\nPunteggio {p['prima']} → {p['dopo']} su {p['totale']}, nessuna prova peggiorata.", True,
                              reply_markup={"inline_keyboard": [[{"text": "✅ Approva", "callback_data": f"pal:ap:{p['id']}"}, {"text": "❌ Rifiuta", "callback_data": f"pal:ri:{p['id']}"}]]})
-        for p in c["rebrain_decidi"]:
-            telegram._scrivi(cid, f"Rebrain propone: {p['testo']}" + (f"\nMotivo: {p['motivo']}" if p.get("motivo") else "") + (f"\nHai detto: «{p['citazione'][:120]}»" if p.get("citazione") else ""), True,
-                             reply_markup={"inline_keyboard": [[{"text": "✅ Approva", "callback_data": f"reb:ap:{p['id']}"}, {"text": "❌ Rifiuta", "callback_data": f"reb:ri:{p['id']}"}]]})
+        for i, p in enumerate(c["rebrain_decidi"], 1):
+            colore = {1: "🟢", 2: "🟡", 3: "🔴"}.get(p.get("rischio", 2), "🟡")
+            testo = f"{colore} Da decidere {i}/{len(c['rebrain_decidi'])} · {p.get('categoria', 'Proposta')}\n\n📝 {p['testo']}"
+            if p.get("altre"):
+                testo += "\n\n↔ Dicono cose simili (anche in contrasto):\n" + "\n".join(f"   • {t[:110]}" for t in p["altre"][:3])
+            if p.get("citazione"):
+                testo += f"\n\n💬 Da cosa nasce: hai scritto «{p['citazione'][:120]}»"
+            elif p.get("motivo"):
+                testo += f"\n\n💬 Da cosa nasce: {p['motivo']}"
+            testo += f"\n\n✅ Se approvi: {p.get('si', '')}\n❌ Se rifiuti: {p.get('no', '')}\n\n👉 Il mio consiglio: {p.get('consiglio', '🤔')} {p.get('perche', '')}"
+            tasti = [{"text": "✅ Approva" + (" solo la prima" if p.get("altre") else ""), "callback_data": f"reb:ap:{p['id']}"}, {"text": "❌ Rifiuta", "callback_data": f"reb:ri:{p['id']}"}]
+            righe_tasti = [tasti]
+            if p.get("altre") and len(p.get("ids", [])) > 1:
+                righe_tasti.append([{"text": f"❌ Rifiuta tutte e {len(p['ids'])}", "callback_data": ("reb:rg:" + ",".join(p["ids"]))[:64]}])
+            telegram._scrivi(cid, testo, True, reply_markup={"inline_keyboard": righe_tasti})
         if c["rebrain_annulla"]:
-            telegram._scrivi(cid, "Applicate da sola: se qualcosa non ti convince, annullala con un tocco.", True,
+            telegram._scrivi(cid, "↩ Imparate da sola stanotte: tocca quella che NON vuoi e torna come prima.", True,
                              reply_markup={"inline_keyboard": [[{"text": f"↩ {a['testo'][:38]}", "callback_data": f"reb:an:{a['id']}"}] for a in c["rebrain_annulla"]]})
     _scrivi({"ultimo": datetime.now().strftime("%Y-%m-%d"), "testo": c["testo"], "t": time.time()})
     return "Rapporto inviato su Telegram."
@@ -151,6 +166,9 @@ def decisione_telegram(core, utente: str, sigla: str, az: str, pid: str) -> dict
         from alisai import palestra
         return palestra.azione(pid, {"ap": "approva", "ri": "rifiuta"}.get(az, ""))
     from alisai import rebrain
+    if az == "rg":   # «rifiuta tutte»: un gruppo di proposte simili, id separati da virgola
+        esiti = [rebrain.get(core).decidi(utente, i, "rifiuta") for i in pid.split(",") if i]
+        return {"ok": all(e.get("ok") for e in esiti)} if esiti else {"ok": False, "errore": "Nessuna proposta."}
     return rebrain.get(core).decidi(utente, pid, {"ap": "approva", "ri": "rifiuta", "an": "annulla"}.get(az, ""))
 
 
@@ -256,6 +274,12 @@ class Maratona:
         esito = "finita"
         durate = []
         try:
+            try:   # prima di tutto: Home Assistant (dispositivi nuovi, spariti, rinominati, non raggiungibili); sola lettura, niente modello
+                from alisai.tools.casa import aggiorna_mappa_notturna
+                self.stato["casa"] = aggiorna_mappa_notturna()
+                self._say("Casa: " + self.stato["casa"])
+            except Exception:  # noqa: BLE001
+                log.debug("maratona: mappa casa", exc_info=True)
             for n in range(1, giri + 1):
                 media = sum(durate) / len(durate) if durate else 0
                 if self.stop_ev.is_set() or time.time() + media > scad_giri:   # non comincia un giro che non farebbe in tempo a finire
@@ -292,6 +316,8 @@ class Maratona:
         s = self.stato
         durata = int(((s.get("fine") or time.time()) - s["inizio"]) / 60)
         righe = [f"🌙 Notte di lavoro: {len(s.get('giri_fatti', []))} passaggi in {durata // 60} h {durata % 60} min ({s.get('esito') or 'in corso'})"]
+        if s.get("casa"):
+            righe.append(f"🏠 Casa: {s['casa']}")
         pt = [p for p in s["punteggi"] if p["completa"]]
         if len(pt) >= 2:
             a, b = pt[0], pt[-1]
@@ -309,8 +335,7 @@ class Maratona:
         from alisai import telegram
         if not telegram._token():
             return
-        owner = str(self.core.cfg.get("nome_utente", ""))
-        for cid in [int(x) for x, u in telegram.chats().items() if u == owner] or [int(x) for x in telegram.chats()]:
+        for cid in telegram.chat_proprietario(self.core.cfg):
             telegram._scrivi(cid, testo, True)
         invia(self.core, True)   # poi il rapporto solito, con i pulsanti per approvare o annullare
 

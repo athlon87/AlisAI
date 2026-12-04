@@ -2,8 +2,32 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
+<script>
+/* TELEFONO con layout "largo" (la WebView dichiara una densità bassa e la pagina si vede come sul PC, minuscola): la pagina vera gira in un riquadro largo 412 px (860 in orizzontale)
+   ingrandito a tutto schermo. Dentro il riquadro le regole per telefono scattano da sole. Su PC, tablet e telefoni normali non fa nulla. */
+
+/* aggiornamento automatico: l'app Android riprende la pagina vecchia dal fondo senza ricaricarla. Quando torna in primo piano confronta la versione col server e, se è cambiata, ricarica;
+   il riquadro interno chiede una volta per versione di ricaricare anche la pagina esterna (se era rimasta vecchia). */
+(function () { try { const B = "__BUILD__";
+  if (window.top !== window && /nofit=1/.test(location.hash)) { const k = "alis_re_" + B; if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, "1"); window.top.location.reload(); } }
+  if (window.top === window) { const chk = () => { if (document.visibilityState === "hidden") return; fetch("/api/build", { cache: "no-store" }).then(r => r.json()).then(d => { if (d && d.build && d.build !== B) location.reload(); }).catch(() => {}); }; document.addEventListener("visibilitychange", chk); setInterval(chk, 60000); }
+} catch (_) {} })();
+(function () { try { if (window.top === window && /Android|Mobile/i.test(navigator.userAgent) && !sessionStorage.getItem("alis_diag")) { sessionStorage.setItem("alis_diag", "1"); setTimeout(() => alert("DIAGNOSI v4\nlarghezza pagina: " + innerWidth + "\naltezza: " + innerHeight + "\nschermo: " + screen.width + " x " + screen.height + "\ndensita: " + devicePixelRatio + "\nMobile nel browser: " + /Mobile/i.test(navigator.userAgent) + "\nriquadro: " + (document.getElementById("alis-fit") ? "si" : "no")), 4000); } } catch (_) {} })();
+(function () {
+  if (window.top !== window || !/Mobile/i.test(navigator.userAgent) || /nofit=1/.test(location.hash + location.search)) return;
+  const base = () => Math.min(600, Math.max(280, +(localStorage.getItem("alis_tw") || 360))), tw = () => (innerHeight >= innerWidth ? base() : base() * 2);
+  if (window.innerWidth <= tw() * 1.25) return;
+
+  const src = location.pathname + location.search + (location.hash ? location.hash + "&nofit=1" : "#nofit=1");
+  const lay = () => { const f = document.getElementById("alis-fit"); if (!f) return; const w = tw(), s = window.innerWidth / w; f.style.width = w + "px"; f.style.height = Math.ceil(window.innerHeight / s) + "px"; f.style.transform = "scale(" + s + ")"; };
+  /* il resto della pagina originale finisce dentro <plaintext> (testo nascosto, mai eseguito): resta solo il riquadro */
+  document.write('<meta name="viewport" content="width=device-width, initial-scale=1"><style>html,body{margin:0;background:#03070d;overflow:hidden}plaintext{display:none}</style><div id="alis-zoom" style="position:fixed;right:6px;bottom:96px;z-index:9;display:flex;flex-direction:column;gap:8px"><button data-z="-20" style="width:48px;height:48px;border-radius:24px;border:2px solid #4fd8ff;background:rgba(3,13,22,.85);color:#4fd8ff;font:bold 22px sans-serif">A+</button><button data-z="20" style="width:48px;height:48px;border-radius:24px;border:2px solid #4fd8ff;background:rgba(3,13,22,.85);color:#4fd8ff;font:bold 16px sans-serif">A-</button></div><iframe id="alis-fit" allow="microphone *; camera *; autoplay *; clipboard-write *; fullscreen *" style="border:0;position:fixed;left:0;top:0;transform-origin:0 0" src="' + src.replace(/"/g, "&quot;") + '"></iframe><plaintext>');
+  document.getElementById("alis-zoom").onclick = e => { const z = +(e.target.dataset && e.target.dataset.z); if (!z) return; localStorage.setItem("alis_tw", String(Math.min(600, Math.max(280, base() + z)))); lay(); };   /* A+ / A-: la pagina si restringe o si allarga, resta salvato */
+  lay(); addEventListener("resize", lay); addEventListener("orientationchange", () => setTimeout(lay, 300));
+})();
+</script>
 <meta name="build" content="__BUILD__">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, minimum-scale=1, interactive-widget=resizes-content">
 <meta name="theme-color" content="#02060b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.json">
@@ -44,11 +68,8 @@
   body.claude #avatar { filter: drop-shadow(0 0 16px #ff8a3d) sepia(.6) hue-rotate(-20deg) saturate(1.3); }
   /* velo olografico sopra l'avatar: righe di scansione e riflesso del colore del sistema */
   #holo { position: absolute; inset: 0; z-index: 0; pointer-events: none; mix-blend-mode: screen; opacity: .55;
-          background: repeating-linear-gradient(0deg, rgba(var(--c-rgb), .07) 0 1px, transparent 1px 4px),
-                      linear-gradient(180deg, transparent 20%, rgba(var(--c-rgb), .10) 50%, transparent 80%);
-          background-size: 100% 4px, 100% 220%; animation: holo 6s linear infinite; }
-  @keyframes holo { to { background-position: 0 0, 0 -220%; } }
-  main > *:not(#avatar):not(#holo):not(#pensiero):not(#aura):not(#vavatar):not(#sub):not(#auracanvas) { position: relative; z-index: 1; }
+          background: repeating-linear-gradient(0deg, rgba(var(--c-rgb), .035) 0 1px, transparent 1px 4px); background-size: 100% 4px; }   /* solo righe fisse e leggerissime: la banda luminosa che scorreva ogni 6 s schiariva la base dell'immagine */
+  main > *:not(#avatar):not(#holo):not(#pensiero):not(#aura):not(#vavatar):not(#ava-sfondo):not(#sub):not(#auracanvas) { position: relative; z-index: 1; }
   /* "sta pensando": tre puntini olografici sopra la testa dell'avatar */
   #pensiero { position: absolute; z-index: 2; left: calc(50% + 70px); top: 150px; display: none; gap: 7px; pointer-events: none;
               padding: 8px 12px; border: 1px solid rgba(var(--c-rgb), .6); border-radius: 18px 18px 18px 4px;
@@ -95,6 +116,25 @@
   body.mini #lay-btn svg, body.mini #hey-btn svg { display: none; }
   #notte-btn.on { color: #fff; border-color: var(--hb); background: rgba(var(--hb-rgb), .3); box-shadow: 0 0 14px rgba(var(--hb-rgb), .7); animation: lumino 2.6s ease-in-out infinite; }
   body.mini #notte-btn { display: none !important; }
+  /* tasto «AI»: cornetta + scritta, sempre in barra (non dipende dalle puntine); acceso = in chiamata */
+  #ai-btn .ai-car { font-style: normal; font-size: 10px; opacity: .75; margin-left: 2px; padding: 2px 3px; border-radius: 4px; } #ai-btn .ai-car:hover { background: rgba(255,255,255,.14); opacity: 1; }
+  #ai-btn.on { color: #fff; border-color: var(--hb); background: rgba(var(--hb-rgb), .3); box-shadow: 0 0 14px rgba(var(--hb-rgb), .7); animation: luminoAI 2.2s ease-in-out infinite; }
+  @keyframes luminoAI { 50% { box-shadow: 0 0 5px rgba(111, 220, 140, .3); background: rgba(111, 220, 140, .14); } }
+  body:not(.mini) header #ai-btn span { display: inline !important; }   /* la scritta «AI» resta anche quando gli altri tasti restano solo icona */
+  #ai-btn .ai-p { display: none; font-size: 10px; opacity: .85; letter-spacing: .06em; } #ai-btn.on .ai-p { display: inline; } @media (max-width: 1180px) { #ai-btn .ai-p { display: none !important; } }
+  body.mini #ai-btn { display: none !important; } #mini-ai { display: none; } body.mini #mini-ai { display: inline-flex; }
+  #ai-menu { position: fixed; z-index: 70; display: none; width: min(300px, calc(100vw - 16px)); box-sizing: border-box; padding: 10px; background: rgba(6, 16, 26, .97); border: 1px solid rgba(111, 220, 140, .5); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.6); color: var(--text); font-size: 13px; }
+  #ai-menu { max-height: calc(100vh - 16px); overflow-y: auto; } #ai-menu.open { display: block; } #ai-menu b { display: block; margin-bottom: 6px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: #6fdc8c; }
+  #ai-menu button { display: block; width: 100%; text-align: left; margin: 2px 0; padding: 7px 9px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+  #ai-menu button:hover { background: rgba(111, 220, 140, .12); } #ai-menu button.sel { border-color: rgba(111, 220, 140, .6); background: rgba(111, 220, 140, .16); }
+  #ai-menu .ai-dev { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(111, 220, 140, .25); } #ai-menu .ai-dev label { display: block; font-size: 11px; opacity: .8; margin-top: 4px; }
+  #ai-menu select { width: 100%; box-sizing: border-box; margin: 3px 0 4px; padding: 6px 8px; background: #04101a; color: var(--text); border: 1px solid var(--line); border-radius: 7px; font: inherit; }
+  #ai-menu .ai-dev .dg-az button { width: auto; } #ai-menu .dg-esito { font-size: 12px; margin: 4px 0; }
+  #ai-menu small { display: block; margin-top: 8px; line-height: 1.45; opacity: .75; }
+  body:not(.lab):not(.mini) .solo-lab:not(.on) { display: none !important; }   /* Modalità Lab: il mini non si tocca */
+  .liv { display: flex; flex-direction: column; width: calc(100% - 16px); margin: 0 auto 10px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; } .liv button { all: unset; cursor: pointer; padding: 6px 10px; font: 600 12px var(--ui); color: var(--muted); } .liv button::before { content: "○  "; opacity: .6; } .liv button.on::before { content: "●  "; opacity: 1; color: var(--c); } .liv button + button { border-top: 1px solid var(--line); } .liv button.on { background: rgba(var(--c-rgb), .18); color: var(--text); } .liv button:hover { color: var(--c); }
+  body.minimo .imp-r .n { display: none; } body.minimo .imp-r { padding-top: 5px; padding-bottom: 5px; } body.minimo .imp-sott { margin-top: 10px; }   /* essenziale: righe compatte, spiegazioni a richiesta (si aprono con un clic sul titolo) */
+  details.imp-chiavi { margin: 10px 0; } details.imp-chiavi summary { cursor: pointer; padding: 8px 0; color: var(--muted); font: 13px var(--ui); }
   .notte-card { border-color: rgba(255, 179, 71, .55); }
   .brand { font: 700 20px/1 var(--ui); letter-spacing: .28em; color: var(--c); text-shadow: 0 0 18px rgba(var(--c-rgb), .6);
            position: relative; white-space: nowrap; }
@@ -151,7 +191,7 @@
   body.ultraboot #aura { animation: auraBoot 1.3s ease-out 1; }
   @keyframes auraBoot { 0% { transform: translateX(-50%) scale(.4, .2); opacity: 0; } 25% { transform: translateX(-50%) scale(1.3, 1.25); opacity: 1; }
                         100% { transform: translateX(-50%) scale(1, 1); opacity: 1; } }
-  /* ⏻ OFF: Alisa dorme (scena scura, respiro, russare, bavetta e bolla dal naso come negli anime) */
+  /* ⏻ STAND BY: Alisa dorme (scena scura, respiro, bavetta e bolla dal naso come negli anime) */
   #sleepdark { position: fixed; inset: 60px 0 0 0; z-index: 7; pointer-events: none; opacity: 0; transition: opacity 1.6s;
                background: radial-gradient(ellipse at 50% 45%, rgba(10, 14, 44, .5), rgba(4, 6, 24, .86)); }
   body.sleep #sleepdark { opacity: 1; }
@@ -167,10 +207,10 @@
   #power-btn.on { color: #ffb347; border-color: #ffb347; background: rgba(255, 179, 71, .16); box-shadow: 0 0 16px rgba(255, 179, 71, .7); animation: lumino 2.6s ease-in-out infinite; }
   @keyframes lumino { 50% { box-shadow: 0 0 6px rgba(255, 179, 71, .3); background: rgba(255, 179, 71, .07); } }
   /* dormire dolcemente: la testa ciondola, scivola in avanti e si rialza di scatto, poi riprende; luna e stelle alla finestra */
-  body.sleep #vavatar img { transform-origin: 50% 92%; animation: ciondola 8s ease-in-out infinite; }
+  body.sleep #vavatar :is(img, #cio-box) { transform-origin: 50% 92%; animation: ciondola 8s ease-in-out infinite; }
   @keyframes ciondola { 0% { transform: rotate(0) translateY(0); } 52% { transform: rotate(3.4deg) translateY(11px); } 60% { transform: rotate(3.9deg) translateY(13px); }
                         68% { transform: rotate(-1deg) translateY(-3px); } 78% { transform: rotate(.9deg) translateY(2px); } 100% { transform: rotate(0) translateY(0); } }
-  #vavatar.stira img { animation: stira 1.5s ease-out 1; transform-origin: 50% 92%; }
+  #vavatar.stira :is(img, #cio-box) { animation: stira 1.5s ease-out 1; transform-origin: 50% 92%; }
   @keyframes stira { 0% { transform: none; } 40% { transform: translateY(-16px) scale(1.05); } 100% { transform: none; } }
   #moon { display: none; position: fixed; z-index: 9; width: 130px; height: 110px; pointer-events: none; }
   body.sleep #moon { display: block; animation: moonIn 2.4s ease-out 1; }
@@ -245,7 +285,7 @@
   }
   body.noAva:is(.layout-dash, .layout-chat) #log { padding-left: 10px; padding-right: 10px; margin-top: 8px; }
   /* ---- layout CLASSICO (SCENA / HUD): avatar o cervello nel palco superiore, chat ordinata in basso senza sovrapposizioni ---- */
-  body:not(.layout-dash):not(.layout-chat):not(.layout-sinapsi):not(.mini) :is(#vavatar, #cavatar, #orbcanvas, #sinapsicanvas, #geomcanvas),
+  body:not(.layout-dash):not(.layout-chat):not(.layout-sinapsi):not(.mini) :is(#vavatar, #ava-sfondo, #cavatar, #orbcanvas, #sinapsicanvas, #geomcanvas),
   body.l2d-on:not(.mini):not(.layout-dash):not(.layout-chat):not(.layout-sinapsi) #avatar {
     inset: 4px 0 var(--hud-fondo, 250px) 0 !important; width: 100% !important; height: calc(100% - var(--hud-fondo, 250px)) !important;
   }
@@ -460,10 +500,31 @@
                    -webkit-mask-image: radial-gradient(ellipse 60% 62% at 50% 42%, #000 62%, transparent 100%);
                    mask-image: radial-gradient(ellipse 60% 62% at 50% 42%, #000 62%, transparent 100%); }
   #vavatar video.on, #vavatar img.on { opacity: 1; }
+  .avc.off { opacity: .4; filter: grayscale(.7); cursor: not-allowed; }
+  #cio-box { grid-area: 1 / 1; position: relative; height: 100%; max-width: 100%; aspect-ratio: 1; pointer-events: none; }
+  /* Alisa (solo Classico): le immagini sono quadrate e si ritagliano ai lati; il ciondolo usa le stesse misure e cade sul collarino a qualsiasi finestra */
+  body[data-avatar="alisa"]:not(.mini):not(.noAva):not(.layout-dash):not(.layout-chat):not(.layout-sinapsi):not(.stile-basico):not(.stile-medio) #vavatar { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  body[data-avatar="alisa"]:not(.mini):not(.noAva):not(.layout-dash):not(.layout-chat):not(.layout-sinapsi):not(.stile-basico):not(.stile-medio) :is(#vavatar img, #cio-box) { width: auto; height: 100%; max-width: none; }
+  body[data-avatar="alisa"]:not(.mini):not(.noAva):not(.layout-dash):not(.layout-chat):not(.layout-sinapsi):not(.stile-basico):not(.stile-medio) #cio-box { z-index: 2; }
+  body[data-avatar="alisa"]:not(.mini):not(.noAva):not(.layout-dash):not(.layout-chat):not(.layout-sinapsi):not(.stile-basico):not(.stile-medio) #vavatar img { -webkit-mask-image: radial-gradient(ellipse 50% 62% at 50% 42%, #000 62%, transparent 100%); mask-image: radial-gradient(ellipse 50% 62% at 50% 42%, #000 62%, transparent 100%); }   /* ai lati sfuma fino a zero: niente bordo rettangolare attorno all'immagine */
+  body[data-avatar="alisa"].chat-full:not(.mini):not(.noAva):not(.layout-dash):not(.layout-chat):not(.layout-sinapsi):not(.stile-basico):not(.stile-medio) #vavatar { bottom: var(--dock-h, 110px) !important; height: calc(100% - var(--dock-h, 110px) - 4px) !important; }   /* con la chat grande lei si vede intera, fino al petto, sopra la barra di scrittura */
+  /* Sogno REM: mentre lavora di notte dorme contenta e pensa; ogni avatar e il cervello lo mostrano a modo loro */
+  #sogno-fx { display: none; position: absolute; left: 50%; top: 2%; width: 34%; height: 26%; pointer-events: none; }
+  #sogno-fx i { position: absolute; bottom: 0; font-style: normal; color: #cdb8ff; text-shadow: 0 0 10px rgba(190, 160, 255, .9); opacity: 0; animation: sognoSale 7s ease-in-out infinite; }
+  #sogno-fx i:nth-child(1) { left: 6%; font-size: 20px; } #sogno-fx i:nth-child(2) { left: 38%; font-size: 13px; animation-delay: 1.7s; } #sogno-fx i:nth-child(3) { left: 62%; font-size: 26px; animation-delay: 3.4s; } #sogno-fx i:nth-child(4) { left: 86%; font-size: 15px; animation-delay: 5.1s; }
+  @keyframes sognoSale { 0% { transform: translateY(0) scale(.6); opacity: 0; } 20% { opacity: .9; } 100% { transform: translateY(-150%) scale(1.15); opacity: 0; } }
+  @keyframes sognoAvatar { 0%, 100% { opacity: .72; } 50% { opacity: 1; } }
+  @keyframes sognoCervello { 0%, 100% { opacity: .24; } 50% { opacity: .5; } }
+  body.sogna:not(.mini) #sogno-fx { display: block; }
+  body.sogna:not(.mini):not(.sleep) #vavatar { filter: brightness(.84) saturate(.92); }
+  body.sogna:not(.mini) :is(#drool, #bolla) { display: none !important; }
+  body.sogna:not(.mini) :is(#orbcanvas, #sinapsicanvas, #geomcanvas, #cavatar) { filter: hue-rotate(55deg) saturate(.85); animation: sognoAvatar 6s ease-in-out infinite; }
+  body.sogna:not(.mini) #brainbg { filter: hue-rotate(55deg); animation: sognoCervello 7s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { #sogno-fx i, body.sogna #brainbg { animation: none !important; } }
   /* respiro e leggero ondeggiare sul contenitore (nessuno scatto quando cambia il fotogramma) */
-  #vavatar { animation: respiro 5.5s ease-in-out infinite; transform-origin: 50% 85%; }
-  @keyframes respiro { 0%, 100% { transform: scale(1) translateY(0) rotate(0deg); } 33% { transform: scale(1.01) translateY(-2px) rotate(.35deg); }
-                       66% { transform: scale(1.006) translateY(-1px) rotate(-.3deg); } }
+  #vavatar { animation: respiro 5.2s ease-in-out infinite; transform-origin: 50% 97%; }
+  /* respiro vero: il petto sale piano e si ferma un attimo, poi scende più lenta; niente rotazioni né spostamenti di lato */
+  @keyframes respiro { 0%, 100% { transform: scale(1, 1); } 36%, 44% { transform: scale(1.0035, 1.0105); } }
   #vavatar.pensa { rotate: -2.5deg; translate: -5px 0; transition: rotate .9s ease, translate .9s ease; }   /* elabora: testa appena inclinata */
   #vavatar.puff { translate: 0 -7px; scale: 1.012; transition: translate .5s ease-out, scale .5s ease-out; }  /* soffio: si solleva un poco */
   #vavatar { transition: rotate .8s ease, translate .6s ease, scale .6s ease; }
@@ -654,6 +715,8 @@
   @keyframes hudSweep { from { background-position: -40% 0; } to { background-position: 140% 0; } }
   @keyframes hudDot { 50% { transform: scale(.55); opacity: .6; } }
   #engine { visibility: hidden; }   /* la riga ▶ è ora nel pop-up in basso a destra */
+  #hud em { display: none; margin-top: 3px; font-style: normal; font-weight: 700; font-size: 11px; letter-spacing: .18em; color: var(--ok); }
+  #hud.loc em { display: block; } #hud.dock em { margin: 0; flex: none; font-size: 10.5px; }
   #hud.quiet { opacity: .5; }
   #hud.quiet b::before { animation: none; }
   #buildtag { display: none; }
@@ -1026,7 +1089,7 @@
     header .ib { padding: 6px 8px; font-size: 10px; }
     #buildtag, #hud { display: none !important; }
     .win-hd { letter-spacing: .12em; flex-wrap: wrap; } .win-hd > span { display: none; }
-    .bar :is(#web-btn, #ava-btn, #acc-btn, #term-btn, #reactor-wrap) { display: none !important; }
+    .bar :is(#web-btn, #ava-btn, #acc-btn, #term-btn), #reactor-wrap { display: none !important; }
     .bar #input { min-width: 0; flex: 1 1 auto; }
     body:not(.mini).layout-chat #vavatar, body:not(.mini).layout-chat #cavatar, body:not(.mini).layout-chat.l2d-on #avatar { width: 64px !important; height: 64px !important; top: 52px !important; right: 6px !important; left: auto !important; bottom: auto !important; opacity: .92 !important; }
     body.layout-chat #log, body.ang-tr.layout-chat #log, body.ang-br.layout-chat #log, body.ang-tl.layout-chat #log, body.ang-bl.layout-chat #log { padding-left: 6px; padding-right: 6px; }
@@ -1057,13 +1120,47 @@
   #ord-tool button { font: 600 12px var(--ui); color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; } #ord-tool button:hover { background: rgba(var(--c-rgb), .15); } body.mini #ord-tool { display: none !important; }
   body:not(.mini) header > #who { display: inline-flex !important; align-items: center; flex: none; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box; padding: 4px 9px; border: 1px solid var(--line); border-radius: var(--rd, 8px); letter-spacing: .06em; cursor: pointer; }
   header #who::after { content: "▾"; margin-left: 6px; font-size: 11px; opacity: .85; } header > #who::before { content: "👤"; margin-right: 5px; }
-  body:not(.mini) header #clock #who { display: flex !important; align-items: center; justify-content: flex-end; max-width: 150px; margin: 4px 0 0 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box; padding: 2px 8px; border-radius: var(--rd, 8px); letter-spacing: .06em; cursor: pointer; }   /* sotto data e ora, sempre visibile */
+  body #hud.quiet { opacity: 0; }   /* a riposo niente striscia «ONLINE» sopra la chat: compare solo mentre lavora */
+  body:not(.mini) header > .hline { display: none; } body.mini #ava-sw, body.stile-basico.bv0 #ava-sw { display: none !important; }
+  @media (min-width: 701px) and (max-width: 1180px) { body:not(.mini) header .hb span { display: none; } body:not(.mini) header .ib.hb { padding: 0 8px; } }   /* finestre medie: tasti solo icona, tutto su una riga */
+  @media (max-width: 700px) { body:not(.mini) header > #clock { order: -2 !important; } body:not(.mini) header > #brand { order: -1 !important; } #ava-sw { display: none !important; } }
+  body:not(.mini) header > #brand { margin-left: auto; }   /* il logo prende lo spazio libero: di partenza sta sul bordo destro, a ogni larghezza */
+  body:not(.mini) header > #clock { flex: none; margin: 0 4px 0 0; padding: 0 12px 0 0; border-left: 0; border-right: 1px solid var(--line); text-align: left; } body.mini header > #brand { order: -30 !important; }
+  body:not(.mini) header #clock #who { display: flex !important; align-items: center; width: fit-content; max-width: 150px; margin: 4px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box; padding: 2px 8px; border-radius: var(--rd, 8px); letter-spacing: .06em; cursor: pointer; }   /* sotto data e ora, sempre visibile */
   header #clock #who::before { content: "👤"; margin-right: 5px; } header #clock #who:hover, header #clock #who:focus-visible { background: rgba(var(--c-rgb), .18); outline: none; } body.mini header #who { display: none !important; }
-  #who-menu { display: none; position: fixed; z-index: 95; width: min(300px, calc(100vw - 16px)); padding: 6px; background: #0b1722; border: 1px solid var(--line); border-radius: var(--rd, 10px); box-shadow: 0 12px 40px rgba(0, 0, 0, .6); color: var(--text); font: 400 13px var(--ui); } #who-menu.open { display: block; }
-  #who-menu .wh { display: flex; gap: 10px; align-items: center; padding: 8px 10px 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; } #who-menu .wa { font-size: 26px; } #who-menu .wh b { display: block; font: 700 15px var(--ui); } #who-menu .wh small { opacity: .65; font-size: 11.5px; }
-  #who-menu button { display: grid; grid-template-columns: 28px 1fr; align-items: center; width: 100%; padding: 7px 10px; min-height: 42px; text-align: left; color: var(--text); background: transparent; border: 0; border-radius: var(--rd, 6px); cursor: pointer; font: 400 13px var(--ui); }
-  #who-menu button:hover { background: rgba(var(--c-rgb), .14); } #who-menu button .wi { grid-row: span 2; font-size: 17px; } #who-menu button b { font-weight: 600; } #who-menu button small { grid-column: 2; opacity: .6; font-size: 11.5px; } #who-menu .ws { height: 1px; background: var(--line); margin: 4px 6px; }
-  header .brand { text-align: center; } header .brand small { text-align: center; }   /* «AlisAI · SERVER» centrato sopra la riga «assistente personale…» */
+  body:not(.stile-medio) .panel, body:not(.stile-medio) #hud { backdrop-filter: none; -webkit-backdrop-filter: none; }   /* sfocatura sopra uno sfondo animato = ricalcolo continuo della scheda grafica; resta solo nello stile Medio, dove è il suo aspetto */
+  * { scrollbar-width: thin; scrollbar-color: rgba(var(--c-rgb), .4) transparent; } .tabs, #p-home .tabs { scrollbar-width: none; } .tabs::-webkit-scrollbar { display: none; } body.stile-basico .chips { mask-image: none; -webkit-mask-image: none; }   /* barre di scorrimento sottili e a tema ovunque, nessuna nelle linguette */
+  body:not(.layout-chat):not(.layout-dash):not(.noAva) #log:empty::before { content: none; }   /* niente scritta sul viso dell'avatar */
+  .rag-wrap.done .rag-bar { background: none; border-color: transparent; opacity: .62; padding-top: 1px; padding-bottom: 1px; } .rag-wrap.done:hover .rag-bar, .rag-wrap.open .rag-bar { opacity: 1; border-color: var(--line); } .rag-wrap.done .rag-dot { background: var(--ok); animation: none; } .rag-wrap.done:not(:hover):not(.open) .rag-side-btn { visibility: hidden; }   /* a lavoro finito la barra si fa discreta */
+  body.stile-medio .seg { border-radius: 10px; overflow: hidden; } body.stile-medio .seg button { border: 0; border-radius: 0; }
+  #imp-corpo .imp-r .chip { justify-self: start; width: fit-content; }
+  #imp-corpo .n.corta { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; cursor: pointer; } #imp-corpo .n.corta.aperta { display: block; overflow: visible; }
+  #imp-corpo .imp-r { padding: 9px 0; min-height: 44px; } #imp-corpo #imp-az-salva { display: none; } #imp-corpo #imp-az-salva.vis { display: flex; }
+  #imp-corpo .imp-sott { margin-top: 14px; padding: 8px 0 6px; } #imp-corpo .pn-riord-btn { opacity: .6; padding: 2px 8px; font-size: 11px; } #imp-corpo .pn-riord-btn:hover { opacity: 1; }
+  #cfg-body details.cfg-sez > summary.cfg-g { cursor: pointer; user-select: none; list-style: none; margin: 8px 0 4px; display: flex; justify-content: space-between; } #cfg-body summary.cfg-g::-webkit-details-marker { display: none; } #cfg-body summary.cfg-g::after { content: "▸"; opacity: .7; } #cfg-body details[open] > summary.cfg-g::after { content: "▾"; }
+  #cfg-body .cfg-r { min-height: 34px; } #cfg-body .stili-ui { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } #cfg-body .stile-card { padding: 7px 8px; align-items: center; text-align: center; } #cfg-body .stile-card span { display: none; } #cfg-body .stile-card i { font-size: 16px; } #cfg-body .stile-card b { font-size: 12px; } #cfg-body .stile-card.on b::after { content: none; }
+  #cv-bar > #ava-tools { position: static !important; opacity: 1 !important; flex: none; gap: 4px; margin-left: 4px; pointer-events: auto; } #cv-bar > #ava-tools button { width: 26px; height: 26px; font-size: 14px; pointer-events: auto; } body:is(.layout-dash, .layout-chat) #ava-tools { display: none !important; }
+  @media (max-width: 700px) { body:not(.mini) header .ib.hb span { display: none; } body:not(.mini) header .ib.hb { padding: 0 9px; } }   /* telefono: i tasti in barra solo icona, stanno su una riga */
+  #claude-sw #ia-apri { font-size: 13px; line-height: 1; }
+  body.mini #lay-btn span { display: none !important; }   /* in mini la scritta del layout finiva sotto il tasto accanto: resta l'icona */
+  #kpi .k { cursor: pointer; } #kpi .k:hover { border-color: rgba(var(--c-rgb), .6); } #cloud-lbl { cursor: pointer; } #claude-sw #ia-apri { padding: 0 6px; min-width: 20px; border: 0; background: rgba(var(--c-rgb), .08); color: var(--c); cursor: pointer; } #claude-sw #ia-apri:hover { background: rgba(var(--c-rgb), .24); }
+  #ia-menu { display: none; position: fixed; z-index: 95; width: min(340px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; box-sizing: border-box; padding: 8px; background: #0b1722; border: 1px solid var(--line); border-radius: var(--rd, 10px); box-shadow: 0 12px 40px rgba(0, 0, 0, .6); color: var(--text); font: 400 13px var(--ui); } #ia-menu.open { display: block; } #ia-menu h6 { margin: 2px 6px 6px; font: 700 11px var(--ui); letter-spacing: .12em; text-transform: uppercase; color: var(--c); }
+  #ia-menu .ia-s { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 42px; padding: 5px 8px; text-align: left; color: var(--text); background: none; border: 1px solid transparent; border-radius: var(--rd, 6px); cursor: pointer; font: 500 13px var(--ui); } #ia-menu .ia-s:hover:not(:disabled) { background: rgba(var(--c-rgb), .13); } #ia-menu .ia-s:disabled { opacity: .45; cursor: not-allowed; } #ia-menu .ia-s.on { border-color: var(--ok); }
+  #ia-menu .ia-s i { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #5a6875; } #ia-menu .ia-s.on i { background: var(--ok); } #ia-menu .ia-s span { flex: 1; min-width: 0; } #ia-menu .ia-s b { display: block; font-weight: 600; } #ia-menu .ia-s small { display: block; opacity: .65; font-size: 11.5px; } #ia-menu .ia-s em { font: 700 10px var(--mono); font-style: normal; color: var(--ok); }
+  #ia-menu .ia-avv { margin: 0 2px 8px; padding: 8px 10px; border: 1px solid var(--warn); border-radius: var(--rd, 6px); font-size: 12.5px; line-height: 1.4; } #ia-menu .ia-avv b { display: block; color: var(--warn); } #ia-menu .ia-nota { padding: 4px 8px; font-size: 12px; opacity: .65; }
+  #ia-menu .ia-modi { display: flex; align-items: center; gap: 4px; margin: 8px 2px; padding-top: 8px; border-top: 1px solid var(--line); } #ia-menu .ia-modi span { flex: 1; font-size: 12px; opacity: .75; } #ia-menu .ia-modi button { min-height: 32px; padding: 3px 10px; color: var(--text); background: none; border: 1px solid var(--line); border-radius: var(--rd, 6px); cursor: pointer; font: 600 12px var(--ui); } #ia-menu .ia-modi button.on { background: var(--c); color: #04101a; } #ia-menu .ia-modi button:disabled { opacity: .4; cursor: not-allowed; }
+  #ia-menu .ia-link { display: block; width: 100%; min-height: 34px; margin-top: 4px; color: var(--c); background: none; border: 1px solid var(--line); border-radius: var(--rd, 6px); cursor: pointer; font: 600 12.5px var(--ui); }
+  body:not(.mini) .hb-via { display: none !important; } body.mini :is(#pl-btn, #fm-btn) { display: none !important; }
+  #who-menu .wf .wb { font-weight: 600; } #who-menu .wnota { margin: 2px 8px 0; font-size: 11px; color: var(--muted); }
+  @media (min-width: 900px) { body #who-menu { width: 610px; } body #who-menu .wg { grid-template-columns: repeat(3, minmax(0, 1fr)); } } body #who-menu .wb { min-height: 32px; padding: 3px 8px; } body #who-menu h6 { margin-top: 7px; } body.voce-in-barra:not(.mini) #spk { display: none !important; }
+  #who-menu { display: none; position: fixed; z-index: 95; width: min(430px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; box-sizing: border-box; padding: 8px; background: #0b1722; border: 1px solid var(--line); border-radius: var(--rd, 10px); box-shadow: 0 12px 40px rgba(0, 0, 0, .6); color: var(--text); font: 400 13px var(--ui); } #who-menu.open { display: block; }
+  #who-menu .wh { display: flex; gap: 10px; align-items: center; padding: 4px 8px 8px; border-bottom: 1px solid var(--line); } #who-menu .wa { font-size: 24px; } #who-menu .wh b { display: block; font: 700 15px var(--ui); } #who-menu .wh small { opacity: .65; font-size: 11.5px; }
+  #who-menu h6 { margin: 10px 8px 3px; font: 700 10.5px var(--ui); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  #who-menu .wg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 6px; } #who-menu .ws { height: 1px; background: var(--line); margin: 8px 6px 6px; }
+  #who-menu .wt { display: flex; align-items: center; min-width: 0; border-radius: var(--rd, 6px); } #who-menu .wt:hover { background: rgba(var(--c-rgb), .13); } #who-menu .wt.acceso .wb span { color: var(--ok); font-weight: 700; }
+  #who-menu .wb { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 5px 8px; text-align: left; color: var(--text); background: none; border: 0; cursor: pointer; font: 500 13px var(--ui); } #who-menu .wb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #who-menu .wb svg, #who-menu .wb i { width: 16px; height: 16px; flex: none; font-style: normal; font-size: 14px; line-height: 16px; text-align: center; }
+  #who-menu .wp { flex: none; width: 28px; height: 28px; padding: 0; font-size: 12px; background: none; border: 0; border-radius: var(--rd, 6px); cursor: pointer; opacity: .28; filter: grayscale(1); } #who-menu .wt:hover .wp, #who-menu .wp:focus-visible { opacity: .75; } #who-menu .wp:hover { background: rgba(var(--c-rgb), .2); } #who-menu .wp.on { opacity: 1; filter: none; }
   /* impostazioni rapide */
   #rapide-btn { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 5px 9px; margin-right: 4px; font: 600 12px var(--ui); color: var(--text); background: rgba(var(--c-rgb), .08); border: 1px solid var(--line); border-radius: var(--rd, 8px); cursor: pointer; min-height: 32px; }
   body.mini #rapide-btn { display: none; } #rapide-btn:hover { background: rgba(var(--c-rgb), .2); } @media (max-width: 700px) { #rapide-btn .mn { display: none; } }
@@ -1182,6 +1279,71 @@
     body.layout-sinapsi:not(.mini) #app { grid-template-columns: minmax(0, 240px) minmax(0, 1fr) 0 !important; }
     body.layout-sinapsi:not(.mini) #sg-right { display: none !important; }
   }
+  /* ===== TELEFONO IN VERTICALE (≤ 760 px): finestre, Impostazioni, Centro permessi, Account: dita (44 px), testo leggibile, nessuno scorrimento orizzontale; il layout mini resta com'è ===== */
+  @media (max-width: 760px) {
+    .win { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+    .win-hd { padding: 8px 10px; gap: 8px; min-height: 52px; box-sizing: border-box; }
+    .win-hd > span:first-child { display: block !important; font-size: 13px; letter-spacing: .08em; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .win-hd > .s { display: none !important; }
+    .win :is(button, .btn, summary, select, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]), textarea) { min-height: 44px; font-size: 16px; box-sizing: border-box; }
+    .win textarea { min-height: 88px; }
+    .win :is(.btn, .btn.sm) { padding: 8px 14px; font-size: 14px; letter-spacing: .06em; }
+    .win-hd .btn.no { min-width: 44px; }
+    .win input[type=checkbox], .win input[type=radio] { width: 24px; height: 24px; }
+    .win :is(.help, .avhelp, p, li, label, .n, small) { font-size: max(14.5px, 1em); line-height: 1.45; }
+    .win :is(.tag, .chip, .pill, output) { font-size: 13px; }
+    .win .win-body, .win #acc-list { max-width: 100%; overflow-x: hidden; }
+    .win table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .win pre, .win code { white-space: pre-wrap; overflow-wrap: anywhere; }
+    #acc-list { grid-template-columns: minmax(0, 1fr) !important; padding: 10px !important; }
+    /* Impostazioni: una sola barra di sezioni che scorre di lato, poi la pagina a tutta altezza */
+    #imp-win .win-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    #imp-nav { flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 6px; padding: 8px 10px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; border-right: 0; border-bottom: 1px solid var(--line); -webkit-overflow-scrolling: touch; }
+    #imp-nav::-webkit-scrollbar { display: none; }
+    #imp-nav > button, #imp-nav .subs { flex: none; }
+    #imp-nav .subs { display: flex; flex-direction: row; flex-wrap: nowrap; gap: 6px; border-left: 2px solid var(--line); margin: 0; padding-left: 6px; }
+    #imp-nav button, #imp-nav button.sub { min-height: 44px; padding: 8px 14px; font-size: 15px; white-space: nowrap; opacity: 1; }
+    #imp-nav button i { width: 22px; }
+    #imp-cerca { flex: 0 0 150px; width: 150px; min-height: 44px; font-size: 16px; margin: 0; }
+    #imp-nav > div:last-child { display: none; }
+    #imp-nav > div[style*="margin-top:auto"] { margin: 0 !important; padding: 0 !important; flex: none; }
+    #imp-nav .liv { display: flex; flex-direction: row; width: auto; margin: 0; flex: none; } #imp-nav .liv button { all: unset; cursor: pointer; box-sizing: border-box; min-height: 44px; display: flex; align-items: center; padding: 0 12px; font: 600 14px var(--ui); color: var(--muted); white-space: nowrap; } #imp-nav .liv button.on { color: var(--c); background: rgba(var(--c-rgb), .12); } #imp-nav .liv button::before { content: none; }
+    #imp-corpo { padding: 12px 14px 80px !important; max-width: 100%; min-width: 0; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
+    #imp-corpo h3 { font-size: 22px; }
+    #imp-corpo .imp-r { min-height: 56px; padding: 12px 0; }
+    #imp-corpo .imp-r label { font-size: 16px; } #imp-corpo .imp-r .n { font-size: 14px; opacity: .85; }
+    #imp-corpo .imp-r :is(select, input[type=text], input[type=password], input[type=number], input[type=url], input[type=email], input:not([type])) { min-height: 48px; font-size: 16px; width: 100%; max-width: 100%; box-sizing: border-box; }
+    #imp-corpo .sw { min-height: 48px; } #imp-corpo .pn-riord-btn { min-height: 44px; padding: 8px 12px; font-size: 13px; }
+    #imp-corpo .imp-sott, #imp-corpo .cfg-g { font-size: 13px; }
+    #imp-corpo .n.corta { -webkit-line-clamp: 2; }
+    .win .pm-sw, .win .pm-tl { min-width: 54px; min-height: 30px; height: 30px; padding: 0; }
+    .pm-n, .pm-d, .pm-st { font-size: 14.5px; }
+    #cfg-win { inset: 0; width: auto; border-radius: 0; }
+    #cfg-win .win-body, #cfg-win [class*=body] { overflow-x: hidden; }
+    #cfg-win :is(.cfg-g, summary) { font-size: 13px; }
+    #cfg-win input[type=range] { min-height: 32px; width: 100%; }
+    #cfg-win :is(label, .row, .cfg-r) { min-height: 44px; }
+  }
+  /* telefono in verticale: home e chat (non nel layout mini): tasti da 44 px, testo leggibile */
+  @media (max-width: 700px) {
+    body:not(.mini) header .ib, body:not(.mini) header .ib.hb { min-height: 44px; min-width: 44px; box-sizing: border-box; }
+    body:not(.mini) .seg button { min-height: 44px; font-size: 12px; padding: 6px 10px; }
+    body:not(.mini) #mtabs button { min-height: 44px; font-size: 15px; }
+    body:not(.mini) #cv-bar button { min-width: 44px; min-height: 44px; font-size: 15px; }
+    body:not(.mini) #cv-tit { font-size: 16px; }
+    body:not(.mini) .bar > .ib, body:not(.mini) .bar #attach, body:not(.mini) .bar #conv, body:not(.mini) .bar #send, body:not(.mini) #rapide-btn { min-width: 42px; min-height: 44px; padding-left: 4px; padding-right: 4px; }
+    body:not(.mini) #who-menu .wp { min-width: 44px; min-height: 44px; }
+    body:not(.mini) #modo-btn { min-height: 44px; font-size: 16px; }
+    body:not(.mini) button.chip, body:not(.mini) #chip-add { min-height: 44px; font-size: 15px; padding: 0 14px; display: inline-flex; align-items: center; }
+    body:not(.mini) #who-menu .wb { min-height: 44px; font-size: 16px; }
+    body:not(.mini) #who-menu h6 { font-size: 13px; }
+    body:not(.mini) #log .msg { font-size: 16px; }
+  }
+  /* tastiera del telefono: l'area visibile si accorcia e il campo in uso resta in vista (iPhone non ridimensiona la pagina da solo) */
+  @media (max-width: 760px) { body.kb-open #app { height: var(--vvh, 100dvh); } body.kb-open .win { height: var(--vvh, 100dvh); bottom: auto; } body.kb-open #imp-corpo { padding-bottom: 40vh !important; } }
+  .adm-box { display: flex; flex-direction: column; gap: 10px; max-width: 460px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: rgba(var(--c-rgb), .05); } .adm-box p { margin: 0; line-height: 1.45; } .adm-box input { min-height: 48px; font-size: 16px; padding: 8px 12px; box-sizing: border-box; background: #04101a; color: var(--text); border: 1px solid var(--line); border-radius: 8px; } .adm-box .btn { min-height: 48px; }
+  #imp-nav:empty { display: none; }
+  @media (max-width: 760px) { .adm-box { width: 100%; max-width: none; margin: 0; padding: 16px; gap: 14px; } .adm-box p, .adm-box .avhelp { font-size: 16px; line-height: 1.5; } .adm-box input, .adm-box .btn { width: 100%; min-height: 48px; font-size: 16px; } #imp-corpo, #imp-win .win-body { width: 100%; min-width: 0; } }
 </style>
 </head>
 <body data-state="offline">
@@ -1197,20 +1359,21 @@
     <animate attributeName="baseFrequency" dur="1.6s" values="0.012 0.2;0.022 0.2;0.012 0.2" repeatCount="indefinite"/></feTurbulence>
     <feDisplacementMap in="SourceGraphic" in2="n" scale="26" xChannelSelector="R" yChannelSelector="G"/></filter>
 </defs></svg>
-<div id="hud" class="quiet"><b>--</b><i></i><u></u></div><div id="buildtag"></div><div id="sleepdark"></div><div id="flash"></div>
+<div id="hud" class="quiet"><b>--</b><i></i><u></u><em>TUTTO LOCALE</em></div><div id="buildtag"></div><div id="sleepdark"></div><div id="flash"></div>
 <div id="claude-banner">⚠ IA ESTERNA IN USO</div>
 
 <div id="app">
   <header>
-    <div class="brand">AlisAI<span id="ver" class="ver" hidden></span><small>assistente personale con intelligenza artificiale</small></div>
+    <div class="brand" id="brand">AlisAI<span id="ver" class="ver" hidden></span><small>assistente personale con intelligenza artificiale</small></div>
     <div class="hline"></div>
-    <div class="leds"><span id="l-srv" class="led">SERVER</span><span id="l-pc" class="led off">PC</span><span id="l-ha" class="led off">CASA</span></div>
+    <div class="leds" id="leds"><span id="l-srv" class="led">SERVER</span><span id="l-pc" class="led off">PC</span><span id="l-ha" class="led off">CASA</span></div>
     <div class="seg" id="claude-sw" title="Quando usare Claude (IA esterna a pagamento)">
-      <span id="cloud-lbl">IA ESTERNA</span><button data-m="off">OFF</button><button data-m="chiedi">CHIEDI</button><button data-m="auto">AUTO</button><button data-m="free" title="Solo un servizio gratuito già configurato, in automatico, con privacy al massimo (esce solo la domanda)">FREE</button><select id="free-sel" class="free-sel" title="Servizio gratuito usato da FREE (solo quelli con la chiave configurata)" hidden></select></div>
+      <span id="cloud-lbl">IA ESTERNA</span><button data-m="off">OFF</button><button data-m="chiedi">CHIEDI</button><button data-m="auto">AUTO</button><button data-m="free" title="Solo un servizio gratuito già configurato, in automatico, con privacy al massimo (esce solo la domanda)">FREE</button><button type="button" id="ia-apri" title="Servizi di IA esterna: quali sono attivi, quale è in uso, aggiungine uno" aria-haspopup="true">▾</button><select id="free-sel" class="free-sel" title="Servizio gratuito usato da FREE (solo quelli con la chiave configurata)" hidden></select></div>
     <button class="legion" id="legion-btn" title="Tutte le schede insieme sulla stessa domanda">✦ ULTRA ISTINTO</button>
     <div class="who" id="who">OSPITE</div>
     <button class="ib hb" id="cfg-btn" data-g="vista" title="Personalizza colori, dimensioni e posizioni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg><span>PERSONALIZZA</span></button>
     <button class="ib hb" id="lay-btn" data-g="vista" title="Cambia layout: Classico / Dashboard / Sinapsi (rete) / Chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="14" width="8" height="7" rx="1.5"/></svg><span>LAYOUT</span></button>
+    <button class="ib hb" id="ava-sw" data-g="vista" title="Un clic: avatar successivo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg><span>AVATAR</span></button>
     <button class="ib hb sep" id="it-btn" data-g="str" title="Strumenti da tecnico: ping, traceroute, DNS, speedtest e test completo di rete, casa, PC e server"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><span>TECNICO</span></button>
     <button class="ib hb" id="fl-btn" data-g="str" title="Sentinelle (meteo, mail, spedizioni…) e flussi n8n"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H14a3 3 0 0 1 0 6h-4a3 3 0 0 0 0 6h5.5"/></svg><span>FLUSSI</span></button>
     <button class="ib hb" id="dr-btn" data-g="str" style="display:none" title="Diario: cosa funziona, cosa no e perché"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M8 4v16M11 9h5"/></svg><span>DIARIO</span></button>
@@ -1218,11 +1381,14 @@
     <button class="ib hb sep" id="voce-btn" data-g="aud" title="Voce di Alisa: tocca per farla tacere o parlare"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path id="voce-on" d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/></svg><span>VOCE</span></button>
     <button class="ib hb" id="muto-btn" data-g="aud" title="Silenzia il microfono (AlisAI resta accesa ma non ti ascolta) / riattiva"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path id="muto-x" d="M4 4l16 16" style="display:none"/></svg><span>MUTO</span></button>
     <button class="ib hb" id="hey-btn" data-g="aud" title="Risposta automatica a «Hey Alisa»: acceso = il PC ascolta la parola di attivazione e risponde da solo; spento = non risponde (il microfono dell'app funziona)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><span>HEY ALISA</span><i id="hey-dot" style="width:8px;height:8px;border-radius:50%;background:#6fdc8c;box-shadow:0 0 8px #6fdc8c"></i></button>
-    <button class="ib hb sep" id="notte-btn" data-g="sis" title="Notte di lavoro: lascia che Alisa si alleni e metta in ordine la memoria (più giri di fila) e guarda se migliora. Si accende quando sta lavorando da sola."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg><span>NOTTE</span></button>
-    <button class="ib hb" id="power-btn" data-g="sis" title="Spegni Alisa (dorme) / riaccendi (riavvia l'IA)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.6 6.6a8 8 0 1 0 10.8 0"/></svg><span>SONNO</span></button>
+    <button class="ib hb" id="ai-btn" data-g="aud" aria-pressed="false" title="Chiamata con un'altra IA: Alisa ascolta dal microfono e risponde a voce all'altra IA (per esempio Gemini sul telefono). Per la durata della chiamata usa il profilo @P: risposte brevi, niente azioni sul PC o sulla casa, impara solo ciò che approvi tu. Quando premi solo l'auto-microfono e parli tu, Alisa sa che sei tu. Clic per avviare o terminare. Clic destro, tocco lungo o ▾ per scegliere con chi parli."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg><span>AI</span><small class="ai-p"></small><i class="ai-car" id="ai-car" title="Con chi parlo">▾</i></button>
+    <button class="ib hb" id="pl-btn" data-g="aud" title="Player e radio: apre il player con la lista delle radio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg><span>PLAYER</span></button>
+    <button class="ib hb" id="fm-btn" data-g="str" title="File e foto: sfoglia foto, musica, video e documenti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>FILE</span></button>
+    <button class="ib hb sep" id="notte-btn" data-g="sis" title="Sogno REM: di notte Alisa ripassa, si mette alla prova e riordina i ricordi. Si accende quando sta lavorando da sola."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg><span>SOGNO</span></button>
+    <button class="ib hb" id="power-btn" data-g="sis" title="Stand by: Alisa si addormenta e non ascolta / riaccendi (riavvia l'IA)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.6 6.6a8 8 0 1 0 10.8 0"/></svg><span>STAND BY</span></button>
     <button class="ib hb" id="mini-btn" data-g="sis" title="Versione mini (sempre in primo piano)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><rect x="12" y="10" width="7" height="6" rx="1"/></svg><span>MINI</span></button>
     <div id="clock" title="Data e ora"><b>--:--</b><span>---</span></div>
-    <div id="mini-ctrl"><button class="ib" id="mini-power" title="Spegni / riaccendi Alisa">⏻</button><button class="ib" id="pin" title="Sempre in primo piano">📌</button>
+    <div id="mini-ctrl"><button class="ib" id="mini-ai" title="Chiamata con un'altra IA: clic per avviare o terminare (Alisa risponde a voce da sola)">📞</button><button class="ib" id="mini-power" title="Spegni / riaccendi Alisa">⏻</button><button class="ib" id="pin" title="Sempre in primo piano">📌</button>
       <input type="range" id="opac" min="25" max="100" value="100" title="Trasparenza della finestra">
       <button class="ib" id="mini-exit" title="Torna alla modalità classica"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/></svg></button></div>
   </header>
@@ -1283,7 +1449,7 @@
     </div>
   </main>
 
-  <aside id="sg-left"><b class="t" id="sg-titolo">ALISA · CERVELLO</b><div class="sg-vista"><button id="sg-v-cerv" class="on" title="Anatomia completa e viva: ricordi, carattere, persone, foto, video, audio, documenti, strumenti, routine, sentinelle, dispositivi">🧠 CERVELLO</button><button id="sg-v-sec" title="Tutto ciò che Alisa sa e ricorda, filtrabile per area, tipo, persona, fonte e canale">💭 CONOSCENZA</button><button id="sg-v-mem" title="Parte tecnica: database, tabelle, chi legge e chi scrive">🗄️ DB</button><button id="sg-v-ric" hidden aria-hidden="true" tabindex="-1">RICORDI</button></div><button id="sg-nuovo" class="sg-nuovo" title="Aggiungi un ricordo o una regola che Alisa deve tenere a mente">+ Nuovo ricordo</button><span id="sg-sub">—</span><input id="sg-q" placeholder="Cerca nel cervello…" autocomplete="off"><div id="sg-res"></div>
+  <aside id="sg-left"><b class="t" id="sg-titolo">ALISA · CERVELLO</b><div class="sg-vista"><button id="sg-v-cerv" class="on" title="Anatomia completa e viva: ricordi, carattere, persone, foto, video, audio, documenti, strumenti, routine, sentinelle, dispositivi">🧠 CERVELLO</button><button id="sg-v-sec" title="Tutto ciò che Alisa sa e ricorda, filtrabile per area, tipo, persona, fonte e canale">💭 CONOSCENZA</button><button id="sg-v-mem" title="Parte tecnica: database, tabelle, chi legge e chi scrive">🗄️ DB</button><button id="sg-v-dat" title="Solo i dati (NAS e archivio) per fonte e tipo, con etichette anonime">📊 DATI</button><button id="sg-v-ric" hidden aria-hidden="true" tabindex="-1">RICORDI</button></div><button id="sg-nuovo" class="sg-nuovo" title="Aggiungi un ricordo o una regola che Alisa deve tenere a mente">+ Nuovo ricordo</button><button id="sg-fm" class="sg-nuovo" hidden title="Sfoglia foto, documenti, video e musica">📁 Apri File manager</button><button id="sg-nomi" class="sg-nuovo" hidden title="Mostra i nomi delle cartelle (solo per te). Di default le etichette sono anonime">👁 Mostra i nomi: no</button><span id="sg-sub">—</span><input id="sg-q" placeholder="Cerca nel cervello…" autocomplete="off"><div id="sg-res"></div>
     <div class="sg-h">Ispettore</div><div id="sg-insp">Clicca un nodo per metterlo a fuoco: si illuminano solo lui e le sue connessioni, e leggi qui la sua nota. Maiusc+clic su un secondo nodo per tracciare il percorso.</div>
     <div class="sg-h">Nodi principali</div><div id="sg-hubs"></div>
     <div class="sg-h">Forze</div><label class="sg-c">Repulsione <input id="sg-rep" type="range" min="1" max="100" value="50"></label><label class="sg-c">Lunghezza <input id="sg-len" type="range" min="1" max="100" value="50"></label></aside>
@@ -1291,7 +1457,7 @@
     <div class="sg-btns"><button id="sg-m-anello">ANELLO</button><button id="sg-m-cubo">CUBO</button><button id="sg-m-rete">RETE</button><button id="sg-m-orbe">ORBE</button><button id="sg-m-volto">VOLTO</button><button id="sg-m-altri" title="Tutti gli avatar (Live2D, personali…)">AVATAR…</button></div>
     <label class="sg-c">Apertura <input id="sg-apri" type="range" min="100" max="170" value="100"><output id="sg-apri-v">100%</output></label><div class="sg-tog on" id="sg-t-forma">FORMA <em>sì</em></div><div class="sg-tog on" id="sg-t-focus">FOCUS <em>sì</em></div><div class="sg-tog on" id="sg-t-flusso">FLUSSO <em>sì</em></div><div class="sg-tog on" id="sg-t-et">ETICHETTE <em>sì</em></div><div class="sg-tog" id="sg-t-holo">HOLO <em>no</em></div></aside>
   <aside class="panel" id="p-home">
-    <div class="tabs"><button class="on" data-t="t-casa">CASA</button><button data-t="t-video">VIDEOSORVEGLIANZA</button></div>
+    <div class="tabs"><button class="on" data-t="t-casa">CASA</button><button data-t="t-video">TELECAMERE</button></div>
     <div class="tab" id="t-video">
       <div class="ptitle">TELECAMERE <span id="cam-sum">—</span></div>
       <div id="cams" class="cams"></div>
@@ -1316,7 +1482,7 @@
   <div class="win-hd"><span>⚿ ACCOUNT E SERVIZI</span><span class="s" style="flex:1">le credenziali restano solo sul server di casa</span><button class="btn no sm" id="acc-x">✕</button></div>
   <div class="win-body" id="acc-list" style="overflow-y:auto;padding:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;align-content:start"></div>
 </div>
-<div class="win" id="cfg-win"><div class="win-hd"><span>⚙ PERSONALIZZA</span><span class="s" style="flex:1">le modifiche si vedono subito</span>
+<div class="win" id="cfg-win"><div class="win-hd"><span>⚙ PERSONALIZZA</span><span class="s" style="flex:1"></span>
   <button class="btn sm" style="color:var(--c);border-color:var(--line)" id="cfg-reset">RIPRISTINA</button><button class="btn no sm" id="cfg-x">✕</button></div>
   <div class="win-body" id="cfg-body" style="overflow-y:auto;padding:12px 16px"></div></div>
 <div class="win" id="it-win"><div class="win-hd"><span>◈ TECNICO · RETE E SISTEMI</span><span class="s" style="flex:1">comandi da tecnico IT e test completo di tutto quello che Alisa vede</span><button class="btn no sm" id="it-x">✕</button></div>
@@ -1325,7 +1491,7 @@
   <div class="win-body" style="display:block;overflow:auto;padding:14px 18px"><div id="fl-corpo" class="avhelp">carico…</div></div></div>
 <div class="win" id="td-win"><div class="win-hd"><span>▣ TEARDOWN</span><input id="td-url" placeholder="Sito pubblico da analizzare, es. https://esempio.it" autocomplete="off"><button class="btn ok sm" id="td-go">ANALIZZA</button><button class="btn no sm" id="td-x">✕</button></div>
   <div class="win-body" id="td-corpo" style="overflow-y:auto;padding:18px"></div></div>
-<div class="win" id="imp-win"><div class="win-hd"><span>⚙ IMPOSTAZIONI AVANZATE</span><span class="s" style="flex:1">cervello, voce, accelerazione, collegamenti e strumenti</span><button class="btn no sm" id="imp-x">✕</button></div>
+<div class="win" id="imp-win"><div class="win-hd"><span>⚙ IMPOSTAZIONI</span><span class="s" style="flex:1"></span><button class="btn no sm" id="imp-x">✕</button></div>
   <div class="win-body"><nav id="imp-nav"></nav><div id="imp-corpo"></div></div></div>
 <div class="win" id="ava-win"><div class="win-hd"><span>☺ AVATAR</span><span class="s" style="flex:1">scegli, aggiungi il tuo e regola dimensione e posizione</span>
   <button class="btn no sm" id="ava-x">✕</button></div><div class="win-body" id="ava-body" style="overflow-y:auto;padding:12px 16px"></div></div>
@@ -1400,11 +1566,13 @@ if (utente) { document.title = `AlisAI · ${utente}`; $("who").textContent = ute
     parts = Array.from({ length: Math.min(55, Math.floor(W * H / 32000)) }, () => ({ x: Math.random() * W, y: Math.random() * H,
       vx: (Math.random() - .5) * .25, vy: (Math.random() - .5) * .25, r: Math.random() * 1.5 + .4 })); };
   addEventListener("resize", resize); resize();
-  let t = 0;
+  let t = 0, ultFondo = 0;
   (function frame() {
     requestAnimationFrame(frame);
     const b = document.body.classList;
     if (document.hidden || b.contains("sleep") || b.contains("stile-basico") || b.contains("layout-dash") || b.contains("layout-chat") || b.contains("layout-sinapsi") || (typeof T !== "undefined" && +T.bgfx <= 0) || (b.contains("leggera") && (t++ & 1))) return;
+    if ($("imp-win").classList.contains("open")) return;   // sotto le Impostazioni non si vede: fermo, così scrivere e scorrere restano fluidi
+    { const ora = performance.now(); if (!(typeof T !== "undefined" && T.ultraPerf) && ora - ultFondo < 30) return; ultFondo = ora; }   // sfondo a 30 fps (Ultra performance: al massimo del monitor)
     if ((t++ & 31) === 0) col = getComputedStyle(document.body).getPropertyValue("--c-rgb").trim() || "79,216,255";
     g.clearRect(0, 0, W, H);
     const grd = g.createRadialGradient(W / 2, H * .3, 0, W / 2, H * .3, Math.max(W, H) * .8);
@@ -1455,38 +1623,16 @@ if (utente) { document.title = `AlisAI · ${utente}`; $("who").textContent = ute
     const st = document.body.dataset.state;
     t += .016 * (st === "thinking" ? 2.6 : st === "listening" ? 1.4 : talking ? 1.6 : .7);
     const col = colAva(), C = a => `rgba(${col},${a})`;
-    // oscillazione a pendolo: lenta a riposo, più ampia mentre pensa, scossa dalla voce quando parla
-    ang = 0;   // ciondolo fermo: la catena scende dai due lati del collo, non oscilla
-    const Rp = Math.min(S * .14, H * .15), L = H - Rp * 2.05;   // appeso al collo; lascia sotto il reattore lo spazio per l'alone, che altrimenti verrebbe tagliato con un bordo dritto
+    ang = 0;
+    const Rp = Math.min(S, H) / 4.1, L = H / 2;   // il riquadro lascia attorno al gioiello solo lo spazio per l'alone
     let pul = .74 + .26 * Math.sin(t * 2.2) + smooth * .5;
     if (st === "offline") pul = Math.random() > .96 ? .05 : .2;           // spento: luce fioca che sfarfalla
     g.clearRect(0, 0, S, H); g.save(); g.translate(S / 2, 0); g.rotate(ang);
-    // catenina e anello di aggancio
-    // catena sottile a maglie lunghe (stile "paperclip"): due fili dritti che scendono dai lati del collo fino all'anello
-    // la catena si aggancia ai lati del collarino (a ~27% dell'altezza del riquadro) e scende a «V» fino al reattore; una luce corre lungo i fili
-    const yA = L - Rp * 1.08, xT = S * .30, y0 = H * .27;
-    for (const sd of [-1, 1]) {
-      g.beginPath(); g.moveTo(sd * xT, y0); g.quadraticCurveTo(sd * xT * .95, yA * .8, 0, yA);
-      g.lineCap = "round"; g.strokeStyle = "rgba(20,26,38,.5)"; g.lineWidth = 3.2 * dpr; g.stroke();                 // ombra sulla pelle
-      g.strokeStyle = metal(-6 * dpr, 0, 6 * dpr, 0); g.lineWidth = 1.9 * dpr; g.setLineDash([6 * dpr, 2.2 * dpr]); g.stroke();   // maglie
-      g.setLineDash([]); g.lineCap = "butt";
-      g.beginPath(); g.arc(sd * xT, y0, 2.4 * dpr, 0, 7); g.fillStyle = metal(-3 * dpr, -3 * dpr, 3 * dpr, 3 * dpr); g.fill();   // gancetto sul collarino
-      g.globalCompositeOperation = "lighter";
-      for (let k = 0; k < 2; k++) {   // impulsi luminosi: più rapidi quando elabora
-        const u = (t * (st === "thinking" ? .55 : .16) + k * .5 + (sd > 0 ? .25 : 0)) % 1, w = 1 - u;
-        const px = sd * (w * w * xT + 2 * w * u * xT * .95), py = w * w * y0 + 2 * w * u * yA * .8 + u * u * yA;
-        const gl = g.createRadialGradient(px, py, 0, px, py, 5 * dpr); gl.addColorStop(0, C(.9 * pul)); gl.addColorStop(1, C(0));
-        g.fillStyle = gl; g.beginPath(); g.arc(px, py, 5 * dpr, 0, 7); g.fill();
-      }
-      g.globalCompositeOperation = "source-over";
-    }
-    g.fillStyle = metal(-5 * dpr, -4 * dpr, 5 * dpr, 4 * dpr); g.fillRect(-5 * dpr, yA - 3.5 * dpr, 10 * dpr, 6 * dpr);   // piastrina di aggancio
-    g.strokeStyle = metal(-4 * dpr, 0, 4 * dpr, 0); g.lineWidth = 2 * dpr; g.beginPath(); g.ellipse(0, yA + 3 * dpr, 3.2 * dpr, 4 * dpr, 0, 0, 7); g.stroke();
     g.translate(0, L);
     // luce proiettata attorno
     g.globalCompositeOperation = "lighter";
-    const halo = g.createRadialGradient(0, 0, Rp * .55, 0, 0, Rp * 2.0); halo.addColorStop(0, C(.45 * pul)); halo.addColorStop(1, C(0));
-    g.fillStyle = halo; g.beginPath(); g.arc(0, 0, Rp * 2.0, 0, 7); g.fill(); g.globalCompositeOperation = "source-over";
+    const halo = g.createRadialGradient(0, 0, Rp * .7, 0, 0, Rp * 1.6); halo.addColorStop(0, C(.16 * Math.min(1, pul))); halo.addColorStop(1, C(0));
+    g.fillStyle = halo; g.beginPath(); g.arc(0, 0, Rp * 1.6, 0, 7); g.fill(); g.globalCompositeOperation = "source-over";
     // anello esterno tecnico a tacche che gira piano (più veloce quando elabora)
     g.strokeStyle = C(.55 * pul); g.lineWidth = Rp * .05; g.setLineDash([Rp * .045, Rp * .075]); g.lineDashOffset = -t * Rp * (st === "thinking" ? .9 : .25);
     g.beginPath(); g.arc(0, 0, Rp * 1.13, 0, 7); g.stroke(); g.setLineDash([]);
@@ -1639,20 +1785,20 @@ function placeAvatar() {
    La bocca segue il volume vero della voce; gli occhi sbattono da soli; ogni tanto soffia via una ciocca. */
 const FRAMES = ["m0", "m1", "m2", "m3", "m4", "mo"].flatMap(m => ["a", "c"].map(e => m + e)).concat(["pensa", "soffio", "ascolta", "notifica", "felice", "occhiolino"]);
 let clipOn = false, faceRaf = 0, F = { reactName: "", reactUntil: 0, wasTalking: false, eyesClosedUntil: 0, nextBlink: 0, mouth: 0, oUntil: 0, nextPuff: 0, puffUntil: 0, hold: 0, cur: "" };
-// il ciondolo segue l'avatar nel layout Classico: appeso al collo, in proporzione alla sua grandezza e posizione (senza ricalcoli continui a 60 fps)
-let ciondoloCache = { l: -1, t: -1, w: -1 }, vavaObs = null;
+// il ciondolo sta sul collarino di Alisa: è dentro l'avatar, quindi respira e si muove con lei. Le misure sono percentuali del disegno quadrato, uguali a qualsiasi finestra.
+const CIONDOLO = { x: 325 / 640, y: 412 / 640, d: 82 / 640 };
+let ciondoloCache = { fatto: false }, vavaObs = null;
 function posCiondolo() {
   const w = $("reactor-wrap"), b = document.body.classList;
   if (!w || document.body.dataset.avatar !== "alisa" || b.contains("mini") || b.contains("noAva") || b.contains("noReactor") || b.contains("layout-dash") || b.contains("layout-chat") || b.contains("layout-sinapsi") || b.contains("stile-basico") || b.contains("stile-medio")) return;
-  const box = $("vavatar"), im = box && (box.querySelector("img.on") || box.querySelector("img")); if (!im) return;
-  const r = im.getBoundingClientRect(); if (!r.width) return;
-  const cz = im.currentCSSZoom || ((typeof T !== "undefined" && T.ui ? T.ui : 100) / 100) || 1;
-  const rw = r.width / cz, rh = r.height / cz, rl = r.left / cz, rt = r.top / cz;
-  const W = Math.round(rw * .294 * 10) / 10, L = Math.round((rl + rw * .505) * 10) / 10, Ty = Math.round((rt + rh * .863 - W * .941) * 10) / 10;
-  if (Math.abs(L - ciondoloCache.l) < .4 && Math.abs(Ty - ciondoloCache.t) < .4 && Math.abs(W - ciondoloCache.w) < .4) return;
-  ciondoloCache = { l: L, t: Ty, w: W };
-  const set = (k, v) => w.style.setProperty(k, v, "important");
-  set("position", "fixed"); set("left", L + "px"); set("top", Ty + "px"); set("bottom", "auto"); set("width", W + "px"); set("height", Math.round(W * .941 * 10) / 10 + "px"); set("transform", "translateX(-50%)"); set("z-index", "");
+  const box = $("vavatar"); if (!box) return;
+  let ca = $("cio-box"); if (!ca) { ca = document.createElement("div"); ca.id = "cio-box"; ca.innerHTML = '<div id="sogno-fx"><i>✦</i><i>✧</i><i>✦</i><i>✧</i></div>'; }
+  if (ca.parentElement !== box) box.appendChild(ca);
+  if (w.parentElement !== ca) { w.__casa = w.__casa || w.parentElement; ca.appendChild(w); ciondoloCache.fatto = false; }
+  if (ciondoloCache.fatto) return;
+  const set = (k, v) => w.style.setProperty(k, v, "important"), pc = n => Math.round(n * 10000) / 100 + "%";
+  set("position", "absolute"); set("left", pc(CIONDOLO.x)); set("top", pc(CIONDOLO.y)); set("bottom", "auto"); set("width", pc(CIONDOLO.d)); set("height", pc(CIONDOLO.d)); set("transform", "translate(-50%, -50%)"); set("z-index", "1");
+  ciondoloCache.fatto = true;
 }
 addEventListener("resize", () => requestAnimationFrame(posCiondolo));
 function videoAvatar(on, base = "avatar/volto/", mappa = null) {
@@ -1660,7 +1806,7 @@ function videoAvatar(on, base = "avatar/volto/", mappa = null) {
   let box = $("vavatar");
   if (on && (!box || box.dataset.base !== base)) {   // (ri)costruisce i fotogrammi: Alisa o un pacchetto dell'utente
     if (vavaObs) { vavaObs.disconnect(); vavaObs = null; }
-    if (box) box.remove();
+    if (box) { const rw = $("reactor-wrap"); if (rw && rw.__casa) rw.__casa.appendChild(rw); box.remove(); }   // il ciondolo non va perso con l'avatar
     box = document.createElement("div"); box.id = "vavatar"; box.dataset.base = base;
     const nomi = mappa ? Object.keys(mappa) : FRAMES;
     box.innerHTML = nomi.map(n => `<img data-c="${n}" src="${base}${mappa ? mappa[n] : n + ".jpg"}" alt="">`).join("") +
@@ -1690,20 +1836,22 @@ function faceLoop(now) {
   const parlando = !audioEl.paused || Date.now() < talkUntil || st === "speaking";
   if (parlando) F.hold = now + 450;                    // niente blocchi a metà frase: tiene la bocca "in gioco" ancora un attimo
   const talking = now < F.hold;
-  if (F.wasTalking && !talking) react("felice", 1400);   // ha finito di rispondere: sorriso
+  if (F.wasTalking && !talking) { react("felice", 1400); F.nextBlink = now + 160; }   // ha finito di rispondere: sorriso
   F.wasTalking = talking;
   document.body.classList.toggle("talking", talking);
   if (document.body.classList.contains("noAva")) return;
   // occhi: sbattono ogni 2,5-6 s (a volte due volte di fila)
-  if (now > F.nextBlink) { F.eyesClosedUntil = now + 120; F.nextBlink = now + (Math.random() < .2 ? 380 : 2500 + Math.random() * 3500); }
+  if (now > F.nextBlink) { F.eyesClosedUntil = now + 85 + Math.random() * 75; F.nextBlink = now + (Math.random() < .16 ? 260 : 1700 + Math.pow(Math.random(), 1.6) * 5400); }
   const closed = now < F.eyesClosedUntil && st !== "thinking";
   // bocca: livello 0-4 dal volume (o ritmo sillabico), smorzato
   let lv = 0, o = false;
   if (talking) {
-    let v = voiceLevel(); if (v < 0) v = Math.max(0, Math.sin(T * 11) * Math.sin(T * 3.3 + 1) * .5 + .45 + Math.sin(T * 7.1) * .15);
-    F.mouth += (v - F.mouth) * (v > F.mouth ? .6 : .3);
-    lv = F.mouth < .1 ? 0 : F.mouth < .25 ? 1 : F.mouth < .45 ? 2 : F.mouth < .65 ? 3 : 4;
-    if (now > F.oUntil + 700 && lv >= 1 && lv <= 2 && Math.random() < .02) F.oUntil = now + 140;
+    let v = voiceLevel(); if (v < 0) v = Math.max(0, Math.sin(T * 11) * Math.sin(T * 3.3 + 1) * .5 + .45 + Math.sin(T * 7.1) * .15) * (Math.sin(T * .9) + Math.sin(T * 1.7) > -1.3 ? 1 : .08);   // con le pause tra le frasi
+    F.mouth += (v - F.mouth) * (v > F.mouth ? .7 : .24);   // si apre svelta e si chiude morbida, come le labbra vere
+    const vol = F.mouth < .09 ? 0 : F.mouth < .22 ? 1 : F.mouth < .42 ? 2 : F.mouth < .62 ? 3 : 4;
+    if (vol !== F.lipLv && now - (F.lipT || 0) > 65) { F.lipLv = vol; F.lipT = now; }   // niente sfarfallio: ogni posizione resta almeno un attimo
+    lv = F.lipLv || 0;
+    if (now > F.oUntil + 600 && lv >= 1 && lv <= 2 && Math.random() < .02) F.oUntil = now + 110 + Math.random() * 90;
     o = now < F.oUntil;
   } else F.mouth = 0;
   let want;
@@ -1717,9 +1865,16 @@ function faceLoop(now) {
     if (!F.nextPuff) F.nextPuff = now + 12000 + Math.random() * 15000;
     if (now > F.nextPuff) { F.puffUntil = now + 1300; F.nextPuff = now + 18000 + Math.random() * 22000; }
   } else F.nextPuff = 0;
+  const cl = document.body.classList, attenta = now - (F.tocco || 0) < 30000;
+  const sogna = cl.contains("sogna") && !cl.contains("mini") && !talking && !attenta && st !== "thinking" && st !== "listening";   // se la stai usando resta sveglia anche mentre lavora
+  if (!talking && !dorme && !sogna && st !== "thinking" && st !== "listening" && now > (F.nextIdle || 0)) {   // ogni tanto un'espressione, come chi è assorto
+    if (F.nextIdle) react("felice", 1300 + Math.random() * 600);
+    F.nextIdle = now + 25000 + Math.random() * 40000;
+  }
   const box = $("vavatar"); if (!box) return;
   if (document.body.classList.contains("ultra") && !talking && box.querySelector('[data-c="ultra"]')) want = "ultra";
   if (dorme) want = "m" + (Math.sin(T * 1.4) > .8 ? 2 : Math.sin(T * 1.4) > -.2 ? 1 : 0) + "c";   // respira a bocca socchiusa, occhi chiusi
+  if (sogna && !dorme) want = "m" + (Math.sin(T * .9) > .78 ? 1 : 0) + "c";   // sogna: occhi chiusi e sorriso, respiro lento
   if (!dorme && now < (F.yawnUntil || 0)) want = "m4c";   // sbadiglio al risveglio
   box.classList.toggle("stira", !dorme && now < (F.yawnUntil || 0));
   if (dorme && now - (F.slpT || 0) > 65) {   // zzz, bavetta e bolla seguono il volto durante il sonno (~15 Hz, senza forzare layout continuo)
@@ -1915,6 +2070,11 @@ async function caricaAvatarPersonali() {
 let avaMsg = "", avaMsgCol = "";
 async function usaAvatar(id, temporaneo = false, daScelta = false) {
   if (id === "alisai") id = "alisa";
+  if (daScelta && avaMinimal() && !AVA_NU.includes(id)) {   // Minimal = solo lavoro: niente volti. Lo dice, invece di tornare al cerchio senza spiegare
+    avaMsgCol = "var(--warn)"; avaMsg = "In Minimal si usano solo avatar non umani (orbe, anello, cubo, rete). Cambia stile per usare questo.";
+    if ($("ava-win").classList.contains("open")) disegnaAvatar();
+    return;
+  }
   if (daScelta && typeof T !== "undefined" && !T.showAvatar) { T.showAvatar = true; store.set("tema", JSON.stringify(T)); applicaTema(); }
   try {
     if (id === "alisa") { nascondiAvatar(); if (l2dModel) { l2dApp.stage.removeChild(l2dModel); l2dModel.destroy(); l2dModel = null; } videoAvatar(true); }
@@ -1930,7 +2090,7 @@ async function usaAvatar(id, temporaneo = false, daScelta = false) {
       nascondiAvatar();
       if (a.tipo === "pack") videoAvatar(true, a.base, a.frames); else avatarCustom(a);
     }
-    if (!temporaneo) store.set("avatar", id);   // se un avatar non si carica si vede Alisa ma la scelta resta salvata (riprova al prossimo avvio)
+    if (!temporaneo) store.set(avaMinimal() && AVA_NU.includes(id) ? "avatar_minimal" : "avatar", id);   // in Minimal la scelta è a parte: Alisa resta l'avatar degli altri stili. Se un avatar non si carica si vede Alisa ma la scelta resta salvata (riprova al prossimo avvio)
     document.body.dataset.avatar = id;   // il ciondolo (reattore) appartiene solo ad Alisa
     if (typeof aggiornaBtnLayout === "function") aggiornaBtnLayout();
     if (daScelta) { avaMsgCol = "var(--ok)"; avaMsg = "✓ Avatar attivo."; }
@@ -1948,12 +2108,12 @@ async function usaAvatar(id, temporaneo = false, daScelta = false) {
   if ($("ava-win").classList.contains("open")) disegnaAvatar();
 }
 function disegnaAvatar() {
-  const cur = store.get("avatar") === "alisai" ? "alisa" : (store.get("avatar") || "alisa");
+  const cur = avaMinimal() ? (document.body.dataset.avatar || "orbe") : (store.get("avatar") === "alisai" ? "alisa" : (store.get("avatar") || "alisa"));
   const tipoTxt = { immagine: "La tua immagine, con respiro e bagliore a tempo con la voce.", video: "Il tuo video in ciclo.", pack: "Fotogrammi tuoi: bocca, occhi e pensiero come Alisa." };
-  const card = (a, extra = "") => `<div class="avc ${a.id === cur ? "sel" : ""}" data-id="${esc(a.id)}"><b>${esc(a.nome)}</b><span class="tg">${esc(a.tipo)}</span><p>${esc(a.txt || tipoTxt[a.tipo] || "")}</p>${extra}</div>`;
+  const card = (a, extra = "") => `<div class="avc ${a.id === cur ? "sel" : ""}${avaMinimal() && !AVA_NU.includes(a.id) ? " off" : ""}" data-id="${esc(a.id)}"><b>${esc(a.nome)}</b><span class="tg">${esc(a.tipo)}</span><p>${esc(a.txt || tipoTxt[a.tipo] || "")}</p>${extra}</div>`;
   const slider = (k, et, mn, mx) => `<div class="cfg-r"><label>${et}</label><input type="range" data-t="${k}" min="${mn}" max="${mx}" value="${T[k]}"><output>${T[k]}</output></div>`;
   $("ava-body").innerHTML = `<div id="ava-msg" style="margin:2px 0 8px;font-size:13px;min-height:18px;color:${avaMsgCol || "var(--c)"}">${esc(avaMsg)}</div>` +
-    `<div class="cfg-g">AVATAR INCLUSI</div><div class="avg">${AVA_BUILTIN.map(a => card(a)).join("")}</div>` +
+    (avaMinimal() ? `<div class="avhelp" style="margin:0 0 8px">Sei nello stile <b>Minimal</b> (solo lavoro): qui puoi scegliere tra orbe, anello, cubo e rete. Gli avatar con un volto, come Alisa, tornano con gli altri stili. Il tasto <b>AVATAR</b> in alto li fa scorrere.</div>` : "") + `<div class="cfg-g">AVATAR INCLUSI</div><div class="avg">${AVA_BUILTIN.map(a => card(a)).join("")}</div>` +
     `<div class="cfg-g">I TUOI AVATAR</div><div class="avg">${avaCustom.map(a => card(a, `<button class="btn no sm" data-del="${esc(a.id)}">Elimina</button>`)).join("")}` +
     `<div class="avc add"><b>＋ Aggiungi il tuo</b><input type="text" id="ava-nome" placeholder="Nome (facoltativo)" maxlength="40"><input type="file" id="ava-file" accept=".png,.jpg,.jpeg,.webp,.gif,.mp4,.webm,.zip">` +
     `<button class="btn ok sm" id="ava-up">Carica</button><p id="ava-st"></p></div></div>` +
@@ -1978,6 +2138,12 @@ function disegnaAvatar() {
   $("ava-reset").onclick = () => { T.avaS = 100; T.avaX = 0; T.avaY = 0; T.showAvatar = true; store.set("tema", JSON.stringify(T)); applicaTema(); disegnaAvatar(); };
 }
 $("ava-btn").onclick = () => { $("ava-win").classList.toggle("open"); disegnaAvatar(); };
+const AVA_NU = ["orbe", "anello", "cubo", "sinapsi"];   // gli unici avatar che Minimal può mostrare: niente volti
+const avaMinimal = () => { try { return stileCorr() === "basico"; } catch (_) { return false; } };
+function avaElenco() { return [...AVA_BUILTIN.map(a => ({ id: a.id, nome: a.nome })), ...avaCustom.map(a => ({ id: a.id, nome: a.nome }))].filter(a => avaMinimal() ? AVA_NU.includes(a.id) : (!AVATARS[a.id] || (T.layout || "hud") === "hud")); }   // i Live2D si vedono solo nel layout a tutto schermo
+function avaEtichetta() { const b = $("ava-sw"); if (!b) return; const cur = document.body.dataset.avatar || "alisa", a = avaElenco().find(x => x.id === cur), sp = b.querySelector("span"), n = (a && a.nome) || cur; if (sp) sp.textContent = "AVATAR · " + String(n).split(/[ ·(]/)[0].toUpperCase(); b.title = `Avatar attuale: ${n}. Un clic: quello successivo (per sceglierlo dall'elenco: menu del nome → Scegli avatar)`; }
+$("ava-sw").onclick = async () => { const b = $("ava-sw"); if (b.disabled) return; const l = avaElenco(), i = l.findIndex(x => x.id === (document.body.dataset.avatar || "alisa")), nx = l[(i + 1) % l.length]; if (!nx) return; b.disabled = true; { const sp = b.querySelector("span"); if (sp) sp.textContent = "AVATAR · …"; } try { await usaAvatar(nx.id); } finally { b.disabled = false; avaEtichetta(); } };
+setTimeout(avaEtichetta, 1200); new MutationObserver(avaEtichetta).observe(document.body, { attributes: true, attributeFilter: ["data-avatar"] });
 $("ava-x").onclick = () => $("ava-win").classList.remove("open");
 function ritocca(d) { T.avaS = Math.max(30, Math.min(200, Math.round((T.avaS || 100) + d))); store.set("tema", JSON.stringify(T)); applicaTema(); }
 $("ava-m").onclick = () => ritocca(-10); $("ava-p").onclick = () => ritocca(10);
@@ -2123,23 +2289,14 @@ $("ava-c").onclick = () => { T.showAvatar = !T.showAvatar; store.set("tema", JSO
 })();
 
 /* ======================= ⏻ sonno di Alisa ======================= */
-let dorme = false, snoreT = 0;
-function snore() {   // russare: soffio grave filtrato, un respiro ogni ~4,6 s
-  const a = ctx(); if (!a || !speak || !dorme) return;
-  const len = a.sampleRate * 1.5, buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (.6 + .4 * Math.sin(i / a.sampleRate * 70));
-  const src = a.createBufferSource(), f = a.createBiquadFilter(), gn = a.createGain(), t0 = a.currentTime;
-  src.buffer = buf; f.type = "lowpass"; f.frequency.setValueAtTime(260, t0); f.frequency.linearRampToValueAtTime(420, t0 + .7); f.frequency.linearRampToValueAtTime(180, t0 + 1.4);
-  gn.gain.setValueAtTime(.0001, t0); gn.gain.linearRampToValueAtTime(.22, t0 + .6); gn.gain.linearRampToValueAtTime(.0001, t0 + 1.4);
-  src.connect(f); f.connect(gn); gn.connect(a.destination); src.start(t0);
-}
+let dorme = false;
 function setSonno(on, quiet = true) {
   if (dorme === !!on) return;
   dorme = !!on; document.body.classList.toggle("sleep", dorme); $("power-btn").classList.toggle("on", dorme);
-  clearInterval(snoreT); clearInterval(posT);
+  clearInterval(posT);
   if (dorme) { sonnoPos(); posT = setInterval(sonnoPos, 600); }
   else document.querySelectorAll("#cavatar video").forEach(v => { try { v.play(); } catch (_) {} });
-  if (dorme) { try { if (rec && rec.state === "recording") rec.stop(); } catch (_) {} try { stopVoice(); } catch (_) {} try { audioEl.pause(); } catch (_) {} setState("idle", "dorme…"); chime([523, 392, 262], .14, .1); snoreT = setInterval(snore, 4600); }
+  if (dorme) { try { if (rec && rec.state === "recording") rec.stop(); } catch (_) {} try { stopVoice(); } catch (_) {} try { audioEl.pause(); } catch (_) {} setState("idle", "dorme…"); chime([523, 392, 262], .14, .1); }
   else { chime([523, 659, 784, 1046], .1, .13); F.yawnUntil = performance.now() + 1500; react("felice", 3400); if (!quiet) { add("system", "☀ Alisa si risveglia: riavvio il servizio e le schede (reset completo). Tra circa 20 secondi sono di nuovo operativa.");
     const el = $("log").lastElementChild;   // l'avviso sparisce da solo dopo qualche secondo
     setTimeout(() => { if (el) { el.style.transition = "opacity .8s"; el.style.opacity = 0; setTimeout(() => el.remove(), 900); } }, 9000); } }
@@ -2233,7 +2390,7 @@ function add(role, text, extra = "", opts = {}) {
   else { body.textContent = text; ricco(body, text); }
   if (opts.stats && role === "alisai") {   // dati utili: velocità, token, contesto, tempo, modello e (se c'è) il ragionamento, come nei principali chatbot
     const s = opts.stats, f = n => n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n || 0);
-    if (s.pensiero && T.showThink !== false) { const det = document.createElement("details"); det.className = "pens"; const sm = document.createElement("summary"), pre = document.createElement("pre");
+    if (s.pensiero && T.showThink !== false && !(typeof RAG !== "undefined" && RAG.map.get(RAG.cur)?.pensiero)) { const det = document.createElement("details"); det.className = "pens"; const sm = document.createElement("summary"), pre = document.createElement("pre");
       sm.textContent = `🧠 Ragionamento · ${s.pensiero.split(/\s+/).length} parole`; pre.textContent = s.pensiero; det.append(sm, pre); d.insertBefore(det, body); }
     if (T.showStats !== false) { const dv = document.createElement("div"); dv.className = "dati";
       dv.innerHTML = [s.tps ? `<span title="Velocità di scrittura del modello">⚡ ${s.tps} tok/s</span>` : "", `<span title="Token letti: domanda, istruzioni e cronologia">↑ ${f(s.tin)}</span>`, `<span title="Token scritti dal modello">↓ ${f(s.tout)}</span>`,
@@ -2298,7 +2455,7 @@ function ragCicla(rid) {   // 1° clic sul triangolino: apre sotto la richiesta;
   }
 }
 function ragCrea(rid, domanda, msgEl) {
-  if (RAG.map.has(rid)) return RAG.map.get(rid);
+  if (RAG.map.has(rid)) return RAG.map.get(rid); if (T.showThink === false) return null;   // spento da Personalizza o dalle Rapide
   const w = document.createElement("div"); w.className = "rag-wrap"; w.dataset.rid = rid;
   w.innerHTML = `<div class="rag-bar" title="1° clic: mostra ragionamento qui sotto · 2° clic: apri nel pannello laterale (Destra/Sinistra) · 3° clic: chiudi"><span class="rag-tri">▸</span><i class="rag-dot"></i><span class="rag-lbl">Avvio ragionamento in tempo reale…</span><button type="button" class="rag-side-btn" title="Apri o sposta a Destra / Sinistra">◫ Lato</button></div><div class="rag-inline"></div>`;
   const bar = w.querySelector(".rag-bar"), btnLato = w.querySelector(".rag-side-btn");
@@ -2418,7 +2575,7 @@ function hudPos() {   // alla base del quadrato dell'immagine di Alisa, a destra
   hudCache = { l: L, t: T }; h.style.left = L + "px"; h.style.top = T + "px";
 }
 setInterval(hudPos, 800); addEventListener("resize", () => requestAnimationFrame(hudPos));
-let hudUsa = "", hudT = 0;   // ultimo motore indicato dal server: resta scritto anche mentre risponde
+let ttLocale = false, hudUsa = "", hudT = 0;   // ultimo motore indicato dal server: resta scritto anche mentre risponde
 function hudAgg() {
   const h = $("hud"), s = document.body.dataset.state || "idle", q = s === "idle" || s === "offline", det = $("detail").textContent || "";
   if (/ULTRA|PC \(|server \(|Claude|Xeon|RTX|1050|3080|4070/.test(det)) { hudUsa = det; clearTimeout(hudT); }
@@ -2426,20 +2583,24 @@ function hudAgg() {
   const eng = ($("engine").textContent || "").trim();
   h.firstElementChild.textContent = (STATES[s] || s).toUpperCase(); h.children[1].textContent = det;
   h.children[2].textContent = eng || (hudUsa && hudUsa !== det ? "usa: " + hudUsa : "");
+  if (window.__chTesto) h.children[2].textContent = window.__chTesto;   // «CHIAMATA · altra IA»
   const nt = lastTel.notte;   // lavoro notturno in corso (Palestra, Rebrain, Wiki, notte di lavoro): si vede chi lavora, su cosa e con quale scheda
   if (nt && q) {
     const sch = (lastNodes || []).find(n => n.stato === "elabora" && (n.per || []).some(x => /Palestra|Rebrain|Wiki/.test(x)));
     h.firstElementChild.textContent = "LAVORO NOTTURNO"; h.children[1].textContent = nt.nome + (nt.giri ? ` · giro ${Math.min(nt.giro, nt.giri)}/${nt.giri}` : "");
     h.children[2].textContent = (nt.fase || "") + (sch ? ` · ${(sch.gpu || sch.nome || "").replace("NVIDIA GeForce ", "")}${sch.modello ? " · " + sch.modello : ""}` : "");
   }
-  h.classList.toggle("quiet", q && !h.children[2].textContent && !nt);
+  h.classList.toggle("loc", ttLocale);   // «tutto locale»: nessun dato esce dal PC/server di casa
+  h.classList.toggle("quiet", q && !h.children[2].textContent && !nt && !ttLocale);
 }
+function ttLocaleSet(v) { v = !!v; if (v === ttLocale) return; ttLocale = v; try { hudAgg(); } catch (_) {} }
 new MutationObserver(() => hudAgg()).observe($("engine"), { childList: true, subtree: true, characterData: true });
 function setState(s, detail = "") { document.body.dataset.state = s; { const m = /^uso:\s*(\S+)/.exec(detail || ""); if (m) sgUso(m[1]); else if (s === "thinking" && !detail) sgFonte = ""; if (s === "thinking") sgPensa(); } $("reactor").title = (STATES[s] || s) + (detail ? " · " + detail : ""); $("state").textContent = STATES[s] || s; $("detail").textContent = detail; hudAgg(); penInd(s, detail); sbarAgg(); }
 let penT0 = 0, penTick = 0;
 function penInd(s, detail) {   // «Sta ragionando… 5 s»: come i principali chatbot, si vede che sta lavorando e da quanto
   const old = $("pen-ind"), txt = detail && !/^uso:/.test(detail) ? detail : detail ? "Usa lo strumento: " + detail.replace(/^uso:\s*/, "").replace(/_/g, " ") : "Sta ragionando…";
-  if (s === "thinking" && T.showStats !== false) {
+  if (s === "thinking" && T.showStats !== false && T.showThink === false) {   // con il ragionamento acceso lo stato si legge già nella sua barra
+   
     if (!old) { const d = document.createElement("div"); d.id = "pen-ind"; d.className = "pen-ind"; d.innerHTML = "<i></i><span></span><b>0 s</b>"; $("log").appendChild(d); $("log").scrollTop = $("log").scrollHeight; penT0 = Date.now(); clearInterval(penTick);
       penTick = setInterval(() => { const b = document.querySelector("#pen-ind b"); if (b) b.textContent = Math.round((Date.now() - penT0) / 1000) + " s"; }, 500); }
     document.querySelector("#pen-ind span").textContent = txt;
@@ -2498,6 +2659,7 @@ function weatherIcon(code, day) {
 let lastTel = {};
 function telemetry(e) {
   lastTel = { ...lastTel, ...e };
+  if ("tutto_locale" in e) ttLocaleSet(e.tutto_locale);
   if ("notte" in e) { try { hudAgg(); notteSpia(); } catch (_) {} }
   if (e.server) { gauge("cpu", e.server.cpu); gauge("ram", e.server.ram); $("m-cpu").textContent = e.server.cpu + "%"; }
   if (e.ia) renderIA(e.ia); else if ((e.server || e.sensori) && lastNodes.length) renderIA(lastNodes);
@@ -2786,7 +2948,7 @@ function freeVedi() {
   const scelto = (FREE.lista.find(x => x.id === FREE.scelto) || FREE.lista[0] || {}).nome || "";
   b.title = FREE.lista.length ? "FREE: in automatico solo con " + scelto.split(" (")[0] + " (gratuito), esce solo la domanda." + (FREE.lista.length > 1 ? " Con FREE acceso, tocca di nuovo per cambiare servizio." : "")
                               : "FREE: nessun servizio gratuito configurato (aggiungi una chiave in Impostazioni → Claude e servizi esterni)";
-  s.hidden = !(on && FREE.lista.length);
+  s.hidden = true;   // la scelta del servizio ora sta nella tendina (iaMenu)
   if (!s.hidden) { s.style.left = b.offsetLeft + "px"; s.style.width = b.offsetWidth + "px"; s.title = b.title; }
   $("claude-sw").classList.toggle("nodisp", on ? !FREE.lista.length : !claudeOk);   // il «!» riguarda il servizio davvero in uso
 }
@@ -2798,11 +2960,34 @@ function freeLista(lista, scelto) {
 }
 function freeScelto(id) { FREE.scelto = id || ""; const s = $("free-sel"); if (s && id) s.value = id; freeVedi(); }
 addEventListener("resize", () => freeVedi());
-let claudeOk = true, claudeMsg = "";
+let claudeOk = true, claudeMsg = "", iaCloud = "";
+function iaMenu(forza) {   // tendina dell'IA esterna: servizi attivi, quello in uso, modo d'uso, aggiungi; rispetta «tutto locale»
+  let m = $("ia-menu"); if (!m) { m = document.createElement("div"); m.id = "ia-menu"; document.body.appendChild(m); document.addEventListener("click", e => { if (!m.contains(e.target) && !$("claude-sw").contains(e.target)) m.classList.remove("open"); }); document.addEventListener("keydown", e => { if (e.key === "Escape") m.classList.remove("open"); }); }
+  if (m.classList.contains("open") && !forza) { m.classList.remove("open"); return; }
+  const modo = (document.querySelector("#claude-sw button.on") || {}).dataset?.m || "off", loc = !!ttLocale, att = id => !loc && ((id === "paga" && (modo === "chiedi" || modo === "auto")) || (modo === "free" && id === (FREE.scelto || (FREE.lista[0] || {}).id)));
+  const riga = (id, nome, nota, ok) => `<button type="button" class="ia-s ${att(id) ? "on" : ""}" data-id="${esc(id)}" ${loc || !ok ? "disabled" : ""}><i></i><span><b>${esc(nome)}</b><small>${esc(nota)}</small></span>${att(id) ? "<em>IN USO</em>" : ""}</button>`;
+  const nomeP = (iaCloud || "Claude").split(" (")[0];
+  m.innerHTML = `<h6>IA esterna</h6>` +
+    (loc ? `<div class="ia-avv"><b>🔒 Tutto locale</b> I servizi esterni sono spenti e nessun dato esce. Per riaprirli dì «torna come prima» oppure usa il Centro permessi.<button type="button" class="ia-link" id="ia-perm">Apri il Centro permessi</button></div>` : "") +
+    (claudeOk ? riga("paga", nomeP, "a pagamento: usa il modo qui sotto", true) : riga("paga", nomeP, "non collegato: " + (claudeMsg || "manca la chiave"), false)) +
+    FREE.lista.map(x => riga(x.id, x.nome.split(" (")[0], "gratuito: esce solo la domanda, in automatico", true)).join("") +
+    (FREE.lista.length ? "" : `<div class="ia-nota">Nessun servizio gratuito configurato.</div>`) +
+    `<div class="ia-modi"><span>Quando usarla</span>${[["off", "Mai"], ["chiedi", "Chiedi"], ["auto", "Auto"]].map(([k, t]) => `<button type="button" data-modo="${k}" class="${modo === k ? "on" : ""}" ${loc && k !== "off" ? "disabled" : ""}>${t}</button>`).join("")}</div>` +
+    `<button type="button" class="ia-link" id="ia-add">＋ Aggiungi servizio</button>`;
+  const manda = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "impostazioni", ...o })); };
+  m.querySelectorAll(".ia-s").forEach(b => b.onclick = () => { const id = b.dataset.id; if (id === "paga") { const k = modo === "auto" ? "auto" : "chiedi"; claudeSw(k); manda({ claude: k }); } else { FREE.scelto = id; claudeSw("free"); manda({ free: id, claude: "free" }); } m.classList.remove("open"); blip(900); });
+  m.querySelectorAll("[data-modo]").forEach(b => b.onclick = () => { const k = b.dataset.modo; claudeSw(k); manda({ claude: k }); m.classList.remove("open"); blip(k === "off" ? 500 : 900); });
+  $("ia-add").onclick = () => { m.classList.remove("open"); impApri("Claude e servizi esterni"); };
+  if ($("ia-perm")) $("ia-perm").onclick = () => { m.classList.remove("open"); impApri("Centro permessi"); };
+  m.classList.add("open"); const r = $("claude-sw").getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px"; m.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 8)) + "px";
+}
 function claudeStato(ok, msg) { claudeOk = ok; claudeMsg = msg; const s = $("claude-sw"); s.classList.toggle("nodisp", !ok); if (!ok) s.title = "IA esterna NON disponibile: " + msg + " (OFF/CHIEDI/AUTO si possono comunque impostare)"; }
+$("ia-apri").onclick = () => iaMenu(); $("cloud-lbl").onclick = () => iaMenu();
 $("free-sel").onchange = e => { FREE.scelto = e.target.value; ws && ws.readyState === 1 && ws.send(JSON.stringify({ type: "impostazioni", free: e.target.value, claude: "free" })); };
-document.querySelectorAll("#claude-sw button").forEach(b => b.onclick = () => {
-  if (b.dataset.m === "free" && !FREE.lista.length) { add("system", "ℹ FREE usa solo servizi gratuiti già configurati e non ce n'è nessuno: aggiungi una chiave (Hermes, Groq, OpenRouter, Gemini…) in Impostazioni → Claude e servizi esterni."); return; }
+document.querySelectorAll("#claude-sw button[data-m]").forEach(b => b.onclick = () => {
+  if (b.dataset.m === "free" && !FREE.lista.length) return iaMenu(true);   // nessun servizio gratuito: la tendina dice come aggiungerne uno
+  if (ttLocale && b.dataset.m !== "off") return iaMenu(true);   // «tutto locale»: niente scelta silenziosa, la tendina spiega come riaprire
+  if (b.dataset.m === "free" && FREE.lista.length > 1 && b.classList.contains("on")) return iaMenu();
   claudeSw(b.dataset.m); blip(b.dataset.m === "off" ? 500 : 900);
   if (!claudeOk && b.dataset.m !== "off" && b.dataset.m !== "free") add("system", "ℹ L'IA esterna non è ancora utilizzabile: " + claudeMsg + " Ho salvato la scelta; funzionerà appena sarà collegata.");
   ws && ws.readyState === 1 && ws.send(JSON.stringify({ type: "impostazioni", claude: b.dataset.m })); });
@@ -2981,9 +3166,9 @@ function connect() {
   ws.onmessage = ev => {
     const e = JSON.parse(ev.data);
     switch (e.type) {
-      case "info": claudeStato(e.claude_ok !== false, e.claude_msg || ""); freeLista(e.free_servizi, e.free); if (e.cloud) { $("cloud-lbl").parentNode.title = "Quando usare l'IA esterna (" + e.cloud + "): OFF = mai, CHIEDI = ti chiede ogni volta, AUTO = decide da sola per le domande difficili"; document.documentElement.dataset.cloud = e.cloud; } { const st = !!e.standalone, mac = e.sistema === "darwin", et = st ? (mac ? "MAC" : "PC") : "SERVER"; $("l-srv").textContent = et; $("l-srv").title = st ? "AlisAI gira su questo computer" : "Connessione al server AlisAI (" + (e.srv_nome || "NAS") + ")"; $("l-pc").style.display = st ? "none" : ""; $("l-pc").classList.toggle("on", !!e.pc_online); $("l-pc").classList.toggle("off", !e.pc_online); const tb = document.querySelector('#sys-tabs button[data-t="t-srv"]'); if (tb) tb.textContent = et; if (e.srv_nome && $("srv-name")) $("srv-name").textContent = String(e.srv_nome).toUpperCase(); } renderPending(e.pending || []); claudeSw(e.claude);
+      case "info": if ("lab" in e) labSet(e.lab); if ("tutto_locale" in e) ttLocaleSet(e.tutto_locale); claudeStato(e.claude_ok !== false, e.claude_msg || ""); freeLista(e.free_servizi, e.free); if (e.cloud) { iaCloud = e.cloud; $("cloud-lbl").parentNode.title = "Quando usare l'IA esterna (" + e.cloud + "): OFF = mai, CHIEDI = ti chiede ogni volta, AUTO = decide da sola per le domande difficili"; document.documentElement.dataset.cloud = e.cloud; } { const st = !!e.standalone, mac = e.sistema === "darwin", et = st ? (mac ? "MAC" : "PC") : "SERVER"; $("l-srv").textContent = et; $("l-srv").title = st ? "AlisAI gira su questo computer" : "Connessione al server AlisAI (" + (e.srv_nome || "NAS") + ")"; $("l-pc").style.display = st ? "none" : ""; $("l-pc").classList.toggle("on", !!e.pc_online); $("l-pc").classList.toggle("off", !e.pc_online); const tb = document.querySelector('#sys-tabs button[data-t="t-srv"]'); if (tb) tb.textContent = et; if (e.srv_nome && $("srv-name")) $("srv-name").textContent = String(e.srv_nome).toUpperCase(); } renderPending(e.pending || []); claudeSw(e.claude);
         $("legion-btn").classList.toggle("on", !!e.legion); document.body.classList.toggle("ultra", !!e.legion); if (e.legion) ultraBoot(); break;
-      case "impostazioni": if ("free" in e) freeScelto(e.free); claudeSw(e.claude); if ("legion" in e) $("legion-btn").classList.toggle("on", !!e.legion); document.body.classList.toggle("ultra", !!e.legion); if (e.legion) ultraBoot(); break;
+      case "impostazioni": if ("tutto_locale" in e) ttLocaleSet(e.tutto_locale); if ("free" in e) freeScelto(e.free); claudeSw(e.claude); if ("legion" in e) $("legion-btn").classList.toggle("on", !!e.legion); document.body.classList.toggle("ultra", !!e.legion); if (e.legion) ultraBoot(); break;
       case "audio_chunk": if (speak) { playChunk(e.audio, e.text); if (!e.audio && !window.__avvisoVoce) { window.__avvisoVoce = 1; add("system", "🔇 Questa volta la voce non è partita (il servizio vocale non ha risposto): il testo lo trovi qui sopra. Riprovo da solo alla prossima risposta."); } } break;
       case "modo": modiAgg(e); break;   // il modo di Alisa è cambiato (da un altro schermo, Telegram o Discord)
       case "modo_suggerito": modiSugg(e); break;
@@ -2999,6 +3184,7 @@ function connect() {
       case "teardown_fine": tdFine(e.r); break;
       case "teardown_errore": $("td-corpo").innerHTML = `<div class="avhelp" style="text-align:center;margin-top:40px;color:var(--warn)">${esc(e.testo)}</div>`; break;
       case "account": renderAccount(e); break;
+      case "chiamata": window.__chTesto = e.on ? (e.testo || "CHIAMATA") : ""; clearTimeout(window.__chT); window.__chT = setTimeout(() => { window.__chTesto = ""; hudAgg(); }, 25000); hudAgg(); break;   // indicatore discreto nel quadratino HUD
       case "ricordi_usati":   // la mente sta richiamando dei ricordi: nella Sinapsi «Memoria & DB» si accendono
         if (SG.caricato) { let kk = 0; for (const id of (e.ids || []).slice(0, 10)) { if (SG.map.has("f:" + id)) { SG.caldo.set("f:" + id, 1); sgPulsa("f:" + id, "#8fd3ff", 120 * kk++); sgPasso("Ricordi richiamati (" + kk + ")"); for (const v of SG.vic.get("f:" + id) || []) SG.caldo.set(v, Math.max(SG.caldo.get(v) || 0, .5)); } } SG.alpha = Math.max(SG.alpha, .15); }
         break;
@@ -3091,7 +3277,7 @@ addEventListener("paste", e => { const fs = [...(e.clipboardData?.files || [])];
 
 /* ======================= microfono ======================= */
 async function toggleMic() {
-  if (dorme) return add("system", "💤 Sto dormendo: riaccendimi con il tasto SONNO per usare il microfono.");
+  if (dorme) return add("system", "💤 Sto dormendo: riaccendimi con il tasto STAND BY per usare il microfono.");
   if (muto) return add("system", "🎙 Il microfono è silenziato: premi MUTO per riattivarlo.");
   if (rec && rec.state === "recording") { rec.stop(); return; }
   if (!navigator.mediaDevices || !window.isSecureContext)
@@ -3108,14 +3294,14 @@ async function toggleMic() {
       an.getByteTimeDomainData(buf); const v = Math.max(...buf.map(x => Math.abs(x - 128))) / 128;
       level = Math.max(level, v * 2.2);
       if (v > AUDIO.cfg.sensib) { spoke = true; silentSince = null; } else if (spoke) { silentSince ??= Date.now(); }
-      if (((spoke && silentSince && Date.now() - silentSince > AUDIO.cfg.pausa * 1000) || Date.now() - t0 > AUDIO.cfg.max * 1000) && rec.state === "recording") rec.stop();
+      if (((spoke && silentSince && Date.now() - silentSince > AUDIO.pausaEff() * 1000) || Date.now() - t0 > AUDIO.maxEff() * 1000) && rec.state === "recording") rec.stop();
     }, 80);
     rec.ondataavailable = e => e.data.size && chunks.push(e.data);
     rec.onstop = async () => {
       clearInterval(meter); clearInterval(ac.__gate); if (!cond) stream.getTracks().forEach(t => t.stop()); ac.close(); $("mic").classList.remove("rec");
       const blob = new Blob(chunks, { type: rec.mimeType });
-      if (!spoke || blob.size < 2000) { setState("idle", "non ho sentito nulla"); if (convCont && ++convVuoti < 3) setTimeout(toggleMic, 300); else convVuoti = 0; return; }
-      convVuoti = 0; ws.send(JSON.stringify({ type: "audio", data: await readB64(blob), mime: rec.mimeType })); setState("thinking", "invio audio");
+      if (!spoke || blob.size < 2000) { setState("idle", "non ho sentito nulla"); const inCh = typeof chiamataAttiva === "function" && chiamataAttiva(); if (convCont && (inCh || ++convVuoti < 3)) setTimeout(toggleMic, inCh ? 1200 : 300); else convVuoti = 0; return; }   // in chiamata continua ad ascoltare anche dopo pause lunghe: a chiudere e' solo l'utente
+      convVuoti = 0; ws.send(JSON.stringify({ type: "audio", data: await readB64(blob), mime: rec.mimeType, conv: !!convCont, ai: window.__chiamataAI || "" })); setState("thinking", "invio audio");
     };
     rec.start(); stopVoice(); $("mic").classList.add("rec"); setState("listening", "parla pure"); if (!chiamataAttiva() && AUDIO.cfg.chime) chime([880, 1320], .09, .14);
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
@@ -3236,7 +3422,7 @@ const sgLsInit = () => { try { return localStorage.getItem('sg_forma') !== '0'; 
 const SG = { vista: "cervello", vistaCar: "", stat: null, nodi: [], archi: [], map: new Map(), vic: new Map(), conteggi: {}, nasc: new Set(), sel: null, sel2: null, path: null, cerca: "", cam: { x: 0, y: 0, k: 1 },
   rep: 50, len: 50, etichette: true, flusso: true, focus: true, alpha: 1, imp: [], hover: null, caldo: new Map(), caricato: false, drag: null, w: 0, h: 0, ultimo: 0, tot: 0, d3: false, giu3: false, c3: { yaw: .6, pitch: .28, dist: 1450, tx: 0, ty: 0, tz: 0, auto: true }, forma: sgLsInit(), fi: 1, fulmini: [], tips: null, fasci: null, stile: (() => { try { return localStorage.getItem('sg_stile') || 'aurora'; } catch (_) { return 'aurora'; } })(), apri: 1, onde: [], passi: [], solo: new Set(), solo2: new Set(), storia: [], dentro: false, segui: false, ult: null, testa: null };
 const sgHash = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); };
-const SG_COL = { router: "#5dffb0", suite: "#ffd24a", strumento: "#ec4899", competenza: "#8b5cf6", nota: "#fde047", ricordo: "#38bdf8", cartella: "#f59e0b", documento: "#3b82f6", servizio: "#2dd4bf", scheda: "#fb7185", consultazione: "#f97316", promemoria: "#d8b4fe", cronologia: "#2dd4bf", dispositivo: "#4ade80", carattere: "#ff4d94", foto: "#a3e635", video: "#fb923c", audio: "#c084fc", mese: "#84cc16", sentinella: "#22d3ee", flusso: "#67e8f9", sintesi: "#f5b301", db: "#38bdf8", tabella: "#93c5fd", processo: "#34d399", persona: "#ff8fb1", wiki: "#f0abfc", prova: "#fdba74" };
+const SG_COL = { router: "#5dffb0", suite: "#ffd24a", strumento: "#ec4899", competenza: "#8b5cf6", nota: "#fde047", ricordo: "#38bdf8", cartella: "#f59e0b", documento: "#3b82f6", servizio: "#2dd4bf", scheda: "#fb7185", consultazione: "#f97316", promemoria: "#d8b4fe", cronologia: "#2dd4bf", dispositivo: "#4ade80", carattere: "#ff4d94", foto: "#a3e635", video: "#fb923c", audio: "#c084fc", mese: "#84cc16", sentinella: "#22d3ee", flusso: "#67e8f9", sintesi: "#f5b301", db: "#38bdf8", tabella: "#93c5fd", processo: "#34d399", persona: "#ff8fb1", wiki: "#f0abfc", prova: "#fdba74", altro: "#94a3b8" };
 const SG_NOMI = { router: "Alisa", suite: "Area", strumento: "Strumenti · Corteccia motoria", competenza: "Routine · Cervelletto", nota: "Note · Lobo parietale", ricordo: "Ricordi · Ippocampo", cartella: "Cartelle", documento: "Documenti · Area di Wernicke", servizio: "Servizi", scheda: "Schede video", consultazione: "Ricerche · Associativa", promemoria: "Promemoria", cronologia: "Conversazioni · Area di Broca", dispositivo: "Dispositivi · Tronco encefalico", carattere: "Carattere · Corteccia prefrontale", foto: "Foto · Corteccia visiva", video: "Video · Area temporo-occipitale", audio: "Audio · Corteccia uditiva", mese: "Epoca (mese)", sentinella: "Sentinelle · Talamo sensoriale", flusso: "Flussi n8n", sintesi: "Memoria (sintesi)", db: "Database / file di stato", tabella: "Tabella", processo: "Chi legge / scrive", persona: "Persona · Sistema limbico" };
 const SG_SIMB = { router: "❂", suite: "◉", carattere: "✦", ricordo: "⬡", persona: "◎", foto: "▣", video: "▶", audio: "◉", mese: "▣", documento: "▯", cartella: "▯", nota: "◆", consultazione: "◆", competenza: "✶", promemoria: "✶", strumento: "✶", cronologia: "●", dispositivo: "◈", servizio: "◈", scheda: "◈", sentinella: "◈", flusso: "◈", db: "⬭", tabella: "⬭", processo: "⟳", sintesi: "⟳", wiki: "▤", prova: "✔" };
 const sgAttivo = () => {
@@ -3245,7 +3431,7 @@ const sgAttivo = () => {
 };
 async function sgCarica(forza) {
   const vista = SG.vista;
-  try { const r = await fetch("/api/grafo?" + authQ() + (forza ? "&forza=1" : "") + "&vista=" + vista + "&utente=" + encodeURIComponent(utente)); if (!r.ok) throw 0; const d = await r.json();
+  try { const r = await fetch("/api/grafo?" + authQ() + (forza ? "&forza=1" : "") + "&vista=" + vista + (vista === "dati" && SG.nomi ? "&nomi=1" : "") + "&utente=" + encodeURIComponent(utente)); if (!r.ok) throw 0; const d = await r.json();
     if (vista !== SG.vista) return;   // nel frattempo hai cambiato vista
     const prima = SG.vistaCar === vista ? SG.map : new Map();   // aggiornando la stessa vista i nodi restano dov'erano
     SG.vistaCar = vista; SG.stat = d.stat || null;
@@ -3270,6 +3456,8 @@ const SG_VISTE = {   // tre viste, tre domande: com'è fatta (CERVELLO), cosa sa
     insp: "Qui ci sono solo i RICORDI. Filtra per tipo, di chi sono e fonte (detti da te, imparati da sola, Rebrain, Discord). Ognuno vede i propri e quelli di casa; il proprietario vede quelli di tutti." },
   second: { b: "sg-v-sec", titolo: "ALISA · CONOSCENZA", cerca: "Cerca tra ricordi, note, documenti…", leg: "Solo conoscenza: ricordi (per tipo, di chi, da dove), note, routine, promemoria, conversazioni per canale, documenti e foto, ricerche, persone. ● sempre in mente · ○ solo se serve · arancione = ricerche recenti.",
     insp: "Qui c'è tutto ciò che Alisa SA. Usa i chip in alto per filtrare (tipo di ricordo, di chi è, fonte, canale): righe diverse si combinano. Ogni persona vede i propri ricordi e quelli di casa. Un ricordo con ● è sempre nella sua mente; con ○ lo trova solo cercando." },
+  dati: { b: "sg-v-dat", titolo: "ALISA · DATI", cerca: "Cerca tra i dati (tipo, mese)…", leg: "Solo i dati, per fonte (NAS, archivio) e tipo di file (foto, documenti, video, audio, altro), con i conteggi veri. Etichette anonime: niente nomi di file né di cartelle. Nessuna memoria personale di Alisa.",
+    insp: "Qui ci sono solo i DATI: ogni fonte configurata, i suoi tipi di file e i mesi, con quanti file sono. Le etichette sono anonime; il proprietario può attivare «Mostra i nomi» per le sole cartelle." },
   memoria: { b: "sg-v-mem", titolo: "ALISA · DB", cerca: "Cerca database e tabelle…", leg: "Solo la parte tecnica: database, tabelle (con quante righe), file di stato, chi scrive e chi legge. Nessun contenuto.",
     insp: "Qui vedi DOVE e COME è conservata la memoria: i database (memoria.db, archivio.db, nas.db), le tabelle con il numero di righe, e quali parti di Alisa le leggono o le scrivono. Il contenuto è in CONOSCENZA." } };
 function sgVista(v) {
@@ -3279,6 +3467,7 @@ function sgVista(v) {
   else if (prev === "memoria" && v !== "memoria") { SG.forma = SG._formaPrima !== undefined ? SG._formaPrima : sgLsInit(); }
   if ($("sg-t-forma")) { $("sg-t-forma").classList.toggle("on", SG.forma); $("sg-t-forma").lastElementChild.textContent = SG.forma ? "sì" : "no"; }
   for (const k in SG_VISTE) $(SG_VISTE[k].b).classList.toggle("on", k === v || (v === "second" && k === "ricordi"));
+  if ($("sg-nomi")) $("sg-nomi").hidden = v !== "dati"; if ($("sg-fm")) { $("sg-fm").hidden = v !== "dati"; $("sg-fm").onclick = () => { if (window.FileManager) FileManager.apri(); }; } if ($("sg-nuovo")) $("sg-nuovo").style.display = v === "dati" ? "none" : "";
   $("sg-titolo").textContent = V.titolo; $("sg-q").placeholder = V.cerca; $("sg-insp").textContent = V.insp; if ($("sg-leg-v")) $("sg-leg-v").textContent = V.leg;
   $("sg-sub").textContent = "Carico…"; sgCarica();
 }
@@ -3320,7 +3509,7 @@ function sgPercorso(a, b) {   // percorso più corto tra due nodi (ricerca in am
 async function sgIspettore(id, percorso) {
   const n = SG.map.get(id), box = $("sg-insp"), sb = SG_SIMB[n.t] ? `<span style="color:${SG_COL[n.t]}">${SG_SIMB[n.t]}</span> ` : "";
   box.innerHTML = `<b>${sb}${esc(n.n)}</b>${SG_NOMI[n.t] || n.t} · ${n.g} connessioni` + (percorso ? `\nPercorso: ` + percorso.map(p => esc(SG.map.get(p).n)).join(" → ") : "") + "\nCarico…";
-  try { const d = await (await fetch("/api/grafo/nodo?" + authQ() + "&vista=" + SG.vista + "&utente=" + encodeURIComponent(utente) + "&id=" + encodeURIComponent(id))).json();
+  try { const d = await (await fetch("/api/grafo/nodo?" + authQ() + "&vista=" + SG.vista + (SG.vista === "dati" && SG.nomi ? "&nomi=1" : "") + "&utente=" + encodeURIComponent(utente) + "&id=" + encodeURIComponent(id))).json();
     // azioni sul nodo trovato, in cima (sotto c'è il testo, anche lungo): aprirlo o farlo analizzare ad Alisa
     const apribile = ["documento", "foto", "video", "audio"].includes(d.tipo) && (d.p || n.p || id.startsWith("d:")) && !String(d.p || n.p || "").startsWith("alisai:");
     const gUrl = sc => "/api/grafo/file?" + authQ() + "&vista=" + SG.vista + "&utente=" + encodeURIComponent(utente) + "&id=" + encodeURIComponent(id) + (sc ? "&scarica=1" : "");
@@ -3331,7 +3520,7 @@ async function sgIspettore(id, percorso) {
       d.tipo === "documento" && d.estratto ? `<div class="sg-estr">${esc(d.estratto)}…</div>` : "";
     const memoria = d.fid !== undefined, nota = d.nid_db !== undefined, routine = !!d.routine_frase;
     const gestione = (memoria || nota || routine) ? `<div class="sg-az2">${memoria || nota ? '<button data-a="mod">✎ Modifica</button>' : ""}<button class="no" data-a="del">🗑 ${memoria ? "Dimentica" : "Elimina"}</button></div><div id="sg-ed"></div>` : "";
-    const fileAz = apribile ? `<div class="sg-az2"><button data-a="apri">↗ Apri file</button><button data-a="scarica">⬇ Scarica</button>${window.FileManager && d.tipo !== "documento" || (window.FileManager && d.p) ? '<button data-a="fm">▤ File manager</button>' : ""}</div>` : "";
+    const fileAz = apribile ? `<div class="sg-az2"><button data-a="apri">↗ Apri file</button><button data-a="scarica">⬇ Scarica</button>${window.FileManager && d.tipo !== "documento" || (window.FileManager && d.p) ? '<button data-a="fm">▤ File manager</button>' : ""}</div>` : (SG.vista === "dati" && window.FileManager && n.t !== "router" && !String(id).endsWith(":riservati") ? `<div class="sg-az2"><button data-a="fmdati">📁 Apri nel File manager</button></div>${n.t === "cartella" && !n.cart ? '<div class="sg-estr">Si apre dall\'inizio: con «Mostra i nomi» va dritto a questa cartella.</div>' : ""}` : "");
     box.innerHTML = `<b>${sb}${esc(d.titolo)}</b>${SG_NOMI[d.tipo] || d.tipo} · ${n.g} connessioni` +
       prev + fileAz + gestione + `<div class="sg-az"><button data-a="ai">✦ Analizza e impara con Alisa</button></div><label class="sg-imp"><input type="checkbox" id="sg-impara" checked> Impara da questa analisi (salva ciò che serve nella sua memoria)</label>` +
       `<div class="sg-az"><input id="sg-dom" placeholder="Chiedi ad Alisa su questo…" autocomplete="off"><button data-a="chiedi">CHIEDI</button></div>` +
@@ -3345,7 +3534,7 @@ async function sgIspettore(id, percorso) {
     box.querySelectorAll("button[data-a]").forEach(b => b.onclick = async () => { const a = b.dataset.a;
       if (a === "apri") window.open(gUrl(false), "_blank", "noopener");
       else if (a === "scarica") window.open(gUrl(true), "_blank", "noopener");
-      else if (a === "fm") window.FileManager.apriFile(String(d.p || n.p || ""));
+      else if (a === "fm") window.FileManager.apriFile(String(d.p || n.p || "")); else if (a === "fmdati") window.FileManager.apri(String(id).startsWith("nas:") || id === "m:nas" ? { s: "nas", p: n.cart || "" } : {});
       else if (a === "ai") chiedi("");
       else if (a === "chiedi") { const q = $("sg-dom").value.trim(); if (q) chiedi(q); }
       else if (a === "del") { if (!confirm(memoria ? "Dimenticare questo ricordo?" : nota ? "Eliminare questa nota?" : "Eliminare questa routine?")) return;
@@ -3403,7 +3592,7 @@ function sgRuota(c, x, y, z) {   // dal mondo alla camera (prima la rotazione at
 }
 /* ---- filtri per tipo (chip), forma del cervello umano (lobi anatomici), impulsi del pensiero ---- */
 const SG_GRUPPI = [["carattere", "✦ Carattere", ["carattere"]], ["ricordo", "⬡ Ricordi", ["ricordo"]], ["persona", "◎ Persone", ["persona"]],
-  ["foto", "▣ Foto", ["foto", "mese"]], ["video", "▶ Video", ["video"]], ["audio", "◉ Audio", ["audio"]], ["documento", "▯ Documenti", ["documento", "cartella"]],
+  ["foto", "▣ Foto", ["foto", "mese"]], ["video", "▶ Video", ["video"]], ["audio", "◉ Audio", ["audio"]], ["documento", "▯ Documenti", ["documento", "cartella"]], ["altro", "◇ Altro", ["altro"]],
   ["nota", "◆ Note", ["nota"]], ["ricerca", "◆ Ricerche", ["consultazione"]], ["conv", "● Conversazioni", ["cronologia"]],
   ["comando", "✶ Routine e promemoria", ["competenza", "promemoria"]], ["strumento", "✶ Strumenti", ["strumento"]],
   ["dispositivo", "◈ Dispositivi", ["dispositivo", "servizio", "scheda"]], ["sentinella", "◈ Sentinelle e flussi", ["sentinella", "flusso"]],
@@ -3589,7 +3778,7 @@ function cbOn() { const b = document.body; return b.classList.contains("stile-co
 function cbFrame(now) {
   requestAnimationFrame(cbFrame);
   if (!CB.cv) { CB.cv = document.createElement("canvas"); CB.cv.id = "brainbg"; document.body.insertBefore(CB.cv, $("bg").nextSibling); CB.g = CB.cv.getContext("2d"); }
-  const on = cbOn() && !document.body.classList.contains("sleep"); CB.cv.style.display = on ? "" : "none"; if (!on) return;
+  const on = cbOn() && !document.body.classList.contains("sleep"); CB.cv.style.display = on ? "" : "none"; if (!on || $("imp-win").classList.contains("open")) return;
   const lg = document.body.classList.contains("leggera"), calmo = CB.act < .05, gap = T.ultraPerf ? 0 : (calmo ? 66 : 40) * (lg ? 1.5 : 1); if (now - CB.last < gap) return; CB.last = now;   // a riposo 15 fps, mentre lavora 25: non appesantisce il resto dell'interfaccia
   if (!CB.N) { try { cbInit(); } catch (e) { console.warn("brainbg", e); CB.N = []; CB.L = []; CB.A = []; CB.S = []; CB.Q = []; } }
   const N = CB.N, L = CB.L, A = CB.A, d = T.ultraPerf ? Math.min(devicePixelRatio, 1.5) : Math.min(devicePixelRatio, 1) * .75, W = Math.round(innerWidth * d), H = Math.round(innerHeight * d), g = CB.g, rnd = Math.random;
@@ -4066,7 +4255,7 @@ function sgNodoSotto(px, py) {
     if (SG.forma && SG.nodi.length) { sgForma(null); } else SG.forma3 = null; SG.alpha = 1; sgAdatta(); };
   $("sg-t-forma").classList.toggle("on", SG.forma); $("sg-t-forma").lastElementChild.textContent = SG.forma ? "sì" : "no";
   if (innerWidth <= 1560 || innerHeight <= 880) $("sg-leg").removeAttribute("open"); $("sg-agg").onclick = () => sgCarica(true);
-  $("sg-v-cerv").onclick = () => sgVista("cervello"); $("sg-leg-v").textContent = SG_VISTE.cervello.leg; $("sg-v-sec").onclick = () => sgVista("second"); $("sg-v-ric").onclick = () => sgVista("ricordi"); $("sg-v-mem").onclick = () => sgVista("memoria"); if ($("sg-nuovo")) $("sg-nuovo").onclick = sgNuovo;
+  $("sg-v-cerv").onclick = () => sgVista("cervello"); $("sg-leg-v").textContent = SG_VISTE.cervello.leg; $("sg-v-sec").onclick = () => sgVista("second"); $("sg-v-ric").onclick = () => sgVista("ricordi"); $("sg-v-mem").onclick = () => sgVista("memoria"); $("sg-v-dat").onclick = () => sgVista("dati"); $("sg-nomi").onclick = () => { SG.nomi = !SG.nomi; $("sg-nomi").textContent = "👁 Mostra i nomi: " + (SG.nomi ? "sì" : "no"); sgCarica(true); }; if ($("sg-nuovo")) $("sg-nuovo").onclick = sgNuovo;
   for (const [id, chiave] of [["sg-t-focus", "focus"], ["sg-t-flusso", "flusso"], ["sg-t-et", "etichette"]]) $(id).onclick = () => { SG[chiave] = !SG[chiave]; $(id).classList.toggle("on", SG[chiave]); $(id).lastElementChild.textContent = SG[chiave] ? "sì" : "no"; };
   for (const [id, av] of [["sg-m-anello", "anello"], ["sg-m-cubo", "cubo"], ["sg-m-rete", "sinapsi"], ["sg-m-orbe", "orbe"], ["sg-m-volto", "alisa"]]) if ($(id)) $(id).onclick = () => usaAvatar(av, false, true);
   if ($("sg-m-altri")) $("sg-m-altri").onclick = () => { $("ava-win").classList.add("open"); disegnaAvatar(); };
@@ -4240,6 +4429,13 @@ $("td-url").addEventListener("keydown", e => { if (e.key === "Enter") tdAvvia();
 /* ======================= impostazioni avanzate ======================= */
 const IMP = { dati: null, sez: "Generale", q: "", mod: {}, seg: {}, modelli: null };
 const adminQ = () => "&admin=" + encodeURIComponent(store.get("admin") || "");
+/* pagine riservate al proprietario: se manca (o non è accettato) il token, invece del messaggio secco un riquadro dove incollarlo; resta solo sul dispositivo (store), mai in indirizzo o log */
+function adminBox(c, tit, riapri) {
+  const ha = !!store.get("admin");
+  c.innerHTML = `<h3>${esc(tit)}</h3><div class="adm-box"><p>${ha ? "Token non accettato: quello salvato su questo dispositivo è sbagliato o scaduto. Incolla quello giusto (per intero), oppure toglilo." : "Questa pagina serve il token del proprietario. Incollalo qui: resta solo su questo dispositivo."}</p><input type="password" id="adm-tk" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Incolla qui il token del proprietario" aria-label="Token del proprietario"><button class="btn ok" id="adm-ok">Salva sul telefono</button>${ha ? '<button class="btn no" id="adm-no">Togli dal telefono</button>' : ""}<div class="avhelp" id="adm-msg" role="status"></div></div>`;
+  $("adm-ok").onclick = () => { const v = $("adm-tk").value.trim(); if (!v) { $("adm-msg").textContent = "Incolla prima il token."; return; } store.set("admin", v); $("adm-tk").value = ""; $("adm-msg").textContent = "Salvato: ricarico le impostazioni…"; setTimeout(riapri || (() => impApri()), 250); };
+  if ($("adm-no")) $("adm-no").onclick = () => { store.set("admin", ""); (riapri || (() => impApri()))(); };
+}
 const VOCI_STUDIO = [
   ["sara", "Sara", "kokoro", "Femminile, calda e naturale (locale)"], ["nicola", "Nicola", "kokoro", "Maschile, posata (locale)"],
   ["paola", "Paola", "piper", "Femminile, semplice e velocissima (locale)"], ["riccardo", "Riccardo", "piper", "Maschile, leggerissima (locale)"],
@@ -4247,24 +4443,41 @@ const VOCI_STUDIO = [
   ["diego", "Diego", "edge", "Neurale Microsoft, maschile (internet)"], ["windows", "Voce di Windows", "sapi", "La voce italiana di sistema (locale)"],
   ["clone", "La tua voce", "clone", "Clonata dal tuo campione"],
 ];
+// Modalità Lab: spenta, Alisa mostra solo l'essenziale; accesa, si vede tutto. Non cambia il comportamento, e i collegamenti diretti alle pagine continuano a funzionare.
+function labOn() { return document.body.classList.contains("lab"); }
+function minOn() { return document.body.classList.contains("minimo"); }
+function livelloSet(v) { v = v || {}; labSet(v["interfaccia.lab"]); document.body.classList.toggle("minimo", !!v["interfaccia.minimal"] && !v["interfaccia.lab"]); }
+async function livelloCambia(l) {   // essenziale | normale | lab: si applica subito e vale su tutti i dispositivi
+  const valori = { "interfaccia.lab": l === "lab", "interfaccia.minimal": l === "essenziale" };
+  try { const r = await fetch("/api/impostazioni?" + authQ() + adminQ(), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ valori, segreti: {} }) }); if (!r.ok) throw 0; Object.assign(IMP.dati.valori, valori); livelloSet(valori); }
+  catch (_) { alert("Non riesco a cambiare il livello delle impostazioni."); }
+  impDisegna();
+}
+function labSet(on) { document.body.classList.toggle("lab", !!on); document.querySelectorAll('[data-lab="1"]').forEach(b => b.classList.add("solo-lab")); }
+labSet(false);
+const LAB_PAG = ["Rebrain", "Palestra", "Prestazioni", "Strumenti", "Diagnostica", "Diario", "Toolkit IT", "MCP"];
+const IMP_NOMI = { "Wiki": "Appunti", "Dialogo con altre IA": "Scuola" };
+const impVoceVis = v => labOn() || (minOn() ? v.base : (!v.lab || (v.se_accesa && IMP.dati.valori[v.k])));
 const TAB_FISSE = ["Mente", "Rebrain", "Modi", "Modelli", "Voice Studio", "Prestazioni", "Strumenti", "Diagnostica"];
 async function impApri(sez) {
   $("imp-win").classList.add("open"); if (sez) IMP.sez = sez;
   $("imp-corpo").innerHTML = '<div class="avhelp">Carico…</div>'; IMP.mod = {}; IMP.seg = {};
   try { const r = await fetch("/api/impostazioni?" + authQ() + adminQ()); if (r.status === 401) throw new Error("Solo il proprietario può cambiare le impostazioni."); IMP.dati = await r.json(); }
-  catch (e) { $("imp-corpo").innerHTML = `<div class="avhelp">${esc(e.message || "Non riesco a leggere le impostazioni.")}</div>`; return; }
-  webSend({ type: "modelli" }); impDisegna();
+  catch (e) { if (/proprietario/.test(e.message || "")) adminBox($("imp-corpo"), "Impostazioni", () => impApri(sez)); else $("imp-corpo").innerHTML = `<div class="avhelp">${esc(e.message || "Non riesco a leggere le impostazioni.")}</div>`; return; }
+  livelloSet(IMP.dati.valori); webSend({ type: "modelli" }); impDisegna();
 }
-const SPEC = { "Cervello e modelli": ["Modi", "Modelli", "Computer di casa"], "Voce": ["Voice Studio", "Audio"], "Memoria e Mente": ["Mente", "Rebrain", "Palestra", "Wiki", "Dialogo con altre IA"], "Avanzate": ["Prestazioni", "Strumenti", "Diagnostica", "Diario", "Segnalazioni", "Componenti", "Toolkit IT", "Media", "MCP", "Accesso da fuori", "Il progetto"] };
+const SPEC = { "Cervello e modelli": ["Modi", "Modelli", "Computer di casa"], "Voce": ["Voice Studio", "Audio", "Parla con un'altra IA"], "Memoria e Mente": ["Mente", "Sogno REM", "Rebrain", "Palestra", "Wiki", "Dialogo con altre IA"], "Avanzate": ["Centro permessi", "Prestazioni", "Strumenti", "Diagnostica", "Diario", "Segnalazioni", "Componenti", "Toolkit IT", "Media", "MCP", "Accesso da fuori", "Il progetto"] };
 const impGrp = n => Object.keys(SPEC).find(g => SPEC[g].includes(n)) || n;
 const IMP_ICONE = { "Generale": "⚙", "Cervello e modelli": "🧠", "Claude e servizi esterni": "☁", "Voce": "🎙", "Memoria e Mente": "💭", "Casa": "🏠", "Canali": "💬", "Automazioni e avvisi": "🔔", "Avanzate": "🛠" };
 function impDisegna() {
   const gr = [...IMP.dati.sezioni.map(s => s.nome), "Avanzate"], cur = impGrp(IMP.sez);
   $("imp-nav").innerHTML = `<input type="search" id="imp-cerca" placeholder="Cerca un'opzione…" value="${esc(IMP.q || "")}" aria-label="Cerca nelle impostazioni">` + gr.map(n => {
-    const sub = n === cur && SPEC[n] && !IMP.q ? `<div class="subs">` + (n === "Avanzate" ? "" : `<button class="sub ${IMP.sez === n ? "on" : ""}" data-s="${esc(n)}">Opzioni</button>`) + SPEC[n].map(x => `<button class="sub ${IMP.sez === x ? "on" : ""}" data-s="${esc(x)}">${esc(x)}</button>`).join("") + `</div>` : "";
+    const sub = n === cur && SPEC[n] && !IMP.q ? `<div class="subs">` + (n === "Avanzate" ? "" : `<button class="sub ${IMP.sez === n ? "on" : ""}" data-s="${esc(n)}">Opzioni</button>`) + SPEC[n].filter(x => labOn() || !LAB_PAG.includes(x)).map(x => `<button class="sub ${IMP.sez === x ? "on" : ""}" data-s="${esc(x)}">${esc(IMP_NOMI[x] || x)}</button>`).join("") + `</div>` : "";
     return `<button class="${n === cur && !IMP.q ? "on" : ""}" data-s="${esc(n)}"><i>${IMP_ICONE[n] || "•"}</i>${esc(n)}</button>${sub}`; }).join("");
-  $("imp-nav").insertAdjacentHTML("beforeend", '<div style="margin-top:auto;padding:12px 4px 2px;font:11px/1.5 var(--ui);opacity:.55;text-align:center">AlisAI · sviluppata da <b>DannyDanno</b><br>© 2026<br><a href="https://github.com/athlon87/AlisAI/issues" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline" title="Consigli, segnalazioni o errori">segnalazioni su GitHub</a></div>');
-  $("imp-nav").querySelectorAll("button").forEach(b => b.onclick = () => { IMP.q = ""; IMP.sez = b.dataset.s === "Avanzate" ? "Prestazioni" : b.dataset.s; impDisegna(); });
+  $("imp-nav").insertAdjacentHTML("beforeend", '<div style="margin-top:auto;padding:12px 4px 2px;font:11px/1.5 var(--ui);text-align:center"><div class="liv" title="Essenziale: poche impostazioni, compatte. Standard: quelle utili. Esperto: tutte, con i moduli sperimentali (a tuo rischio)."><button data-l="essenziale" class="' + (minOn() ? "on" : "") + '">Essenziale</button><button data-l="normale" class="' + (!minOn() && !labOn() ? "on" : "") + '">Standard</button><button data-l="lab" class="' + (labOn() ? "on" : "") + '">Esperto</button></div></div><div style="padding:0 4px 2px;font:11px/1.5 var(--ui);opacity:.55;text-align:center">AlisAI · sviluppata da <b>DannyDanno</b><br>© 2026<br><a href="https://github.com/athlon87/AlisAI/issues" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline" title="Consigli, segnalazioni o errori">segnalazioni su GitHub</a></div>');
+  $("imp-nav").querySelectorAll(".liv button").forEach(b => b.onclick = () => livelloCambia(b.dataset.l));
+  { const nv = $("imp-nav"), on = nv.querySelector("button.sub.on, button.on"); if (on && nv.scrollWidth > nv.clientWidth) nv.scrollLeft = Math.max(0, on.offsetLeft - 20); }   /* telefono: la barra scorre di lato e la voce attiva resta in vista */
+  $("imp-nav").querySelectorAll("button[data-s]").forEach(b => b.onclick = () => { IMP.q = ""; IMP.sez = b.dataset.s === "Avanzate" ? (labOn() ? "Prestazioni" : "Centro permessi") : b.dataset.s; impDisegna(); });
   $("imp-cerca").oninput = e => { IMP.q = e.target.value; impCorpo(); const n = $("imp-nav").querySelector("button.on"); if (n) n.classList.remove("on"); };
   impCorpo();
 }
@@ -4277,36 +4490,46 @@ function impRiga(v, extra = "") {
   else if (v.tipo === "scelta") ctl = `<select data-k="${k}">${v.opz.map(([a, b]) => `<option value="${esc(a)}" ${String(val) === String(a) ? "selected" : ""}>${esc(b)}${v.cons !== null && v.cons !== undefined && String(v.cons) === String(a) ? "  ★ consigliato" : ""}</option>`).join("")}</select>`;
   else if (v.tipo === "numero") ctl = `<input type="range" data-k="${k}" min="${v.opz[0]}" max="${v.opz[1]}" step="${v.opz[2] || 1}" value="${val ?? v.opz[0]}"><output>${val ?? v.opz[0]}</output>`;
   else if (v.tipo === "segreto") ctl = `<input type="password" data-s="${k}" placeholder="${IMP.dati.segreti[v.k] ? "•••• impostata (scrivi per cambiarla)" : "non impostata"}" autocomplete="off"><span class="chip ${IMP.dati.segreti[v.k] ? "ok" : ""}">${IMP.dati.segreti[v.k] ? "🔒 impostata" : "non impostata"}</span>`;
-  return `<div class="cfg-r imp-r"><label>${esc(v.et)}${v.riavvio ? ' <span class="rv" title="Richiede il riavvio">↻ riavvio</span>' : ""}${cons}${extra}</label>${ctl}${v.nota ? `<div class="n">${esc(v.nota)}</div>` : ""}</div>`;
+  return `<div class="cfg-r imp-r"><label>${esc(v.et)}${v.riavvio ? ' <span class="rv" title="Richiede il riavvio">↻ riavvio</span>' : ""}${cons}${extra}</label>${ctl}${v.nota ? `<div class="n corta${v.k === "interfaccia.lab" ? " aperta" : ""}" title="Clic per leggere tutto">${esc(v.nota)}</div>` : ""}</div>`;
 }
 function impCorpo() {
   const c = $("imp-corpo"), q = (IMP.q || "").trim().toLowerCase();
   let html;
   if (q) {
-    const tutte = IMP.dati.sezioni.flatMap(s => s.voci.map(v => [s.nome, v])).filter(([, v]) => (v.et + " " + (v.nota || "") + " " + v.k + " " + v.sotto).toLowerCase().includes(q));
-    html = `<h3>Risultati per «${esc(IMP.q)}»</h3>` + (tutte.length ? tutte.map(([g, v]) => impRiga(v, ` <span class="dove">${esc(g)} › ${esc(v.sotto)}</span>`)).join("") : '<div class="avhelp">Nessuna opzione trovata. Prova con una parola più corta.</div>');
+    const tutte = IMP.dati.sezioni.flatMap(s => s.voci.map(v => [s.nome, v])).filter(([, v]) => impVoceVis(v) && (v.et + " " + (v.nota || "") + " " + v.k + " " + v.sotto).toLowerCase().includes(q));
+    html = `<h3>Risultati per «${esc(IMP.q)}»</h3>` + (tutte.length ? tutte.map(([g, v]) => impRiga(v, ` <span class="dove">${esc(g)} › ${esc(v.sotto)}</span>`)).join("") : `<div class="avhelp">Nessuna opzione trovata. Prova con una parola più corta${labOn() ? "" : ", oppure passa al livello Esperto (in fondo al menu) per vederle tutte"}.</div>`);
   } else {
     const sez = IMP.dati.sezioni.find(s => s.nome === IMP.sez);
     if (!sez) return impSpeciale(c);
     let ult = "";
-    html = `<h3>${esc(sez.nome)}</h3>` + (sez.nome === "Generale" ? `<div class="imp-sott">Stile dell'interfaccia</div>` + htmlStili() + `<div class="avhelp">Si cambia al volo e vale solo su questo dispositivo. Le opzioni di dettaglio sono in <b>PERSONALIZZA</b> (cambiano in base allo stile).</div>` : "") + (sez.nome === "Cervello e modelli" ? `<div class="imp-sott">Auto-configura</div><div id="imp-auto" class="avhelp">Scansiono il computer…</div><div class="imp-sott">Modello principale</div><div class="cfg-r imp-r"><label>Modello (Ollama)</label><select id="imp-modsel"><option>carico…</option></select><div class="n">Il modello che risponde. Si cambia subito e resta al prossimo avvio. Più grande = più bravo ma più lento. Per profili, cursori e scarico dei modelli apri «Modelli» nel menu a sinistra.</div></div>` : "") +
-      sez.voci.map(v => { let h = ""; if (v.sotto !== ult) { ult = v.sotto; h = `<div class="imp-sott">${esc(v.sotto)}</div>`; } return h + impRiga(v); }).join("");
+    html = `<h3>${esc(sez.nome)}</h3>` + (sez.nome === "Generale" ? `<div class="imp-sott">Stile dell'interfaccia</div>` + htmlStili() + `<div class="avhelp">Si cambia al volo e vale solo su questo dispositivo. I dettagli sono in <b>PERSONALIZZA</b>.</div>` : "") + (sez.nome === "Cervello e modelli" ? `<div class="imp-sott">Auto-configura</div><div id="imp-auto" class="avhelp">Scansiono il computer…</div><div class="imp-sott">Modello principale</div><div class="cfg-r imp-r"><label>Modello (Ollama)</label><select id="imp-modsel"><option>carico…</option></select><div class="n">Il modello che risponde. Si cambia subito e resta al prossimo avvio. Più grande = più bravo ma più lento. Per profili, cursori e scarico dei modelli apri «Modelli» nel menu a sinistra.</div></div>` : "") +
+      sez.voci.filter(impVoceVis).filter(v => labOn() || !v.raccolta || IMP.dati.segreti[v.k]).map(v => { let h = ""; if (v.sotto !== ult) { ult = v.sotto; h = `<div class="imp-sott">${esc(v.sotto)}</div>`; } return h + impRiga(v); }).join("");
+    const racc = labOn() ? [] : sez.voci.filter(v => v.raccolta && !IMP.dati.segreti[v.k]);
+    if (racc.length) html += `<details class="imp-chiavi"><summary>＋ Aggiungi la chiave di un altro servizio (${racc.length})</summary>${racc.map(v => impRiga(v)).join("")}</details>`;
   }
-  c.innerHTML = html + `<div class="imp-az"><button class="btn ok" id="imp-salva">Salva</button><span id="imp-st"></span></div><div id="imp-riavvio" style="display:none" class="avhelp">Alcune modifiche si applicano al riavvio. <button class="btn sm" id="imp-riav">Riavvia ora</button></div>`;
+  c.innerHTML = html + `<div class="imp-az" id="imp-az-salva"><button class="btn ok" id="imp-salva">Salva le modifiche</button><span id="imp-st"></span></div><div id="imp-riavvio" style="display:none" class="avhelp">Alcune modifiche si applicano al riavvio. <button class="btn sm" id="imp-riav">Riavvia ora</button></div>`;
   bindStili(c);
-  c.querySelectorAll("[data-k]").forEach(i => i.oninput = () => { IMP.mod[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value; if (i.type === "range") i.nextElementSibling.textContent = i.value; if (i.type === "checkbox") i.parentElement.querySelector("b").textContent = i.checked ? "ON" : "OFF"; });
-  c.querySelectorAll("[data-s]").forEach(i => i.oninput = () => { IMP.seg[i.dataset.s] = i.value; });
+  const azSalva = () => $("imp-az-salva").classList.toggle("vis", Object.keys(IMP.mod).length + Object.values(IMP.seg).filter(Boolean).length > 0); azSalva();   // il tasto compare solo se c'è qualcosa da salvare (anche da un'altra pagina)
+  c.querySelectorAll(".n.corta").forEach(n => n.onclick = () => n.classList.toggle("aperta"));
+  c.querySelectorAll("[data-k]").forEach(i => i.oninput = () => { if (i.dataset.k === "interfaccia.lab") return livelloCambia(i.checked ? "lab" : "normale"); if (i.dataset.k === "interfaccia.minimal") return livelloCambia(i.checked ? "essenziale" : "normale"); IMP.mod[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value; azSalva(); if (i.type === "range") i.nextElementSibling.textContent = i.value; if (i.type === "checkbox") i.parentElement.querySelector("b").textContent = i.checked ? "ON" : "OFF"; });
+  c.querySelectorAll("[data-s]").forEach(i => i.oninput = () => { IMP.seg[i.dataset.s] = i.value; azSalva(); });
   if (IMP.modelli) impModelli(IMP.modelli);
   if ($("imp-auto")) impAutoconf();
   $("imp-salva").onclick = async () => { $("imp-st").textContent = "Salvo…";
     try { const r = await (await fetch("/api/impostazioni?" + authQ() + adminQ(), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ valori: IMP.mod, segreti: IMP.seg }) })).json();
-      $("imp-st").textContent = "Salvato ✓"; Object.assign(IMP.dati.valori, IMP.mod); IMP.mod = {}; IMP.seg = {}; if (r.riavvio) $("imp-riavvio").style.display = "block"; setTimeout(() => $("imp-st").textContent = "", 3000);
+      $("imp-st").textContent = "Salvato ✓"; Object.assign(IMP.dati.valori, IMP.mod); IMP.mod = {}; IMP.seg = {}; if (r.riavvio) $("imp-riavvio").style.display = "block"; setTimeout(() => { if ($("imp-st")) { $("imp-st").textContent = ""; azSalva(); } }, 2500);
     } catch (_) { $("imp-st").textContent = "Non riuscito."; } };
   if ($("imp-riav")) $("imp-riav").onclick = impRiavvia;
+}
+async function labCambia(on) {   // si applica subito: l'interruttore cambia la pagina che stai guardando
+  try { const r = await fetch("/api/impostazioni?" + authQ() + adminQ(), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ valori: { "interfaccia.lab": on }, segreti: {} }) }); if (!r.ok) throw 0; IMP.dati.valori["interfaccia.lab"] = on; labSet(on); }
+  catch (_) { alert("Non riesco a cambiare il livello Esperto."); }
+  impDisegna();
 }
 async function impAutoconf() {   // scansiona il computer su cui gira AlisAI (server, PC o Mac) e propone modelli e impostazioni; la scheda si può scegliere a mano
   const box = $("imp-auto"), q = "?" + authQ() + adminQ();
   let d; try { d = await (await fetch("/api/autoconfig" + q)).json(); } catch (_) { box.textContent = "Non riesco a scansionare il computer."; return; }
+  if (!box || !box.isConnected) return;
   const hw = d.hw || {};
   const mostra = p => `<b>${esc(p.classe)}</b> · modello <b>${esc(p.modello)}</b> (${p.modello_gb} GB), contesto ${p.contesto}, ${p.ragionamento ? "con" : "senza"} ragionamento, Whisper «${esc(p.whisper)}»<ul>${p.perche.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
   const grp = (d.taglie || []).map(x => `<label class="chk"><input type="radio" name="ia-taglia" value="${x.id}"> ${esc(x.nome)}</label>`).join("<br>");
@@ -4346,7 +4569,7 @@ async function impMente(c) {
   c.innerHTML = `<h3>Mente</h3><div class="avhelp">Tutto ciò che AlisAI sa di te e come deve comportarsi: memoria, carattere, regole. Puoi leggere, correggere, aggiungere e dimenticare ogni cosa. <b>Resta su questo server</b>: ai servizi esterni non esce mai.</div>
     <div class="imp-cols">
       <div class="imp-col">
-        <div class="imp-az"><button class="btn ok" id="mn-rb">🔁 REBRAIN · auto-miglioramento</button></div>
+        <div class="imp-az"><button class="btn ok solo-lab" id="mn-rb">🔁 REBRAIN · auto-miglioramento</button></div>
         <div class="cfg-r imp-r"><label>Impara da sola</label><input type="checkbox" id="mn-auto" ${d.impara_auto ? "checked" : ""}><div class="n">Ricorda in locale ciò che dici di durevole e ti avvisa in chat. Finora ha imparato: ${nAuto}.</div></div>
         <div class="cfg-g">AGGIUNGI</div>
         <div class="mn-add"><select id="mn-tipo">${opz("regola")}</select><input type="text" id="mn-testo" placeholder="Es.: Con Tommaso rispondi in modo breve e diretto"><button class="btn ok sm" id="mn-agg">Aggiungi</button></div>
@@ -4416,11 +4639,14 @@ async function impRebrain(c) {
 }
 function impSpeciale(c) {
   if (IMP.sez === "Mente") return impMente(c);
+  if (IMP.sez === "Sogno REM") return impSognoPag(c);   // alisai/web/sogno.js
   if (IMP.sez === "Rebrain") return impRebrain(c);
+  if (IMP.sez === "Centro permessi") return impPermessiPag(c);   // alisai/web/permessi.js
   if (IMP.sez === "Palestra") return impPalestraPag(c);   // alisai/web/palestra.js
   if (IMP.sez === "Media" && window.impMediaPag) return impMediaPag(c);   // alisai/web/filemanager.js
   if (IMP.sez === "Wiki") return impWikiPag(c);   // alisai/web/wiki.js
   if (IMP.sez === "Audio") return impAudioPag(c);   // alisai/web/audio.js
+  if (IMP.sez === "Parla con un'altra IA") return impParlaPag(c);   // alisai/web/dialogo.js
   if (IMP.sez === "Dialogo con altre IA") return impDialogoPag(c);   // alisai/web/dialogo.js
   if (IMP.sez === "Modi") return impModiPag(c);   // alisai/web/modi.js
   if (IMP.sez === "Modelli") return impModelliPag(c);   // alisai/web/modelli.js
@@ -4511,7 +4737,7 @@ function impPrestazioni(c) {
       <div class="n">Toglie ogni limite: l'interfaccia gira alla frequenza massima del monitor (con V-Sync o G-Sync attivi nel driver della scheda, quella del monitor: 120, 144, 240 Hz…), senza ridurre gli effetti. Usa più scheda grafica e più batteria. <span id="pf-hz"></span></div></div>
     <div class="cfg-r imp-r"><label>Limite di fotogrammi al secondo</label><select id="pf-fps"><option value="0">Nessun limite (massimo del monitor)</option><option value="60">60 (fluido)</option><option value="30">30 (risparmia energia)</option></select><div class="n">Ignorato se «Ultra performance» è acceso.</div></div>
     <div class="imp-az"><button class="btn sm" id="pf-gfx">Test grafica</button><button class="btn sm" id="pf-llm">Test velocità del cervello</button></div><div id="pf-ris" class="avhelp"></div>
-    <div class="avhelp">L'accelerazione del cervello, del riconoscimento vocale e della voce si sceglie in <b>Accelerazione</b> (AUTO, scheda video o processore).</div>`;
+    <div class="avhelp">L'accelerazione del cervello, del riconoscimento vocale e della voce si sceglie in <b>Cervello e modelli</b> e in <b>Voce</b> (AUTO, scheda video o processore).</div>`;
   $("pf-modo").value = T.perf || "auto"; $("pf-fps").value = String(T.fps === 30 || T.fps === 60 ? T.fps : 0);
   $("pf-ultra").onchange = e => { T.ultraPerf = e.target.checked; if (T.ultraPerf) { T.fps = 0; T.perf = "normale"; T.leggera = false; T.leggeraScelta = true; } store.set("tema", JSON.stringify(T)); applicaTema(); impPrestazioni(c); };
   misuraFps(900).then(f => { const s = $("pf-hz"); if (s && c.isConnected && f > 0) s.textContent = `Ora l'interfaccia gira a circa ${Math.round(f)} fps.`; });
@@ -4650,7 +4876,7 @@ function renderKpi() {
 /* ---------------- personalizzazione: colori, dimensioni, posizioni ---------------- */
 const TEMA0 = { accent: "#4fd8ff", bg: "#02060b", text: "#d6f3ff", ok: "#5dffb0", warn: "#ffb547", ui: 100, pw: 300, chat: 16, subs: 19, subb: 96, avaS: 100, avaX: 0, avaY: 0,
   glass: 52, bgfx: 100, showL: true, showR: true, showChips: true, showReactor: true, showClock: true, showSub: true, subMode: "auto",
-  ct: 112, br: 108, pfsL: 105, pfsR: 105, chipS: 100, hudS: 100, showAvatar: true, leggera: false, layout: "hud", dashAngolo: "tr", dashAva: 150, perf: "auto", fps: 0, stile: "completo",
+  ct: 112, br: 108, pfsL: 105, pfsR: 105, chipS: 100, hudS: 100, showAvatar: true, leggera: false, layout: "hud", dashAngolo: "tr", dashAva: 150, perf: "auto", fps: 0, stile: "completo", showStats: true, showThink: true,
   dMeters: true, dModel: true, dJob: true, dServ: true, dWeather: true, dStats: true, dTiles: true, showLog: true, showHud: true, hudDet: true, hudEng: true };
 var T = { ...TEMA0 }; try { Object.assign(T, JSON.parse(store.get("tema") || "{}")); } catch (_) {}
 if (T.fps === 60 && !T.fpsScelto) { T.fps = 0; try { store.set("tema", JSON.stringify(T)); } catch (_) {} }   // rimuove il vecchio tetto predefinito a 60 che su schermi a 60 Hz tagliava fotogrammi per jitter di V-Sync
@@ -4714,7 +4940,7 @@ function applicaTema() {
     b.toggle("noAva", bv === 0);
     if (bv !== 0) {
       if (bv === 1) b.add("chat-full");
-      const NU = ["orbe", "anello", "cubo", "sinapsi"], pref = store.get("avatar") || "alisa", corr = document.body.dataset.avatar;
+      const NU = AVA_NU, pref = store.get("avatar_minimal") || store.get("avatar") || "alisa", corr = document.body.dataset.avatar;
       if (!NU.includes(corr) && typeof usaAvatar === "function") { window._avaPrimaMinimal = true; usaAvatar(NU.includes(pref) ? pref : "orbe", true); }
     }
   } else if (window._avaPrimaMinimal && typeof usaAvatar === "function") { window._avaPrimaMinimal = false; usaAvatar(store.get("avatar") || "alisa", true); }
@@ -4745,7 +4971,6 @@ const SCHEMA = [
   ["POP-UP DI STATO", [["showHud", "check", "Mostra il pop-up"], ["hudDet", "check", "Riga del dettaglio"], ["hudEng", "check", "Riga delle schede in uso"]]],
   ["CHAT E AVATAR", [["showLog", "check", "Cronologia dei messaggi"], ["showAvatar", "check", "Mostra l'avatar (spegni per solo chat)"],
                      ["showStats", "check", "Dati sotto le risposte (token, velocità, tempo, modello)"], ["showThink", "check", "Mostra il ragionamento (comprimibile)"]]],
-  ["PRESTAZIONI", [["leggera", "check", "Modalità leggera (PC lento: meno effetti e animazioni)"]]],
   ["MOSTRA / NASCONDI", [["showL", "check", "Pannello sinistro (IA e sistemi)"], ["showR", "check", "Pannello destro (casa e telecamere)"], ["showChips", "check", "Domande rapide"],
                          ["showReactor", "check", "Reattore"], ["showClock", "check", "Orologio"], ["showSub", "check", "Sottotitoli"],
                          ["subMode", "select", "Sottotitoli: quando", [["auto", "Solo se la chat non si vede (consigliato)"], ["sempre", "Sempre"]]]]],
@@ -4753,31 +4978,28 @@ const SCHEMA = [
 function disegnaConfig() {
   const perm = STILI_UI[stileCorr()].perm, okLay = STILI_UI[stileCorr()].layouts;   // ogni stile mostra solo le opzioni che hanno senso per lui
   const schema = perm ? SCHEMA.map(([g, items]) => [g, perm[g] === "*" ? items : items.filter(it => (perm[g] || []).includes(it[0]))]).filter(([, items]) => items.length) : SCHEMA;
-  $("cfg-body").innerHTML = `<div class="cfg-g">STILE DELL'INTERFACCIA</div>` + htmlStili() + (perm ? `<div class="avhelp">Con lo stile ${STILI_UI[stileCorr()].nome} vedi solo le opzioni adatte. Passa a «Completo» per averle tutte.</div>` : "") + schema.map(([g, items]) => `<div class="cfg-g">${g}</div>` + items.map(([k, tipo, et, mn, mx]) => tipo === "select" ?
+  let aperti = ["COLORI"]; try { const a = JSON.parse(store.get("cfg_aperti")); if (Array.isArray(a)) aperti = a; } catch (_) {}   // gruppi chiusi di partenza: si apre solo ciò che serve, e si ricorda
+  $("cfg-body").innerHTML = `<div class="cfg-g">STILE DELL'INTERFACCIA</div>` + htmlStili() + (perm ? `<div class="avhelp">Con lo stile ${STILI_UI[stileCorr()].nome} vedi solo le opzioni adatte. Passa a «Completo» per averle tutte.</div>` : "") + schema.map(([g, items]) => `<details class="cfg-sez" data-g="${g}" ${aperti.includes(g) ? "open" : ""}><summary class="cfg-g">${g}</summary>` + items.map(([k, tipo, et, mn, mx]) => tipo === "select" ?
     `<div class="cfg-r"><label>${et}</label><select data-k="${k}" style="flex:1;min-width:0;padding:6px;background:#04101a;color:var(--text);border:1px solid var(--line);border-radius:6px">${(k === "layout" ? mn.filter(([v]) => okLay.includes(v)) : mn).map(([v, n]) => `<option value="${v}" ${T[k] === v ? "selected" : ""}>${n}</option>`).join("")}</select></div>` : tipo === "color" ?
     `<div class="cfg-r"><label>${et}</label><input type="color" data-k="${k}" value="${T[k]}"></div>` : tipo === "check" ?
     `<div class="cfg-r"><label>${et}</label><input type="checkbox" data-k="${k}" ${T[k] ? "checked" : ""}></div>` :
-    `<div class="cfg-r"><label>${et}</label><input type="range" data-k="${k}" min="${mn}" max="${mx}" value="${T[k]}"><output>${T[k]}</output></div>`).join("")).join("");
+    `<div class="cfg-r"><label>${et}</label><input type="range" data-k="${k}" min="${mn}" max="${mx}" value="${T[k]}"><output>${T[k]}</output></div>`).join("") + `</details>`).join("");
   if (["127.0.0.1", "localhost"].includes(location.hostname)) $("cfg-body").insertAdjacentHTML("beforeend", '<div class="cfg-g">CONFIGURAZIONE GUIDATA</div><div class="cfg-r"><a href="/wizard" style="color:var(--c)">Rifai la procedura guidata (cervello, voce, Home Assistant…)</a></div>');
   bindStili($("cfg-body"));
+  $("cfg-body").querySelectorAll("details.cfg-sez").forEach(d => d.ontoggle = () => store.set("cfg_aperti", JSON.stringify([...$("cfg-body").querySelectorAll("details.cfg-sez[open]")].map(x => x.dataset.g))));
   $("cfg-body").querySelectorAll("input[data-k], select[data-k]").forEach(i => i.oninput = () => { const k = i.dataset.k; if (k === "layout") { cambiaLayout(i.value); return; }
-    T[k] = i.type === "checkbox" ? i.checked : i.type === "range" ? +i.value : i.value; if (k === "leggera") { T.leggeraScelta = true; T.perf = i.checked ? "leggera" : "normale"; }
-    if (i.type === "range") i.nextElementSibling.textContent = i.value;
+    T[k] = i.type === "checkbox" ? i.checked : i.type === "range" ? +i.value : i.value; if (i.type === "range") i.nextElementSibling.textContent = i.value;
     store.set("tema", JSON.stringify(T)); applicaTema(); });
 }
-$("cfg-btn").onclick = () => { $("cfg-win").classList.toggle("open"); disegnaConfig(); webSend({ type: "modelli" }); };
+$("cfg-btn").onclick = () => { $("cfg-win").classList.toggle("open"); disegnaConfig(); };
 function renderModelli(e) {
   if (e && e.lista) { RP.lista = e.lista; RP.attuale = e.attuale; if ($("rapide-menu")?.classList.contains("open") && RP.cur && !$("rp-mod")) rapideDisegna(); }
-  const b = $("cfg-body"); if (!b || !e.lista || !e.lista.length) return; b.querySelector("#cfg-mod")?.remove();
-  b.insertAdjacentHTML("afterbegin", `<div id="cfg-mod"><div class="cfg-g">CERVELLO LOCALE</div><div class="cfg-r"><label>Modello (Ollama)</label><select id="cfg-modsel" style="flex:1;min-width:0;padding:6px;background:#04101a;color:var(--text);border:1px solid var(--line);border-radius:6px">` +
-    e.lista.map(m => `<option ${m === e.attuale ? "selected" : ""}>${esc(m)}</option>`).join("") + `</select></div><div class="avhelp">Cambia al volo il modello che risponde (resta anche al prossimo avvio). Più grande = più bravo ma più lento.</div></div>`);
-  $("cfg-modsel").onchange = ev => webSend({ type: "imposta_modello", modello: ev.target.value });
 }
 /* ---------------- impostazioni rapide (⚙ accanto alla barra di scrittura, come nei principali chatbot) ---------------- */
 const RP = { cur: null, lista: [], attuale: "", err: "" };
 function rapideBtn() {
   let b = $("rapide-btn"); if (b) return b; const inp = $("input"); if (!inp) return null;
-  b = document.createElement("button"); b.id = "rapide-btn"; b.type = "button"; b.title = "Impostazioni rapide: ragionamento, creatività, modello, Claude, voce…"; b.setAttribute("aria-haspopup", "true"); b.innerHTML = '<span class="mi">⚙</span><span class="mn">Rapide</span>';
+  b = document.createElement("button"); b.id = "rapide-btn"; b.type = "button"; b.title = "Impostazioni rapide: ragionamento, creatività, contesto, modello"; b.setAttribute("aria-haspopup", "true"); b.innerHTML = '<span class="mi">⚙</span><span class="mn">Rapide</span>';
   b.onclick = ev => { ev.stopPropagation(); rapideMenu(); }; inp.parentNode.insertBefore(b, inp);
   const m = document.createElement("div"); m.id = "rapide-menu"; document.body.appendChild(m);
   document.addEventListener("click", e => { if (e.target.closest(".rg, .sb-rg")) { rapideMenu(true); return; } if (!m.contains(e.target) && !b.contains(e.target)) m.classList.remove("open"); });
@@ -4793,28 +5015,26 @@ async function rapideApplica(k, v) {
 function rapideToast(t) { const s = $("rapide-st"); if (!s) return; s.textContent = t + " ✓".repeat(t === "Applicato"); clearTimeout(rapideToast.t); rapideToast.t = setTimeout(() => { s.textContent = ""; }, 1800); }
 async function rapideMenu(forza) {
   const b = rapideBtn(), m = $("rapide-menu"); if (!b || !m) return; if (m.classList.contains("open") && !forza) { m.classList.remove("open"); return; }
-  m.classList.add("open"); m.innerHTML = '<h6>Impostazioni rapide</h6><div class="rp-l">Carico…</div>'; webSend({ type: "modelli" }); await rapideCarica(); rapideDisegna();
+  m.classList.add("open"); webSend({ type: "modelli" });
+  if (RP.cur) rapideDisegna();   // subito con gli ultimi valori noti; la lettura dal server (può richiedere qualche secondo) li aggiorna dopo
+  else { m.innerHTML = '<h6>Impostazioni rapide</h6><div class="rp-l">Carico…</div>'; const r = b.getBoundingClientRect(); m.style.left = Math.max(10, Math.min(r.left, innerWidth - m.offsetWidth - 10)) + "px"; m.style.top = Math.max(10, r.top - m.offsetHeight - 8) + "px"; }
+  await rapideCarica(); if (m.classList.contains("open")) rapideDisegna();
 }
 function rapideDisegna() {
   const m = $("rapide-menu"), c = RP.cur, seg = (k, opts, val) => `<div class="rp-seg" data-k="${k}">` + opts.map(([v, n]) => `<button type="button" data-v="${v}" class="${String(val) === String(v) ? "on" : ""}">${n}</button>`).join("") + `</div>`;
-  const cl = [...document.querySelectorAll("#claude-sw button[data-m]")], clOn = (cl.find(x => x.classList.contains("on")) || {}).dataset?.m;
   m.innerHTML = `<h6>Impostazioni rapide <span id="rapide-st"></span></h6>` +
     (c ? `<div class="rp-r"><label>Ragionamento <small>pensa prima di rispondere: più preciso, più lento</small></label>${seg("ragionamento", [["mai", "Mai"], ["auto", "Auto"], ["sempre", "Sempre"]], c.ragionamento)}</div>
       <div class="rp-r"><label>Creatività <small>bassa = precisa, alta = fantasiosa</small></label><div class="rp-rg"><input type="range" min="0" max="1.2" step=".1" value="${c.temperatura}" data-k="temperatura"><output>${c.temperatura}</output></div></div>
       <div class="rp-r"><label>Memoria di lavoro (contesto) <small>più grande = ricorda di più, usa più VRAM</small></label>${seg("contesto", [[4096, "4k"], [8192, "8k"], [16384, "16k"], [32768, "32k"]], c.contesto)}</div>` : `<div class="rp-l">${esc(RP.err || "Non disponibile.")}</div>`) +
     (RP.lista.length ? `<div class="rp-r"><label>Modello <small>quello che risponde ora</small></label><select id="rp-mod">${RP.lista.map(x => `<option ${x === RP.attuale ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div>` : "") +
-    (cl.length ? `<div class="rp-r"><label>IA esterna <small>quando può essere usato</small></label><div class="rp-seg" id="rp-claude">${cl.map(x => `<button type="button" data-m="${x.dataset.m}" class="${x.dataset.m === clOn ? "on" : ""}">${x.textContent}</button>`).join("")}</div></div>` : "") +
-    `<div class="rp-r"><label>Risposte a voce</label>${seg("voce", [[1, "Sì"], [0, "No"]], speak ? 1 : 0)}</div>
-     <div class="rp-r"><label>Mostra sotto le risposte</label><div class="rp-seg" id="rp-vis"><button type="button" data-t="showStats" class="${T.showStats !== false ? "on" : ""}">Dati</button><button type="button" data-t="showThink" class="${T.showThink !== false ? "on" : ""}">Ragionamento</button></div></div>
-     <div class="rp-r"><label>Stile dell'interfaccia</label>${seg("stile", Object.entries(STILI_UI).map(([id, s]) => [id, s.nome]), stileCorr())}</div>
+    `<div class="rp-r"><label>Mostra sotto le risposte</label><div class="rp-seg" id="rp-vis"><button type="button" data-t="showStats" class="${T.showStats !== false ? "on" : ""}">Dati</button><button type="button" data-t="showThink" class="${T.showThink !== false ? "on" : ""}">Ragionamento</button></div></div>
      <div class="rp-f"><button type="button" id="rp-tutte">⚙ Tutte le impostazioni…</button></div>`;
   const r = $("rapide-btn").getBoundingClientRect(), h = m.offsetHeight; m.style.left = Math.max(10, Math.min(r.left, innerWidth - m.offsetWidth - 10)) + "px"; m.style.top = Math.max(10, r.top - h - 8) + "px";
   m.querySelectorAll(".rp-seg[data-k] button").forEach(x => x.onclick = () => { const k = x.parentNode.dataset.k, v = x.dataset.v;
-    if (k === "voce") { if ((v === "1") !== speak) $("spk").click(); } else if (k === "stile") { setStile(v); } else rapideApplica(k, k === "contesto" ? +v : v);
+    rapideApplica(k, k === "contesto" ? +v : v);
     x.parentNode.querySelectorAll("button").forEach(y => y.classList.toggle("on", y === x)); });
   m.querySelectorAll('input[data-k="temperatura"]').forEach(i => { i.oninput = () => { i.nextElementSibling.textContent = i.value; }; i.onchange = () => rapideApplica("temperatura", +i.value); });
   if ($("rp-mod")) $("rp-mod").onchange = ev => { webSend({ type: "imposta_modello", modello: ev.target.value }); rapideToast("Applicato"); };
-  $("rp-claude")?.querySelectorAll("button").forEach(x => x.onclick = () => { cl.find(y => y.dataset.m === x.dataset.m).click(); $("rp-claude").querySelectorAll("button").forEach(y => y.classList.toggle("on", y === x)); });
   $("rp-vis").querySelectorAll("button").forEach(x => x.onclick = () => { T[x.dataset.t] = T[x.dataset.t] === false; store.set("tema", JSON.stringify(T)); x.classList.toggle("on", T[x.dataset.t] !== false); });
   $("rp-tutte").onclick = () => { m.classList.remove("open"); impApri(); };
 }
@@ -4822,19 +5042,19 @@ setTimeout(rapideBtn, 800);
 /* ---- tasti dell'intestazione riordinabili uno per uno: apri il lucchetto DISPOSIZIONE, trascina un tasto e lascialo prima o dopo un altro; l'ordine resta salvato ---- */
 (function ordineTasti() {
   const KEY = "ordine_intestazione", hdr = document.querySelector("header"); if (!hdr) return;
-  const fisso = el => el.classList.contains("brand") || el.classList.contains("hline") || el.classList.contains("leds") || el.id === "mini-ctrl";
+  const fisso = el => el.classList.contains("hline") || el.id === "mini-ctrl";
   const movibili = () => [...hdr.children].filter(el => el.id && !fisso(el)), edit = () => document.body.classList.contains("pn-edit");
   const leggi = () => { try { const a = JSON.parse(localStorage.getItem(KEY) || "[]"); return Array.isArray(a) ? a : []; } catch (_) { return []; } };
   const salva = a => { try { if (a) localStorage.setItem(KEY, JSON.stringify(a)); else localStorage.removeItem(KEY); } catch (_) {} };
   function sequenza() {   // l'ordine salvato, più i tasti nuovi inseriti dopo il loro vicino originale
-    const dom = movibili().map(e => e.id), seq = leggi().filter(id => dom.includes(id));
+    const pres = movibili().map(e => e.id), dom = [...["clock", "who", "leds"].filter(id => pres.includes(id)), ...pres.filter(id => !["clock", "who", "leds", "brand"].includes(id)), ...(pres.includes("brand") ? ["brand"] : [])], seq = leggi().filter(id => dom.includes(id));   // di partenza: orologio e nome a sinistra, logo a destra
     dom.forEach((id, i) => { if (!seq.includes(id)) seq.splice((i ? seq.indexOf(dom[i - 1]) : -1) + 1, 0, id); }); return seq;
   }
   function applica() {
     const who = document.getElementById("who"), clock = document.getElementById("clock");   // il nome utente sta sotto l'orologio, a meno che non lo si sia spostato tra i tasti
-    if (who && clock) { const lib = leggi().includes("who"); if (lib && who.parentNode !== hdr) hdr.appendChild(who); else if (!lib && who.parentNode !== clock && !drag) clock.appendChild(who); }
+    if (who && clock) { const cl = document.body.classList, lib = leggi().includes("who") || cl.contains("noClock") || cl.contains("orologio-via"); if (lib && who.parentNode !== hdr) hdr.appendChild(who); else if (!lib && who.parentNode !== clock && !drag) clock.appendChild(who); }
     const seq = sequenza(); let ult = -1;
-    for (const el of hdr.children) { if (el.classList.contains("brand")) el.style.order = -30; else if (el.classList.contains("hline")) el.style.order = -20; else if (el.classList.contains("leds")) el.style.order = -10; else if (el.id === "mini-ctrl") el.style.order = 9999;
+    for (const el of hdr.children) { if (el.classList.contains("hline")) el.style.order = -20; else if (el.id === "mini-ctrl") el.style.order = 9999;
       else if (el.id) { const i = seq.indexOf(el.id); if (i >= 0) { el.style.order = i; ult = i; } } else el.style.order = Math.max(ult, 0); }
   }
   const bers = e => { let n = e.target; while (n && n.parentNode !== hdr) n = n.parentNode; return n && movibili().includes(n) ? n : null; }, prima = (t, e) => { const r = t.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; };
@@ -4854,31 +5074,62 @@ setTimeout(rapideBtn, 800);
     else { if (tool) tool.style.display = "none"; const pt = document.getElementById("pn-tool"); if (pt) pt.style.top = ""; }
   }
   new MutationObserver(() => { applica(); stato(); }).observe(hdr, { childList: true });
-  new MutationObserver(stato).observe(document.body, { attributes: true, attributeFilter: ["class"] }); setInterval(() => { if (edit()) stato(); }, 600); addEventListener("resize", stato);
+  new MutationObserver(() => { applica(); stato(); }).observe(document.body, { attributes: true, attributeFilter: ["class"] }); setInterval(() => { if (edit()) stato(); }, 600); addEventListener("resize", stato);
   applica(); stato(); setTimeout(applica, 1500);
 })();
-/* ---- nome dell'utente sotto data e ora: clic = menu del profilo (le mie cose, cambia utente, esci) ---- */
+/* ---- nome dell'utente sotto data e ora: clic = menu unico (profilo + tasti non fissati in barra). Con 📌 un tasto si fissa in barra o torna nel menu; finché è attivo resta comunque visibile ---- */
 (function profilo() {
-  const who = $("who"), clock = $("clock"); if (!who || !clock) return; clock.appendChild(who); who.setAttribute("role", "button"); who.tabIndex = 0; who.title = "Stai parlando come " + who.textContent + " — clic per il tuo profilo";
+  const who = $("who"), clock = $("clock"), hdr = document.querySelector("header"); if (!who || !clock || !hdr) return; clock.appendChild(who); who.setAttribute("role", "button"); who.tabIndex = 0; who.title = "Stai parlando come " + who.textContent + " — clic per il menu";
   const m = document.createElement("div"); m.id = "who-menu"; document.body.appendChild(m);
+  const KEY = "tasti_barra", BASE = ["legion-btn", "lay-btn", "ava-sw", "voce-btn", "muto-btn", "pl-btn", "fm-btn", "power-btn"], FUORI = { "legion-btn": "sis", "ava-btn": "vista", "term-btn": "str", "acc-btn": "prof" }, NOMI = { "pl-btn": "Player e radio", "fm-btn": "File e foto", "legion-btn": "Ultra Istinto", "ava-btn": "Scegli avatar", "ava-sw": "Avatar successivo", "term-btn": "Terminale", "acc-btn": "Il mio account", "hey-btn": "Hey Alisa", "pn-btn": "Disposizione", "lay-btn": "Layout" };
+  const PEZZI = [["brand", "AlisAI (logo)"], ["leds", "Spie Server, PC, Casa"], ["clock", "Data e ora"]], VIA = "pezzi_nascosti", nascosti = () => { try { const a = JSON.parse(localStorage.getItem(VIA)); return Array.isArray(a) ? a : []; } catch (_) { return []; } };
+  const SEZ = [["prof", "Profilo"], ["vista", "Vista"], ["str", "Strumenti"], ["aud", "Audio"], ["sis", "Sistema"]];
+  try { if (!localStorage.getItem("tasti_barra_v2")) { const a = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(a)) localStorage.setItem(KEY, JSON.stringify([...new Set([...a, "lay-btn", "ava-sw"])])); localStorage.setItem("tasti_barra_v2", "1"); } } catch (_) {}
+  try { if (!localStorage.getItem("tasti_barra_v4")) { const a = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(a)) localStorage.setItem(KEY, JSON.stringify([...new Set([...a, "power-btn"])])); localStorage.setItem("tasti_barra_v4", "1"); } } catch (_) {}   // STAND BY sempre a portata: prima compariva solo mentre dormiva e spariva al risveglio
+  try { if (!localStorage.getItem("tasti_barra_v3")) { const a = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(a)) localStorage.setItem(KEY, JSON.stringify([...new Set([...a, "pl-btn", "fm-btn"])])); localStorage.setItem("tasti_barra_v3", "1"); } } catch (_) {}
+  const fissati = () => { try { const a = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(a) ? a : BASE; } catch (_) { return BASE; } };
+  const gestiti = () => [...hdr.querySelectorAll(":scope > .hb:not(#ai-btn)"), ...Object.keys(FUORI).map(id => $(id))].filter((e, i, a) => e && a.indexOf(e) === i);
+  const attivo = el => el.classList.contains("on") || el.classList.contains("attivo");
+  function barra() { const p = fissati(); for (const el of gestiti()) el.classList.toggle("hb-via", !p.includes(el.id) && !attivo(el)); document.body.classList.toggle("voce-in-barra", p.includes("voce-btn")); const n = nascosti(); for (const [id] of PEZZI) if ($(id)) $(id).classList.toggle("hb-via", n.includes(id)); document.body.classList.toggle("orologio-via", n.includes("clock")); }   // VOCE in barra rende inutile il doppione accanto alla scrittura
+  const usabile = el => { const via = el.classList.contains("hb-via"); el.classList.remove("hb-via"); const ok = getComputedStyle(el).display !== "none"; if (via) el.classList.add("hb-via"); return ok; };   // rispetta stile, schermo e permessi
+  const nome = el => { if (NOMI[el.id]) return NOMI[el.id]; const s = ((el.querySelector("span") || el).textContent || "").trim(); return s ? s[0] + s.slice(1).toLowerCase() : el.id; };
+  const icona = el => { const v = el.querySelector("svg"); return v ? v.outerHTML.replace(/\sid="[^"]*"/g, "") : "<i>✦</i>"; };
+  const tasto = (el, p) => `<div class="wt ${attivo(el) ? "acceso" : ""}"><button type="button" class="wb" data-go="${el.id}">${icona(el)}<span>${esc(nome(el))}</span></button><button type="button" class="wp ${p.includes(el.id) ? "on" : ""}" data-pin="${el.id}" aria-pressed="${p.includes(el.id)}" title="${p.includes(el.id) ? "Togli dalla barra" : "Fissa in barra"}" aria-label="${p.includes(el.id) ? "Togli dalla barra" : "Fissa in barra"}: ${esc(nome(el))}">📌</button></div>`;
+  const CLASSICHE = ["imp-btn", "cfg-btn", "pl-btn", "fm-btn", "acc-btn"], classica = (b, id, ico, t, p) => usabile($(b)) ? tasto($(b), p) : riga(id, ico, t);   // voci sempre presenti; dove il tasto non c'è (telefono) resta la voce semplice
+  const riga = (id, ico, t) => `<div class="wt"><button type="button" class="wb" id="${id}"><i>${ico}</i><span>${t}</span></button></div>`;
   const chiudi = () => m.classList.remove("open"), tel = /Mobile/i.test(navigator.userAgent), ruolo = store.get("admin") ? "Proprietario" : (utente ? "Utente" : "Ospite");
-  const voce = (id, ico, t, sub) => `<button type="button" id="${id}"><span class="wi">${ico}</span><b>${t}</b>${sub ? `<small>${sub}</small>` : ""}</button>`;
-  function apri() {
-    if (m.classList.contains("open")) return chiudi();
+  function disegna() {
+    const p = fissati(), tutti = gestiti().filter(usabile), gr = el => FUORI[el.id] || el.dataset.g || "str";
     m.innerHTML = `<div class="wh"><span class="wa">👤</span><div><b>${esc(utente || "Ospite")}</b><small>${ruolo} · ${tel ? "telefono" : "computer"}</small></div></div>` +
-      voce("w-conv", "💬", "Le mie conversazioni", "elenco e cartelle") + voce("w-mente", "🧠", "La mia memoria", "cosa ricorda di te, da correggere") + voce("w-acc", "🔑", "Il mio account", "collegamenti e accessi") + voce("w-imp", "⚙", "Impostazioni", "tutte le opzioni") +
-      `<div class="ws"></div>` + voce("w-cambia", "🔄", "Cambia utente", "scrivi un altro nome su questo dispositivo") + voce("w-esci", "🚪", "Esci da questo dispositivo", "dimentica l'accesso");
-    m.classList.add("open"); const r = who.getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8)) + "px"; m.style.top = (r.bottom + 6) + "px";
+      `<div class="wg wf">${classica("imp-btn", "w-imp", "⚙", "Impostazioni", p)}${usabile($("cfg-btn")) ? tasto($("cfg-btn"), p) : ""}${riga("w-ai", "📞", chiamataAttiva() ? "Termina la chiamata con l'altra IA" : "Chiamata con un'altra IA")}${riga("w-conv", "💬", "Conversazioni")}${riga("w-mente", "🧠", "La mia memoria")}${riga("w-att", "✅", "Cosa aspetta te")}${window.Costi && Costi.owner() ? riga("w-costi", "💶", "Budget e costi") : ""}${tasto($("pl-btn"), p)}${tasto($("fm-btn"), p)}${innerWidth > 700 ? riga("w-cerv", "🕸", "Cervello") : ""}${classica("acc-btn", "w-acct", "🔑", "Il mio account", p)}</div>` +
+      `<div class="ws"></div><div class="wnota">📌 = mostra anche in barra, in alto</div>` +
+      SEZ.map(([g, t]) => { const qui = tutti.filter(el => gr(el) === g && !CLASSICHE.includes(el.id)).map(el => tasto(el, p)).join(""); return qui ? `<h6>${t}</h6><div class="wg">${qui}</div>` : ""; }).join("") +
+      `<h6>In barra</h6><div class="wg">${PEZZI.map(([id, t]) => `<div class="wt"><span class="wb"><span>${t}</span></span><button type="button" class="wp ${nascosti().includes(id) ? "" : "on"}" data-vedi="${id}" aria-pressed="${!nascosti().includes(id)}" aria-label="Mostra o togli: ${t}" title="${nascosti().includes(id) ? "Rimetti in barra" : "Togli dalla barra"}">👁</button></div>`).join("")}</div>` +
+      `<div class="ws"></div><div class="wg">${riga("w-cambia", "🔄", "Cambia utente")}${riga("w-esci", "🚪", "Esci da qui")}${riga("w-base", "↺", "Tasti predefiniti")}</div>`;
+    m.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { chiudi(); $(b.dataset.go).click(); });
+    m.querySelectorAll("[data-pin]").forEach(b => b.onclick = () => { const a = fissati().filter(x => x !== b.dataset.pin); if (b.getAttribute("aria-pressed") !== "true") a.push(b.dataset.pin); try { localStorage.setItem(KEY, JSON.stringify(a)); } catch (_) {} barra(); disegna(); posiziona(); });
+    m.querySelectorAll("[data-vedi]").forEach(b => b.onclick = () => { const a = nascosti().filter(x => x !== b.dataset.vedi); if (b.getAttribute("aria-pressed") === "true") a.push(b.dataset.vedi); try { localStorage.setItem(VIA, JSON.stringify(a)); } catch (_) {} barra(); disegna(); posiziona(); });
+    const voci = { "w-imp": () => impApri(), "w-cerv": () => cambiaLayout("sinapsi"), "w-acct": () => $("acc-btn").click(), "w-att": () => window.Attese && Attese.apri(), "w-costi": () => window.Costi && Costi.apri() };
+    for (const [id, fa] of Object.entries(voci)) if ($(id)) $(id).onclick = () => { chiudi(); fa(); };
+    $("w-ai").onclick = () => { chiudi(); if (window.chiamataAI) chiamataAI(); };
     $("w-conv").onclick = () => { chiudi(); ($("cv-menu") || $("cv-bar")).click(); };
     $("w-mente").onclick = () => { chiudi(); impApri("Mente"); };
-    $("w-acc").onclick = () => { chiudi(); const b = $("acc-btn"); if (b) b.click(); else impApri(); };
-    $("w-imp").onclick = () => { chiudi(); impApri(); };
     $("w-cambia").onclick = () => { const n = (prompt("Con quale nome vuoi usare AlisAI su questo dispositivo?", utente || "") || "").trim(); if (n && n !== utente) { store.set("utente", n); location.reload(); } else chiudi(); };
     $("w-esci").onclick = () => { if (confirm("Uscire da questo dispositivo? Servirà di nuovo l'accesso per rientrare.")) { store.set("token", ""); store.set("admin", ""); store.set("utente", ""); location.reload(); } };
+    $("w-base").onclick = () => { try { localStorage.removeItem(KEY); localStorage.removeItem(VIA); } catch (_) {} barra(); disegna(); posiziona(); };
   }
+  function posiziona() { const r = who.getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8)) + "px"; m.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 8)) + "px"; }
+  function apri() { if (m.classList.contains("open")) return chiudi(); disegna(); m.classList.add("open"); posiziona(); }
   who.onclick = ev => { ev.stopPropagation(); apri(); }; who.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); apri(); } };
   document.addEventListener("click", e => { if (!m.contains(e.target) && !who.contains(e.target)) chiudi(); }); document.addEventListener("keydown", e => { if (e.key === "Escape") chiudi(); });
+  new MutationObserver(barra).observe(hdr, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] }); barra();   // i tasti aggiunti dopo (Disposizione, Toolkit…) e quelli che si accendono
 })();
+{ const vai = (id, fa, t) => { const e = $(id); if (e) { e.style.cursor = "pointer"; e.title = t; e.onclick = fa; } };   // chi mostra uno stato porta dove si cambia
+  vai("l-srv", () => $("it-btn").click(), "Stato del server: apre gli strumenti tecnici"); vai("l-pc", () => impApri("Computer di casa"), "Il computer di casa: apre le sue impostazioni"); vai("l-ha", () => impApri("Casa"), "La casa: apre le impostazioni di Home Assistant"); }
+$("kpi").addEventListener("click", e => { const k = e.target.closest(".k"); if (!k) return; const t = (k.querySelector("small") || {}).textContent || "", c = /meteo/i.test(t) ? "meteo" : /^casa/i.test(t) ? "casa" : /cpu|rtx|gtx|xeon|scheda|gpu/i.test(t) ? "mod" : "ia"; if (c === "ia") iaMenu(true); else if (c === "mod") impApri("Modelli"); else if (c === "casa") impApri("Casa"); else { $("input").value = "Che tempo fa domani?"; $("input").focus(); } });
+function apriPlayer() { if (!window.AlisaPlayer) return; AlisaPlayer.mostra(); if (!$("mp").classList.contains("list")) $("mp-ls").click(); }   // lo riapre anche se era nascosto o ridotto
+if ($("cv-bar") && $("ava-tools")) $("cv-bar").appendChild($("ava-tools"));   // − + 💬 dentro la riga della conversazione: prima le stavano sopra e coprivano la scritta
+$("pl-btn").onclick = apriPlayer; $("fm-btn").onclick = () => { if (window.FileManager) FileManager.apri(); };
 $("cfg-x").onclick = () => $("cfg-win").classList.remove("open");
 $("cfg-reset").onclick = () => { if (confirm("Ripristinare colori, dimensioni e posizioni originali?")) { T = { ...TEMA0 }; store.set("tema", "{}"); applicaTema(); disegnaConfig(); } };
 applicaTema();
@@ -4905,8 +5156,9 @@ addEventListener("resize", () => {   // rimpicciolita -> mini; in mini, se viene
   }, 600);
 });
 $("mini-btn").onclick = () => setModo("mini");
-function notteSpia() { const b = $("notte-btn"), nt = lastTel.notte; if (!b) return; b.classList.toggle("on", !!nt); const sp = b.querySelector("span"); if (sp) sp.textContent = nt ? "NOTTE · LAVORA" : "NOTTE"; }
-$("notte-btn").onclick = () => impApri("Palestra");
+["keydown", "pointerdown"].forEach(ev => addEventListener(ev, () => { F.tocco = performance.now(); }, { passive: true }));
+function notteSpia() { const b = $("notte-btn"), nt = lastTel.notte; document.body.classList.toggle("sogna", !!nt); if (!b) return; b.classList.toggle("on", !!nt); const sp = b.querySelector("span"); if (sp) sp.textContent = nt ? "SOGNO · LAVORA" : "SOGNO"; }
+$("notte-btn").onclick = () => impApri("Sogno REM");
 $("mini-exit").onclick = () => setModo("classico");
 function appliciFinestra() { $("pin").classList.toggle("on", fissa); $("opac").value = store.get("opac") || 100;
   const op = +(store.get("opac") || 100);   // la trasparenza si applica solo se l'hai abbassata tu (sotto 100%)
@@ -4922,7 +5174,9 @@ connect();
 <script src="/audio.js?v=__BUILD__"></script>
 <script src="/dialogo.js?v=__BUILD__"></script>
 <script src="/revisione.js?v=__BUILD__"></script>
+<script src="/sogno.js?v=__BUILD__"></script>
 <script src="/palestra.js?v=__BUILD__"></script>
+<script src="/permessi.js?v=__BUILD__"></script>
 <script src="/wiki.js?v=__BUILD__"></script>
 <script src="/widget.js?v=__BUILD__"></script>
 <script src="/componenti.js?v=__BUILD__"></script>
@@ -4934,5 +5188,20 @@ connect();
 <script src="/mcp.js?v=__BUILD__"></script>
 <script src="/player.js?v=__BUILD__"></script>
 <script src="/filemanager.js?v=__BUILD__"></script>
+<script src="/attese.js?v=__BUILD__"></script>
+<script src="/costi.js?v=__BUILD__"></script>
+<script>
+/* telefono: tastiera aperta = classe kb-open e altezza reale (--vvh); il campo che prende il fuoco scorre al centro */
+(function () { /* telefono: se la WebView rimpicciolisce la pagina (layout molto più largo dello schermo), riporta il viewport alla larghezza vera */
+  /* telefono (UA "Mobile"): in verticale il layout è largo 412 px e il telefono lo ingrandisce a tutto schermo, senza pizzicare; in orizzontale 860 px. Così non dipende da come la WebView dichiara schermo e densità. */
+  const fix = () => { const m = document.querySelector('meta[name=viewport]'); if (!m || !/Mobile/i.test(navigator.userAgent)) return; const w = innerHeight >= innerWidth ? 412 : 860; m.content = "width=" + w + ", initial-scale=1, minimum-scale=1, viewport-fit=cover"; };
+  fix(); addEventListener("load", fix); addEventListener("orientationchange", () => setTimeout(fix, 300)); if (screen.orientation) screen.orientation.addEventListener("change", () => setTimeout(fix, 300));
+})();
+(function () { const vv = window.visualViewport; if (!vv) return; const b = document.body;
+  const ap = () => { const kb = window.innerHeight - vv.height > 120; document.documentElement.style.setProperty("--vvh", vv.height + "px"); b.classList.toggle("kb-open", kb); };
+  vv.addEventListener("resize", ap); vv.addEventListener("scroll", () => { if (b.classList.contains("kb-open") && vv.offsetTop) window.scrollTo(0, 0); });
+  document.addEventListener("focusin", e => { const t = e.target; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && matchMedia("(max-width: 760px)").matches) setTimeout(() => { try { t.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (_) {} }, 320); });
+})();
+</script>
 </body>
 </html>

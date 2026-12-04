@@ -20,7 +20,7 @@
     catch (_) { c.innerHTML = '<h3>Wiki</h3><div class="avhelp">Non riesco a leggere questa pagina (serve l\'accesso da proprietario).</div>'; return; }
     const lav = d.lavoro || {}, dt = t => new Date(t * 1000).toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit", year: "2-digit" });
     const perArg = {}; d.pagine.forEach(p => (perArg[p.argomento] = perArg[p.argomento] || []).push(p));
-    c.innerHTML = `<h3>Wiki · il tuo second brain</h3>
+    c.innerHTML = `<h3>Appunti · il tuo second brain</h3>
     <div class="avhelp">Una cartella di file di testo che puoi aprire anche con un editor (<code>dati/wiki</code> sul server). Tu (o Alisa, se le dici «annota…») metti gli appunti <b>così come sono</b>; ${d.impostazioni.attiva ? `ogni notte alle ${esc(d.impostazioni.ora)}` : "quando premi «Ordina adesso»"} Alisa li legge, li riordina in pagine per argomento con un «in breve», e tiene gli indici e un diario. Per cercare parte dagli indici e apre solo le pagine giuste. Niente si perde: le pagine cambiate lasciano una copia, quelle tolte vanno nel cestino, e i dati riservati (IBAN, carte, password) non vengono mai salvati.</div>
     <div class="cfg-g">AGGIUNGI UN APPUNTO</div>
     <input type="text" id="wk-tit" placeholder="Titolo (facoltativo)" class="wk-t" style="min-height:0;margin-bottom:6px">

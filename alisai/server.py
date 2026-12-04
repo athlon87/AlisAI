@@ -26,6 +26,14 @@ log = logging.getLogger("server")
 WEB = Path(__file__).parent / "web"
 
 
+def _solo_proprietario(f) -> None:
+    """File dei segreti: leggibili solo dal proprietario (Linux/Mac; su Windows vale l'ACL della cartella)."""
+    try:
+        os.chmod(f, 0o600)
+    except OSError:
+        pass
+
+
 def get_token() -> str:
     tok = os.environ.get("ALISAI_TOKEN", "").strip()
     if tok:
@@ -33,6 +41,7 @@ def get_token() -> str:
     f = DATA / "token.txt"
     if not f.exists():
         f.write_text(secrets.token_urlsafe(24), encoding="utf-8")
+        _solo_proprietario(f)
         log.warning("Creato un nuovo token di accesso in %s", f)
     return f.read_text(encoding="utf-8").strip()
 
@@ -45,6 +54,7 @@ def get_admin_token() -> str:
     f = DATA / "token_admin.txt"
     if not f.exists():
         f.write_text(secrets.token_urlsafe(32), encoding="utf-8")
+        _solo_proprietario(f)
         log.warning("Creato il token amministratore in %s", f)
     return f.read_text(encoding="utf-8").strip()
 
@@ -57,6 +67,7 @@ def get_n8n_token() -> str:
     f = DATA / "token_n8n.txt"
     if not f.exists():
         f.write_text(secrets.token_urlsafe(32), encoding="utf-8")
+        _solo_proprietario(f)
         log.warning("Creato il token del webhook n8n in %s", f)
     return f.read_text(encoding="utf-8").strip()
 
@@ -69,6 +80,8 @@ ADMIN_TOKEN = get_admin_token()
 N8N_TOKEN = get_n8n_token()
 core = Core(cfg)
 app = FastAPI(title="AlisAI", docs_url=None, redoc_url=None)
+from alisai import xiaozhi as _xiaozhi  # noqa: E402
+_xiaozhi.registra(app, core, TOKEN, cfg)   # dispositivo XiaoZhi: spento finché xiaozhi.attivo non è true
 
 
 from fastapi.staticfiles import StaticFiles  # noqa: E402
@@ -106,6 +119,39 @@ def _ok(token: str | None) -> bool:
 
 def _build() -> str:
     return str(int((WEB / "index.html").stat().st_mtime))
+
+
+_401_recenti: dict[str, list[float]] = {}
+
+
+@app.middleware("http")
+async def _difese_http(request: Request, call_next):
+    """Difese per tutte le richieste: (1) CSRF: le richieste che cambiano qualcosa devono arrivare dalla pagina di AlisAI stessa
+    (un altro sito aperto nel browser non puo' usare le pagine di configurazione solo-locali); (2) intestazioni di sicurezza di base."""
+    from fastapi.responses import JSONResponse
+
+    from alisai import accesso
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and not accesso.origine_ok(
+            request.headers.get("origin", ""), request.headers.get("host", ""), request.headers.get("x-forwarded-host", "")):
+        log.warning("richiesta %s %s rifiutata: Origin non coincide", request.method, request.url.path)
+        return JSONResponse({"detail": "origine non consentita"}, status_code=403)
+    # freno alla forza bruta sul token: troppe risposte 401 dallo stesso chiamante in un minuto -> si aspetta (la chiave e' lunga 192 bit: e' una difesa in piu')
+    import time
+    chi = request.headers.get("cf-connecting-ip") or (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (request.client.host if request.client else "")
+    ora = time.time()
+    fall = _401_recenti.setdefault(chi, [])
+    fall[:] = [x for x in fall if ora - x < 60]
+    if len(fall) >= 40:
+        return JSONResponse({"detail": "troppi tentativi: riprova tra un minuto"}, status_code=429)
+    r = await call_next(request)
+    if r.status_code == 401:
+        fall.append(ora)
+        if len(_401_recenti) > 2000:
+            _401_recenti.clear()
+    r.headers.setdefault("X-Content-Type-Options", "nosniff")
+    r.headers.setdefault("Referrer-Policy", "no-referrer")   # il token puo' stare nell'indirizzo: non deve finire nel Referer
+    r.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    return r
 
 
 @app.get("/")
@@ -332,7 +378,7 @@ async def wizard_info(request: Request):
     from alisai import autoconfig
     hw = await asyncio.to_thread(autoconfig.rileva_hw)   # Windows, Mac, Linux o server in Docker/Unraid
     gpus, altre = hw["gpu"], hw["gpu_altre"]
-    attuale = {"nome": cfg.get("nome_utente", ""), "citta": cfg.get("citta", ""), "personalita": cfg.get("personalita", "stark"),
+    attuale = {"nome": cfg.get("nome_utente", ""), "citta": cfg.get("citta", ""), "personalita": cfg.get("personalita", "brillante"),
                "ha_url": cfg.get_path("home_assistant.url", ""), "modello": cfg.get_path("cervello.ollama_server_modello", ""),
                "voce": cfg.get_path("voce.kokoro_voce", ""), "configurato": (DATA / "utente.json").exists()}
     v = Path(DATA / "kokoro" / "kokoro-v1.0.onnx")
@@ -474,12 +520,19 @@ DISCORD_BOT = {
               {"id": "utente_id", "etichetta": "Il tuo ID utente Discord", "segreto": False, "impostato": False, "valore": ""}]}
 
 
+N8N_WIZARD = {
+    "id": "n8n", "nome": "n8n (flussi di lavoro)", "icona": "🔗", "link": "https://docs.n8n.io/hosting/",
+    "aiuto": "Facoltativo: se hai già n8n, Alisa può lanciare i tuoi flussi. Scrivi il suo indirizzo nella rete di casa, per esempio http://192.168.1.10:5678. "
+             "Puoi aggiungerlo, cambiarlo o toglierlo quando vuoi in Impostazioni → Automazioni e avvisi.",
+    "campi": [{"id": "url", "etichetta": "Indirizzo di n8n", "segreto": False, "impostato": False, "valore": ""}]}
+
+
 @app.get("/api/wizard/collegamenti")
 async def wizard_collegamenti(request: Request):
     """Elenco dei collegamenti facoltativi (con mini-guida) da mostrare nella procedura guidata."""
     _solo_locale(request)
     from alisai import servizi
-    lista = [x for x in servizi.stato("") if x["id"] != "discord"] + [DISCORD_BOT]
+    lista = [x for x in servizi.stato("") if x["id"] != "discord"] + [DISCORD_BOT, N8N_WIZARD]
     for x in lista:
         x["aiuto"] = x["aiuto"].replace("(il codice compare qui sotto dopo il salvataggio)", "(il codice lo trovi in Impostazioni → Account → Telegram)")
     return [{k: x[k] for k in ("id", "nome", "icona", "aiuto", "link", "campi")} for x in lista]
@@ -500,7 +553,7 @@ async def wizard_salva(request: Request):
     prov = str(d.get("cloud") or "nessuno")
     from alisai.voice import VOCI
     motore, vid = VOCI.get(voce, VOCI["sara"])
-    ov = {"nome_utente": nome, "citta": str(d.get("citta") or "Roma")[:40], "personalita": str(d.get("personalita") or "stark"),
+    ov = {"nome_utente": nome, "citta": str(d.get("citta") or "Roma")[:40], "personalita": str(d.get("personalita") or "brillante"),
           "avatar_iniziale": str(d.get("avatar") or "alisa"),
           "avvio": {"browser": str(d.get("browser") or "predefinito"), "finestra_app": bool(d.get("finestra_app", True))},
           "cervello": {"ollama_server_modello": modello, "ollama_server_ragionamento": ragiona,
@@ -535,6 +588,9 @@ async def wizard_salva(request: Request):
     bot = {k: str(v).strip() for k, v in (coll.get("discordbot") or {}).items()}
     if bot.get("token") and re.fullmatch(r"\d{15,22}", bot.get("utente_id", "")):
         ov["discord"] = {"attivo": True, "utente_id": bot["utente_id"]}
+    n8n_url = str((coll.get("n8n") or {}).get("url", "")).strip()
+    if n8n_url:
+        ov["n8n"] = {"url": n8n_url}
     from alisai import servizi
     for sid, campi in coll.items():
         if sid in servizi.SERVIZI and isinstance(campi, dict) and any(str(v).strip() for v in campi.values()):
@@ -563,7 +619,7 @@ async def wizard_salva(request: Request):
     if "discord" in ov and bot.get("token"):
         righe = [l for l in righe if not l.startswith("DISCORD_BOT_TOKEN=")] + ["DISCORD_BOT_TOKEN=" + bot["token"]]
     env.write_text("\n".join(righe) + "\n", encoding="utf-8")
-    (DATA / "utente.json").write_text(json.dumps({"nome": nome, "versione": "1.6b"}), encoding="utf-8")
+    (DATA / "utente.json").write_text(json.dumps({"nome": nome, "versione": "1.7b"}), encoding="utf-8")
 
     def scarica_e_prepara():
         if _ol.scarica(modello) and (not visione or _ol.scarica("gemma3:4b")):
@@ -787,6 +843,94 @@ async def api_imp_salva(request: Request, token: str = "", admin: str = ""):
     from alisai import impostazioni
     d = await request.json()
     return await asyncio.to_thread(impostazioni.salva, core, d.get("valori", {}), d.get("segreti", {}))
+
+
+@app.get("/api/permessi")
+async def api_permessi_leggi(token: str = "", admin: str = ""):
+    """Centro permessi: carte con nome, descrizione e stato (mai chiavi, token o indirizzi). Solo proprietario, come le Impostazioni."""
+    if not _ok_imp(token, admin):
+        raise HTTPException(401)
+    from alisai import permessi
+    return await asyncio.to_thread(permessi.elenco, core)
+
+
+@app.post("/api/permessi")
+async def api_permessi_cambia(request: Request, token: str = "", admin: str = ""):
+    if not _ok_imp(token, admin):
+        raise HTTPException(401)
+    from alisai import permessi
+    d = await request.json()
+    r = await asyncio.to_thread(permessi.imposta, core, str(d.get("id", "")), bool(d.get("on")), bool(d.get("conferma")))
+    r["stato"] = await asyncio.to_thread(permessi.elenco, core)
+    return r
+
+
+@app.get("/api/attese")
+async def api_attese(token: str = "", admin: str = "", utente: str = "", forza: int = 0):
+    """«Cosa aspetta te»: le decisioni in sospeso. Il proprietario le vede tutte; gli altri solo le proposte di Rebrain che li riguardano."""
+    if not _ok(token):
+        raise HTTPException(401)
+    from alisai import attese
+    prop = _ok_imp(token, admin)
+    return await asyncio.to_thread(attese.quadro, core, "" if prop else utente, prop, bool(forza))
+
+
+@app.post("/api/attese")
+async def api_attese_letto(request: Request, token: str = "", admin: str = ""):
+    """azione: letto (tipo=diario): il proprietario ha guardato il Diario, gli errori gravi non contano più come non letti."""
+    if not _ok_imp(token, admin):
+        raise HTTPException(401)
+    from alisai import attese
+    d = await request.json()
+    if str(d.get("azione", "")) != "letto" or not attese.segna_letto(str(d.get("tipo", ""))):
+        raise HTTPException(400, "azione sconosciuta")
+    return {"ok": True}
+
+
+@app.get("/api/chiamate")
+async def api_chiamate(token: str = "", admin: str = ""):
+    """«Imparato dalle chiamate»: regole (Rebrain) e impostazioni cambiate dopo le chiamate con un'altra IA, con prova e annulla; riepiloghi recenti."""
+    if not _ok_imp(token, admin):
+        raise HTTPException(401)
+    from alisai import chiamata_appr
+    return await asyncio.to_thread(chiamata_appr.elenco, core)
+
+
+@app.post("/api/chiamate")
+async def api_chiamate_azione(request: Request, token: str = "", admin: str = ""):
+    """azione: param_approva | param_rifiuta | param_annulla (id) per le impostazioni; le regole si annullano da /api/rebrain."""
+    if not _ok_imp(token, admin):
+        raise HTTPException(401)
+    from alisai import chiamata_appr
+    d = await request.json()
+    az = str(d.get("azione", ""))
+    if not az.startswith("param_"):
+        raise HTTPException(400, "azione sconosciuta")
+    return await asyncio.to_thread(chiamata_appr.azione_parametro, core, str(d.get("id", "")), az[6:])
+
+
+@app.get("/attese.js")
+async def pagina_attese_js():
+    return FileResponse(WEB / "attese.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/costi")
+async def api_costi(token: str = "", admin: str = ""):
+    """«Budget e costi»: stima della spesa, tetti e storico per la pagina. Solo il proprietario; mai chiavi né testi."""
+    if not _ok_imp(token, admin):
+        raise HTTPException(401)
+    from alisai import costi
+    return await asyncio.to_thread(costi.quadro, cfg)
+
+
+@app.get("/costi.js")
+async def pagina_costi_js():
+    return FileResponse(WEB / "costi.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/permessi.js")
+async def pagina_permessi_js():
+    return FileResponse(WEB / "permessi.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/autoconfig")
@@ -1143,6 +1287,11 @@ async def api_audio_dispositivi(token: str = "", admin: str = ""):
 @app.get("/wiki.js")
 async def pagina_wiki_js():
     return FileResponse(WEB / "wiki.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/sogno.js")
+async def pagina_sogno_js():
+    return FileResponse(WEB / "sogno.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/palestra.js")
@@ -1994,19 +2143,19 @@ async def api_flussi_prova(token: str = "", fonte: str = ""):
 
 # ---------------------------------------------------------------- grafo del cervello (layout Sinapsi)
 @app.get("/api/grafo")
-async def api_grafo(token: str = "", forza: int = 0, vista: str = "cervello", utente: str = ""):
+async def api_grafo(token: str = "", forza: int = 0, vista: str = "cervello", utente: str = "", nomi: int = 0):
     if not _ok(token):
         raise HTTPException(401)
     from alisai import grafo
-    return await asyncio.to_thread(grafo.costruisci, core, bool(forza), vista if vista in grafo.VISTE else "cervello", utente)
+    return await asyncio.to_thread(grafo.costruisci, core, bool(forza), vista if vista in grafo.VISTE else "cervello", utente, bool(nomi))
 
 
 @app.get("/api/grafo/nodo")
-async def api_grafo_nodo(token: str = "", id: str = "", vista: str = "cervello", utente: str = ""):
+async def api_grafo_nodo(token: str = "", id: str = "", vista: str = "cervello", utente: str = "", nomi: int = 0):
     if not _ok(token):
         raise HTTPException(401)
     from alisai import grafo
-    return await asyncio.to_thread(grafo.dettaglio, core, id, vista if vista in grafo.VISTE else "cervello", utente)
+    return await asyncio.to_thread(grafo.dettaglio, core, id, vista if vista in grafo.VISTE else "cervello", utente, bool(nomi))
 
 # ---------------------------------------------------------------- centro multimediale (player, radio, file manager, Immich/Jellyfin)
 from alisai import media as _media  # noqa: E402
@@ -2126,6 +2275,10 @@ async def api_grafo_azione(request: Request, token: str = "", utente: str = ""):
 
 # ---------------------------------------------------------------- copia locale dei file da internet degli avatar Live2D
 _CDN_OK = ("cdn.jsdelivr.net", "cubism.live2d.com")
+# solo i percorsi che servono davvero agli avatar Live2D, e solo tipi di file inoffensivi: senza questo /cdn/ servirebbe QUALSIASI file di jsDelivr
+# (anche una pagina HTML scritta da un estraneo) dall'indirizzo di AlisAI, cioe' con accesso alla chiave salvata nel browser
+_CDN_PERCORSI = ("gh/Live2D/CubismWebSamples/", "gh/guansss/pixi-live2d-display/", "npm/pixi.js@6.5.10/", "npm/pixi-live2d-display@0.4.0/", "sdk-web/cubismcore/")
+_CDN_TIPI = (".js", ".json", ".moc3", ".png", ".jpg", ".jpeg", ".webp", ".mtn", ".wav", ".mp3", ".bin", ".exp3.json", ".motion3.json", ".physics3.json", ".pose3.json")
 
 
 @app.get("/cdn/{host}/{path:path}")
@@ -2136,7 +2289,8 @@ async def cdn_cache(host: str, path: str):
 
     import requests
     from fastapi.responses import Response
-    if host not in _CDN_OK or ".." in path:
+    if (host not in _CDN_OK or ".." in path or "\\" in path or not path.startswith(_CDN_PERCORSI)
+            or not path.lower().endswith(_CDN_TIPI)):
         raise HTTPException(404)
     cart = DATA / "cdn"
     cart.mkdir(exist_ok=True)
@@ -2145,13 +2299,15 @@ async def cdn_cache(host: str, path: str):
         def scarica():
             r = requests.get(f"https://{host}/{path}", timeout=25, headers={"User-Agent": "AlisAI"})
             r.raise_for_status()
+            if len(r.content) > 40 * 1024 * 1024:
+                raise ValueError("file troppo grande")
             return r.content
         try:
             f.write_bytes(await asyncio.to_thread(scarica))
         except Exception:  # noqa: BLE001
             raise HTTPException(502, "non raggiungibile") from None
     tipo = mimetypes.guess_type(path)[0] or ("application/json" if path.endswith(".json") else "application/octet-stream")
-    return Response(f.read_bytes(), media_type=tipo, headers={"Cache-Control": "public, max-age=604800"})
+    return Response(f.read_bytes(), media_type=tipo, headers={"Cache-Control": "public, max-age=604800", "Content-Security-Policy": "sandbox"})
 
 def main():
     try:

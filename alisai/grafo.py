@@ -132,8 +132,9 @@ def _sentinelle(core, nodo, arco):
         log.debug("flussi n8n nel grafo", exc_info=True)
 
 
-VISTE = ("cervello", "second", "ricordi", "memoria")
+VISTE = ("cervello", "second", "ricordi", "memoria", "dati")
 _CACHE_CERV: dict = {}
+_CACHE_DATI: dict = {}
 _CACHE_SB: dict = {}   # una copia per ogni persona che guarda: ognuno vede solo i propri ricordi
 CANALI = {"web": "Web", "pc": "Computer", "telegram": "Telegram", "discord": "Discord"}
 FONTI = {"utente": "detto da te", "auto": "imparato da sola", "rebrain": "approvato in Rebrain", "discord": "imparato su Discord"}
@@ -616,8 +617,140 @@ def _costruisci_db(core, forza: bool) -> dict:
 
 
 # --------------------------------------------------------------------------------------------- CERVELLO
-def costruisci(core, forza: bool = False, vista: str = "cervello", utente: str = "") -> dict:
-    """Quattro viste: «cervello» (TUTTO: macchina + conoscenza), «second» (solo ciò che sa), «ricordi» (solo i ricordi), «memoria» (database e tabelle)."""
+# --------------------------------------------------------------------------------------------- DATI
+TIPI_DATI = {"foto": "Foto", "documento": "Documenti", "video": "Video", "audio": "Audio", "altro": "Altro"}
+MESI_MAX = 18      # mesi mostrati per tipo (i più recenti); il resto finisce in «Prima»
+CARTELLE_MAX = 12  # cartelle di primo livello mostrate per fonte; il resto in «Altre cartelle»
+
+
+def _tipo_ext(percorso: str) -> str:
+    from alisai.nas import TIPI
+    e = Path(str(percorso).replace("\\", "/")).suffix.lower()
+    return next((t for t, es in TIPI.items() if e in es), "altro")
+
+
+def _aggrega(righe, rel) -> dict:
+    """Conta (percorso, tipo, mtime) per tipo, mese, cartella di primo livello e riservati. Nessun nome esce da qui se non nelle chiavi delle cartelle."""
+    from alisai.privacy import file_riservato
+    tot: dict[str, int] = {}
+    mesi: dict[str, dict[str, int]] = {}
+    cart: dict[str, dict[str, int]] = {}
+    riserv = 0
+    for perc, tipo, mt in righe:
+        tipo = tipo if tipo in TIPI_DATI else "altro"
+        tot[tipo] = tot.get(tipo, 0) + 1
+        if mt:
+            m = time.strftime("%Y-%m", time.localtime(mt))
+            mesi.setdefault(tipo, {})[m] = mesi.setdefault(tipo, {}).get(m, 0) + 1
+        r = str(rel(perc) or "").replace("\\", "/").strip("/")
+        c = r.split("/", 1)[0] if "/" in r else ""
+        cart.setdefault(c, {})[tipo] = cart.setdefault(c, {}).get(tipo, 0) + 1
+        if file_riservato(r):
+            riserv += 1
+    return {"tot": tot, "mesi": mesi, "cart": cart, "riserv": riserv}
+
+
+def _nodi_fonte(nodo, arco, sid: str, nome: str, agg: dict, nomi: bool, prefisso_tipo: str = "", extra_cart: dict | None = None) -> None:
+    """Hub della fonte → nodi per tipo (conteggio vero) → mesi; cartelle di primo livello (le più grandi, il resto raggruppato). Etichette anonime."""
+    from alisai.privacy import file_riservato
+    totale = sum(agg["tot"].values())
+    if not totale:
+        return
+    h = nodo(f"m:{sid}", f"{nome} · {totale}", "suite", x=f"{nome}: {totale} file")
+    arco("r:dati", h)
+    for tipo, n in sorted(agg["tot"].items(), key=lambda kv: -kv[1]):
+        et = TIPI_DATI[tipo]
+        tn = nodo(f"{sid}:t:{tipo}", f"{prefisso_tipo}{et} · {n}", tipo, x=f"{et}: {n} file", k=n)
+        arco(h, tn)
+        mesi = sorted(agg["mesi"].get(tipo, {}).items(), reverse=True)
+        resto = sum(n2 for _, n2 in mesi[MESI_MAX:])
+        for m, n2 in mesi[:MESI_MAX]:
+            arco(tn, nodo(f"{sid}:m:{tipo}:{m}", f"{et} {m} · {n2}", tipo, x=f"{et} di {m}: {n2} file", k=n2, m=1))
+        if resto:
+            arco(tn, nodo(f"{sid}:m:{tipo}:prima", f"{et} · prima · {resto}", tipo, x=f"{et} più vecchi: {resto} file", k=resto, m=1))
+    cart = sorted(((sum(v.values()), c, v) for c, v in agg["cart"].items()), key=lambda r: (-r[0], r[1]))
+    visibili, altre = cart[:CARTELLE_MAX], cart[CARTELLE_MAX:]
+    for i, (n, c, v) in enumerate(visibili, 1):
+        dettagli = " · ".join(f"{TIPI_DATI[t]} {k}" for t, k in sorted(v.items(), key=lambda kv: -kv[1]))
+        if (extra_cart or {}).get(c):
+            lab = extra_cart[c]
+        elif nomi and c and not file_riservato(c):
+            lab = c
+        else:
+            lab = f"Cartella {i}" if c else "Cartella principale"
+        arco(h, nodo(f"{sid}:c:{i}", f"{lab} · {n}", "cartella", x=f"{n} file · {dettagli}", k=n, **({"cart": c} if lab == c else {})))
+    if altre:
+        n = sum(r[0] for r in altre)
+        arco(h, nodo(f"{sid}:c:altre", f"Altre cartelle · {n}", "cartella", x=f"{len(altre)} cartelle, {n} file", k=n))
+    if agg["riserv"]:
+        arco(h, nodo(f"{sid}:riservati", f"Riservati · {agg['riserv']}", "suite", x=f"{agg['riserv']} file dal nome riservato: solo contati, mai nominati", k=agg["riserv"]))
+
+
+def _costruisci_dati(core, forza: bool, utente: str, nomi: bool = False) -> dict:
+    """Vista «dati»: solo i dati (NAS e archivio) raggruppati per fonte e tipo, con etichette anonime e conteggi veri.
+    Mai memoria personale (ricordi, note, conversazioni, routine). Le fonti sono quelle configurate; i dati sono del proprietario."""
+    pro = _proprietario(core, utente)
+    nomi = bool(nomi and pro)   # i nomi delle cartelle li vede solo il proprietario, e solo se li chiede
+    chiave = ("*" if pro else (utente or "").strip().lower()) + (":nomi" if nomi else "")
+    c = _CACHE_DATI.get(chiave)
+    if not forza and c and time.time() - c["t"] < 120:
+        return c["dati"]
+    nodi, archi, nodo, arco = _costruttore()
+    nodo("r:dati", "Dati", "router")
+    stat: dict = {}
+    reg = __import__("alisai.tools", fromlist=["REGISTRY"]).REGISTRY.context
+    if pro:
+        nas = reg.get("nas")
+        if nas is not None and any(str(r).strip() for r in (nas.radici or [])):
+            try:
+                con = nas._db()
+                try:
+                    righe = con.execute("SELECT percorso, tipo, mtime FROM f").fetchall()
+                finally:
+                    con.close()
+                agg = _aggrega(righe, nas.relativo)
+                _nodi_fonte(nodo, arco, "nas", "NAS", agg, nomi, "NAS · ")
+                stat["nas"] = agg["tot"]
+            except Exception:  # noqa: BLE001
+                log.warning("dati: nas", exc_info=True)
+        arch = reg.get("archivio")
+        cartelle = [str(x).rstrip("/\\") for x in (core.cfg.get_path("archivio.cartelle", []) or []) if str(x).strip()]
+        if arch is not None and cartelle:
+            try:
+                con = sqlite3.connect(f"file:{arch.db_path}?mode=ro", uri=True)
+                try:
+                    righe = con.execute("SELECT percorso, mtime FROM file WHERE errore IS NULL OR errore=''").fetchall()
+                finally:
+                    con.close()
+                norm_c = [x.replace("\\", "/").rstrip("/") for x in cartelle]
+
+                def rel(p):
+                    q = str(p).replace("\\", "/")
+                    for i, b in enumerate(norm_c):
+                        if q == b or q.startswith(b + "/"):
+                            return f"{i}/" + q[len(b):].lstrip("/")
+                    return "caricati/" + Path(q).name   # fuori dalle cartelle configurate: file caricati
+                agg = _aggrega(((p, _tipo_ext(p), m) for p, m in righe), rel)
+                # le cartelle dell'archivio sono quelle configurate: «Cartella N» col loro numero, «Caricati» a parte
+                nomi_c = {k: ("Caricati" if k == "caricati" else f"Cartella {int(k) + 1}") for k in agg["cart"] if k == "caricati" or k.isdigit()}
+                _nodi_fonte(nodo, arco, "arch", "Archivio", agg, False, "", extra_cart=nomi_c)
+                stat["archivio"] = agg["tot"]
+            except Exception:  # noqa: BLE001
+                log.warning("dati: archivio", exc_info=True)
+        nome_pro = (core.cfg.get("nome_utente", "") or "").strip()
+        for n in nodi.values():
+            if n["t"] != "router":
+                n["o"] = nome_pro
+    out = _chiudi(nodi, archi, documenti=sum((stat.get("archivio") or {}).values()), vista="dati", stat=stat, nomi=nomi)
+    _CACHE_DATI[chiave] = {"t": time.time(), "dati": out}
+    return out
+
+
+def costruisci(core, forza: bool = False, vista: str = "cervello", utente: str = "", nomi: bool = False) -> dict:
+    """Cinque viste: «cervello» (TUTTO: macchina + conoscenza), «second» (solo ciò che sa), «ricordi» (solo i ricordi), «memoria» (database e tabelle),
+    «dati» (solo i dati per fonte e tipo, anonimi)."""
+    if vista == "dati":
+        return _costruisci_dati(core, forza, utente, nomi)
     if vista in ("second", "ricordi"):
         return _costruisci_second(core, forza, utente, vista)
     if vista == "memoria":
@@ -734,16 +867,20 @@ def invalida() -> None:
     _CACHE_CERV.clear()
     _CACHE_SB.clear()
     _CACHE_MEM.clear()
+    _CACHE_DATI.clear()
 
 
-def dettaglio(core, nid: str, vista: str = "cervello", utente: str = "") -> dict:
+def dettaglio(core, nid: str, vista: str = "cervello", utente: str = "", nomi: bool = False) -> dict:
     """Testo e collegamenti di un nodo, per l'ispettore. Si cerca solo tra i nodi che la persona può vedere (vedi _costruisci_second)."""
-    dati = costruisci(core, vista=vista, utente=utente)
+    dati = costruisci(core, vista=vista, utente=utente, nomi=nomi)
     nodi = {n["id"]: n for n in dati["nodi"]}
     n = nodi.get(nid)
     if not n:
         return {"titolo": "?", "testo": "", "vicini": []}
     vicini = [b if a == nid else a for a, b in dati["archi"] if nid in (a, b)]
+    if vista == "dati":   # solo aggregati: mai percorsi, nomi di file o brani di testo
+        return {"id": nid, "titolo": n["n"], "tipo": n["t"], "testo": n.get("x", ""),
+                "vicini": [{"id": v, "n": nodi[v]["n"], "t": nodi[v]["t"]} for v in vicini if v in nodi][:40]}
     testo = ""
     extra: dict = {}
     try:
@@ -830,6 +967,8 @@ def dettaglio(core, nid: str, vista: str = "cervello", utente: str = "") -> dict
 
 def contenuto(core, nid: str, limite: int = 9000, vista: str = "cervello", utente: str = "") -> tuple[str, str, str]:
     """(titolo, testo completo, percorso file) di un nodo, per farlo analizzare dall'IA o aprire."""
+    if vista == "dati":   # i nodi dati sono aggregati: niente file da aprire
+        return "", "", ""
     d = dettaglio(core, nid, vista, utente)
     nodi = {n["id"]: n for n in costruisci(core, vista=vista, utente=utente)["nodi"]}
     n = nodi.get(nid, {})

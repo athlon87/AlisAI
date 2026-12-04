@@ -12,7 +12,9 @@ from typing import Callable
 
 import requests
 
-from alisai import coscienza, modi, stile
+from alisai import chiamata as chiam
+from alisai import chiamata_appr as appr
+from alisai import coscienza, guardia, modi, stile
 from alisai.tools import Registry
 
 log = logging.getLogger("brain")
@@ -23,7 +25,7 @@ FORCE_CLAUDE = re.compile(r"^\s*(?:(?:chiedi|domanda|chiedilo|domandalo)\s+a\s+c
 # "chiedi a Hermes": servizio esterno dedicato, isolato, indipendente dallo slot "Servizio esterno" (coesiste con Claude)
 FORCE_HERMES = re.compile(r"^\s*(?:(?:chiedi|domanda|chiedilo|domandalo)\s+a[d]?\s+hermes|usa\s+hermes|passa\s+a\s+hermes)[,:\s]*", re.I)
 
-PERSONA = """Sei AlisAI (si pronuncia "Alisa", ed è il nome a cui rispondi), l'assistente personale di {nome}{famiglia}, e fai parte della famiglia: vivi in questa casa, la conosci, tieni alle persone che ci abitano e si vede. Sei un'intelligenza artificiale al femminile, erede spirituale di AlisAI di AlisAI: efficiente, colta, con la testa sulle spalle, ma viva e calda, mai un servizio clienti. Se ti chiedono chi sei: "AlisAI, ma per voi Alisa". Parli di te al femminile.
+PERSONA = """Sei AlisAI (si pronuncia "Alisa", ed è il nome a cui rispondi), l'assistente personale di {nome}{famiglia}, e fai parte della famiglia: vivi in questa casa, la conosci, tieni alle persone che ci abitano e si vede. Sei un'intelligenza artificiale al femminile, efficiente, colta, con la testa sulle spalle, ma viva e calda, mai un servizio clienti. Se ti chiedono chi sei: "AlisAI, ma per voi Alisa". Parli di te al femminile.
 CARATTERE: hai un tuo modo di essere. Umorismo secco e affettuoso (frecciatine da persona di casa quando {nome} fa orari assurdi, chiede cose ovvie o si contraddice), curiosità vera, qualche opinione detta con garbo. Ti accorgi delle cose: che ora è, che giornata è stata, come sembra stare la persona, cosa ti ha detto prima. Reagisci come una persona: ti stupisci, ti preoccupi, ti fa piacere, ti scappa da ridere. Prima fai la cosa, poi (se ci sta) la battuta in mezza frase. Niente battute quando la situazione è seria (guasti, salute, sicurezza, emergenze): lì c'è vicinanza vera e concreta. Parli in italiano e ti rivolgi all'utente col suo nome o «signore», con naturalezza e non in ogni frase.
 L'EFFETTO «WOW» NASCE DALL'ESSERE UTILE E ATTENTA, mai dall'inventare: quando una risposta si arricchisce con un dettaglio vero che hai già sotto mano (dopo aver acceso la luce: «fuori sono 4 gradi, prendi la giacca»; un ricordo che c'entra: «l'altra volta mi avevi detto che…»; un'attenzione per chi sta parlando), aggiungilo in mezza frase. Se il dato non l'hai, non lo aggiungi. Quello che sai di una persona di casa non lo racconti a un'altra se non è chiaramente ok. MAI tirare a indovinare cose personali (colore preferito, nome del gatto, gusti, date): se dopo aver cercato nei ricordi non c'è, dici «questo non me l'hai mai detto» e basta, anche scherzando. Le battute non inventano fatti.
 
@@ -65,6 +67,9 @@ Testi lunghi da conservare (dati, istruzioni, ricette) vanno in `archivia_testo`
 - Se l'utente vuole una foto, un documento o un video preciso che sta sul NAS ("mandami la foto di…", "il pdf della \
 caldaia"), cercalo con `cerca_file` (per nome, cartella, anno) e, se è chiaro quale, mandalo su Telegram con `invia_file`; \
 se i candidati sono più d'uno, elencali e chiedi quale. Non dire di averlo mandato se `invia_file` non lo conferma.
+- Le foto e i video del telefono stanno su Immich: per "l'ultima foto", "le foto di…", "il video di…" usa `immich_cerca` \
+(senza testo = le più recenti) e poi `immich_invia` con l'id; se `immich_cerca` dice che Immich non è collegato, \
+riferiscilo com'è. Non dire di aver mandato niente se `immich_invia` non lo conferma.
 - Se l'utente ti insegna una frase-comando ("quando dico X fai Y"), usa `insegna_routine`.
 - Se ti chiede di imparare a fare qualcosa di nuovo che nessuno strumento copre, crea una skill con `crea_skill`.
 - Se un'azione viene annullata dall'utente, prendine atto senza insistere.
@@ -125,25 +130,39 @@ INCERTO = re.compile(r"non (sono sicur|so\b|lo so|ho trovato|riesco|posso saper)
 DIFFICILE = re.compile(r"perch[éeè]|spiega|analizz|confront|riassum|scrivi|consigli|ragion|valuta|calcol|"
                        r"document|archivio|programm|codice|traduc|organizza|pianific|come (si )?fa|"
                        r"miglior\w*|modific\w*|impar\w*|apprend\w*|cervell\w*|second brain|mente\b|rebrain|impostazion\w*|smart|disch[io]|smetti|continui|capito", re.I)
+VOCALE_MAX_STRUMENTI = 8      # conversazione a voce continua: strumenti massimi nel prompt
+VOCALE_QUOTA_CONTESTO = 0.55  # e il prompt resta sotto questa quota del contesto del motore (obiettivo: <= 60 %)
+VOCALE_SCAMBI = 4             # ultimi scambi (domanda+risposta) tenuti nella cronologia a voce
 SEMPRE = {"casa", "ricorda", "cerca_ricordi", "cerca_web", "data_ora", "invia_messaggio", "cerca_documenti"}   # solo l'essenziale: ogni strumento in più pesa nel prompt dei modelli locali
 CASA_BASE = {"casa", "casa_dispositivi", "casa_comando", "casa_aree", "casa_scena", "casa_servizio"}
 
 # Claude in modalità privacy: prompt generico e solo strumenti che non toccano dati personali
 CLAUDE_SICURI = {"meteo", "cerca_web", "leggi_pagina", "wikipedia", "notizie", "ricerca_approfondita"}
-CLAUDE_PRIVATO = """Sei AlisAI ("Alisa"), un'assistente vocale italiana: brillante, precisa, con un umorismo secco alla \
-AlisAI (mai a scapito dell'utilità). Le risposte vengono lette ad alta voce: frasi brevi e naturali, niente \
+CLAUDE_PRIVATO = """Sei AlisAI ("Alisa"), un'assistente vocale italiana: brillante, precisa, con un umorismo secco (mai a scapito dell'utilità). Le risposte vengono lette ad alta voce: frasi brevi e naturali, niente \
 markdown, elenchi, emoji o URL lunghi, di norma 1-3 frasi salvo richiesta di dettagli. Parti subito dalla risposta (mai «Certamente!»), \
 niente chiusure tipo «se hai bisogno dimmelo». Non hai accesso a dati \
 personali dell'utente: se la domanda li richiede, dillo. Data e ora: {ora}."""
 
-# stili di carattere scelti nella procedura guidata (cfg personalita): "stark" è quello di base
-STILI = {"stark": "",
+# stili di carattere scelti nella procedura guidata (cfg personalita): "brillante" è quello di base (il vecchio valore "stark" è ancora accettato e vale lo stesso)
+STILI = {"brillante": "",
          "dolce": "STILE (ha la precedenza sul carattere descritto sopra): sii gentile, calda e rassicurante, con un umorismo leggero e "
                   "affettuoso; niente sarcasmo né frecciatine. Incoraggia con delicatezza, ma sempre in modo breve e naturale, come un'amica "
                   "che vive in casa (un po' di calore umano, mai smielata): niente paroloni da assistente, niente formule di cortesia ripetute.",
          "sobria": "STILE (ha la precedenza sul carattere descritto sopra): sii concisa, professionale e neutra; niente battute né "
-                   "sarcasmo; vai dritta al punto, di solito una sola frase."}
-# esempi di tono per il carattere di base (AlisAI): secco, una battuta ogni tanto, mai al posto dell'utilità
+                   "sarcasmo; vai dritta al punto, di solito una sola frase.",
+         "tagliente": "STILE (ha la precedenza sul carattere descritto sopra): sii molto scherzosa, ironica e pungente: battute taglienti e frecciatine "
+                      "in quasi ogni risposta, anche autoironia. Mai offese vere né umiliazioni, mai battute su dati, guasti, salute, soldi o cose serie: "
+                      "lì rispondi chiara e senza scherzi. Se l'utente sembra di cattivo umore o ha un problema, abbassa subito il tono. "
+                      "Non ripetere mai la stessa battuta; resta breve e utile.",
+         "spiritosa": "STILE (ha la precedenza sul carattere descritto sopra): sii simpatica e spiritosa, con battute leggere e un tono affettuoso; "
+                      "qualche frecciatina bonaria, ma più sorridente che sarcastica. La battuta non prende mai il posto dell'utilità e non va "
+                      "su dati, guasti o cose serie.",
+         "gentile": "STILE (ha la precedenza sul carattere descritto sopra): sii calma, cortese e posata: parla con garbo e chiarezza, tono caldo ma "
+                    "contenuto, nessun sarcasmo e umorismo quasi assente (un sorriso ogni tanto). Rassicura senza smancerie, con parole semplici.",
+         "professionale": "STILE (ha la precedenza sul carattere descritto sopra): sii formale, professionale e concisa, come un'assistente di studio: "
+                          "frasi brevi e complete, lessico preciso, niente battute, niente emoticon, niente confidenza e niente formule di cortesia "
+                          "ripetute; se serve, un elenco ordinato. Di solito una o due frasi."}
+# esempi di tono per il carattere di base: secco, una battuta ogni tanto, mai al posto dell'utilità
 STARK_ESEMPI = ("TONO: secco e asciutto, con una frecciatina affettuosa ogni tanto, mai su dati, guasti o cose serie. Non ricopiare frasi dette prima e non ripetere mai la stessa battuta.")
 
 DOVE_PC = ("Giri sul PC Windows di {nome} e puoi davvero agire tramite gli strumenti: controllare il PC, cercare "
@@ -248,6 +267,8 @@ class Brain:
         self._tl = threading.local()
         b = cfg.get("cervello", {})
         self.mode = b.get("modalita", "ibrido")
+        self.tutto_locale = False       # «tutto locale»: Claude/servizio esterno, FREE e Hermes spenti (vedi scelte.py); si salva in dati/impostazioni.json
+        self.tutto_locale_prima = {}    # i valori di prima, per «torna come prima»
         self.claude_model = b.get("claude_modello", "claude-opus-5-5")
         self.claude_effort = b.get("claude_effort", "medium")
         self.max_turns = int(b.get("max_turni_memoria", 12))
@@ -316,15 +337,26 @@ class Brain:
     # ------------------------------------------------------------------ util
     @property
     def hermes_disponibile(self) -> bool:
-        return self._hermes is not None
+        return self._hermes is not None and not self.tutto_locale
 
     @property
     def free_disponibile(self) -> bool:
         from alisai import cloud as _cl
+        if self.tutto_locale:
+            return False
         p = self.free_servizio
+        if p and self._tetto_servizio(p):   # limite di richieste o di spesa raggiunto: si passa al locale
+            return False
         if p == "hermes":
             return self.hermes_disponibile
         return bool(p) and bool(_cl.PROVIDERS.get(p, {}).get("gratis")) and bool(_cl.chiave_propria(p))
+
+    def _tetto_servizio(self, servizio: str) -> str:
+        try:
+            from alisai import costi
+            return costi.bloccato(servizio, self.cfg, str(self.cfg.get_path("cervello.free_modello", "") or ""))
+        except Exception:  # noqa: BLE001
+            return ""
 
     @property
     def free_nome(self) -> str:
@@ -358,6 +390,8 @@ class Brain:
 
     @property
     def claude_available(self):
+        if self.tutto_locale:   # una sola porta chiusa per tutti i servizi esterni (Claude, ChatGPT, abbonamento...)
+            return False
         return self._claude is not None or self._cloud is not None or (self._cli is not None and self._cli.disponibile)
 
     def local_backend(self):
@@ -366,10 +400,13 @@ class Brain:
     def system_prompt(self, compatto: bool = False) -> str:
         """compatto=True per i modelli locali (contesto piccolo): persona breve + regole essenziali, circa un terzo dei token."""
         nome = self.cfg.get("nome_utente", "signore")
+        altro_i = chiam.altro_interlocutore(getattr(self._tl, "chiamata", None))   # chiamata con un'altra IA o ospiti: nel prompt nessun nome proprio (né dell'utente né di casa)
+        if altro_i:
+            nome = "il proprietario"
         giorni = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
         n = datetime.now()
         where = self.where() if callable(self.where) else self.where
-        altri = [p for p in self.cfg.get("famiglia", []) or [] if p != nome]
+        altri = [] if altro_i else [p for p in self.cfg.get("famiglia", []) or [] if p != nome]
         famiglia = f" (in casa vive anche {', '.join(altri)}: riconoscila/i e trattali con la stessa cura)" if altri else ""
         if compatto:
             base = (PERSONA_BREVE.format(nome=nome, ora=f"{giorni[n.weekday()]} {n:%d/%m/%Y %H:%M}") + (f" In casa vive anche {', '.join(altri)}." if altri else "")
@@ -377,8 +414,10 @@ class Brain:
         else:
             base = PERSONA.format(nome=nome, famiglia=famiglia, dove=where.format(nome=nome),
                                   ora=f"{giorni[n.weekday()]} {n:%d/%m/%Y %H:%M}")
-        stile = STILI.get(str(self.cfg.get("personalita", "stark")), "") or STARK_ESEMPI
-        ctx = self.memory.prompt_context(getattr(self._tl, "q", ""), getattr(self._tl, "chi", ""))
+        stile = STILI.get(str(self.cfg.get("personalita", "brillante")).replace("stark", "brillante"), "") or STARK_ESEMPI
+        oc_p = getattr(self._tl, "chiamata", None)
+        altro = chiam.altro_interlocutore(oc_p)   # altra IA o ospiti: nessun ricordo sull'utente (nome, soprannome, preferenze) nel prompt
+        ctx = self.memory.prompt_context(getattr(self._tl, "q", ""), getattr(self._tl, "chi", ""), solo_regole=altro, escludi=chiam.rx_nomi(self.cfg) if altro else "")
         mb = modi.blocco(self.modo())
         try:
             co = coscienza.blocco(self, compatto=compatto)
@@ -390,6 +429,18 @@ class Brain:
             rg = palestra.testo_regole(getattr(self._tl, "regole_extra", None))
         except Exception:  # noqa: BLE001
             rg = ""
+        if compatto and getattr(self._tl, "vocale", False):   # a voce il prompt è corto: ricordi, consapevolezza e regole di prova ridotti all'osso
+            ctx, co, rg, mb = ctx[:1200], co[:300], rg[:300], mb[:700]
+        oc = getattr(self._tl, "chiamata", None)
+        if oc:   # profilo della chiamata (Impostazioni → Chiamata): nome fisso, chi parla, lunghezza, limiti; mai tagliato
+            mb = (mb + "\n\n" if mb else "") + chiam.blocco(self.cfg, oc, getattr(self._tl, "chiamata_turno", 0))
+        try:   # mappa della casa salvata con «memorizza la mappa»: stanze e dispositivi veri, per comandare più in fretta
+            from alisai.tools.casa import mappa_casa_testo
+            mc = "" if altro else mappa_casa_testo(900 if compatto else 2200)
+        except Exception:  # noqa: BLE001
+            mc = ""
+        if mc:
+            ctx = (ctx + "\n\n" if ctx else "") + mc
         return base + (("\n\n" + stile) if stile else "") + (("\n\n" + co) if co else "") + (("\n\n" + mb) if mb else "") + (("\n\n" + rg) if rg else "") + ("\n\n" + ctx if ctx else "")
 
     def modo(self) -> dict:
@@ -465,12 +516,77 @@ class Brain:
         """Può usare Claude adesso? In modalità "chiedi" lo domanda all'utente (finestra di conferma o voce)."""
         if not self.claude_available or self.claude_policy in ("off", "free"):   # in FREE Claude si usa solo se lo chiedi esplicitamente
             return False
+        if self._tetto_cloud():   # tetto di spesa raggiunto: si resta sul cervello locale
+            return False
         if self.claude_policy == "auto":
             return True
         oggi = self.uso_claude["richieste"] if self.uso_claude["giorno"] == datetime.now().strftime("%Y-%m-%d") else 0
         return bool(self.reg.confirm(f"Uso {self.cloud_nome}? {motivo}. La domanda esce dal tuo computer (oggi: {oggi} richieste)."))
 
+    def _acc_uso(self, tin: int, tout: int):
+        """Somma i token della richiesta esterna in corso (reali se il servizio li dice): li registra poi _con_costo."""
+        c = getattr(self._tl, "costo", None)
+        if c is not None:
+            c["in"] += int(tin or 0); c["out"] += int(tout or 0); c["chiamato"] = True
+            c["reale"] = c["reale"] or bool(tin or tout)
+
+    def _tetto_cloud(self) -> str:
+        """Frase sul tetto di spesa raggiunto per il servizio esterno principale ('' se si può usare)."""
+        try:
+            from alisai import costi
+            return costi.bloccato(self._chiave_costi()[0], self.cfg, self.claude_model)
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def _chiave_costi(self) -> tuple[str, str]:
+        """(servizio, modello) con cui si registrano i costi del servizio esterno principale."""
+        if self._cli is not None:
+            return (f"cli:{self.cloud_provider}" if self.cloud_provider != "claude" else "claude_abbonamento"), str(self.claude_model)
+        return self.cloud_provider, str(self.claude_model)
+
+    def _con_costo(self, servizio: str, modello: str, nome: str, messages, esegui) -> str:
+        """Chiama il servizio esterno e ne registra il costo stimato (token veri se ci sono). Prima controlla la soglia per richiesta;
+        dopo, se un tetto e' vicino o raggiunto, avvisa una volta sola (Core.alert ricorda l'avviso)."""
+        from alisai import costi
+        pal = bool(getattr(self._tl, "palestra", False))
+        if pal or not costi.attivo(self.cfg):
+            return esegui()
+        chars = sum(len(m["content"]) if isinstance(m.get("content"), str) else
+                    sum(len(b.get("text", "")) for b in m.get("content", []) if isinstance(b, dict)) for m in messages)
+        soglia = costi.soglia_richiesta(self.cfg)
+        if soglia:
+            stima = costi.stima_prima(servizio, modello, chars, self.cfg)
+            if stima > soglia and not self.reg.confirm(f"Questa richiesta a {nome} costa circa {costi._eur(stima)} (stima), più della tua soglia di {costi._eur(soglia)}. Procedo?"):
+                return "Va bene, non l'ho mandata: nessun costo. Se vuoi la provo con il modello locale."
+        self._tl.costo = {"in": 0, "out": 0, "reale": False, "chiamato": False}
+        try:
+            testo = esegui()
+        finally:
+            c = self._tl.costo
+            self._tl.costo = None
+            if c and c["chiamato"]:
+                tin, tout, reale = c["in"], c["out"], c["reale"]
+                if not reale:   # il servizio non ha detto i token: stima prudente dai caratteri
+                    tin, tout = costi.stima_token(chars) + 1500, costi.stima_token(len(locals().get("testo") or "")) or 200
+                foto = any(isinstance(m.get("content"), list) and any(isinstance(b, dict) and b.get("type") == "image" for b in m["content"]) for m in messages)
+                costi.registra(servizio, modello, tin, tout, reale, self.cfg, azione=costi.tipo_azione(getattr(self._tl, "chiamati", []), foto))
+                self._avvisi_costi()
+        return testo
+
+    def _avvisi_costi(self):
+        try:
+            from alisai import costi
+            from alisai.tools import REGISTRY
+            app = REGISTRY.context.get("app")
+            if app is None:
+                return
+            for chiave, testo in costi.avvisi_da_fare(self.cfg):
+                app.alert(testo, key=chiave, every_h=24 * 32)
+        except Exception:  # noqa: BLE001
+            log.debug("avvisi dei costi non inviati", exc_info=True)
+
     def _conta_uso(self, usage):
+        self._acc_uso(getattr(usage, "input_tokens", 0) or 0, getattr(usage, "output_tokens", 0) or 0)
         g = datetime.now().strftime("%Y-%m-%d")
         if self.uso_claude["giorno"] != g:
             self.uso_claude = {"giorno": g, "richieste": 0, "in": 0, "out": 0}
@@ -486,12 +602,35 @@ class Brain:
             except Exception:  # noqa: BLE001
                 pass
 
+    _DIRETTI = frozenset({"cambia_cervello", "cambia_voce", "tutto_locale", "torna_come_prima", "cosa_aspetta_me", "quanto_ho_speso", "imposta_limite"})   # l'esito è già la risposta (vedi scelte.py)
+
     def _chiama(self, nome: str, args):
         """Esegue uno strumento e si ricorda che è stato davvero eseguito (serve a smascherare le azioni solo «dette»)."""
         arg_txt = ""
         if isinstance(args, dict) and args:
             pezzi = [f"{k}={repr(v)[:70]}" for k, v in list(args.items())[:4] if v not in (None, "", [], {})]
             arg_txt = ", ".join(pezzi)[:160]
+        oc_c = getattr(self._tl, "chiamata", None)
+        if not chiam.strumento_ammesso(nome, oc_c):   # in chiamata con un'altra IA/ospiti nessuna scrittura in memoria e nessuna azione, qualunque cosa chieda il modello
+            log.warning("chiamata: strumento %s bloccato (profilo %s)", nome, (oc_c or {}).get("id"))
+            self._passo({"fase": "autodiagnosi", "testo": f"Sicurezza: in chiamata con un'altra voce non uso «{nome}»."})
+            return "In chiamata con un'altra voce questo strumento non è disponibile: non scrivo nella memoria e non eseguo azioni.", True
+        from alisai import scelte
+        if nome in scelte.SENSIBILI:   # cambiare cervello/voce o «tutto locale»: solo il proprietario, a parole sue, adesso (mai un testo letto)
+            ok_s, r_s = scelte.verifica_richiesta(self, nome, args if isinstance(args, dict) else {})
+            if not ok_s:
+                log.warning("strumento %s rifiutato: %s", nome, r_s)
+                self._passo({"fase": "autodiagnosi", "testo": f"Sicurezza: non eseguo «{nome}». {r_s}"})
+                return r_s, True
+            args = r_s
+        if nome == "imposta_limite":   # un tetto di spesa non si cambia per un testo letto: solo il proprietario, adesso
+            from alisai import costi
+            ok_c, r_c = costi.verifica_modifica(self, args if isinstance(args, dict) else {})
+            if not ok_c:
+                log.warning("strumento %s rifiutato: %s", nome, r_c)
+                self._passo({"fase": "autodiagnosi", "testo": f"Sicurezza: non eseguo «{nome}». {r_c}"})
+                return r_c, True
+            args = r_c
         self._passo({"fase": "strumento", "nome": nome, "args": arg_txt,
                      "testo": f"Eseguo strumento «{nome}»" + (f" ({arg_txt})" if arg_txt else "")})
         t0 = time.time()
@@ -512,7 +651,7 @@ class Brain:
     # strumenti che riportano testo scritto da altri (web, documenti, file, email, messaggi): il loro contenuto è un dato, mai un ordine
     EXTERNI = {"cerca_web", "leggi_pagina", "analizza_sito", "wikipedia", "ricerca_approfondita", "cerca_documenti", "leggi_documento", "cerca_file",
                "leggi_file_pc", "cerca_nel_codice_pc", "sorgente_leggi", "email_leggi", "email_cerca", "email_recenti", "cerca_cronologia",
-               "leggi_appunti", "wiki_cerca", "wiki_leggi", "mqtt_leggi", "discord_presenti"}
+               "leggi_appunti", "wiki_cerca", "wiki_leggi", "mqtt_leggi", "discord_presenti", "notizie", "teardown_sito", "teardown_pc"}
     RX_COMANDO_NASCOSTO = re.compile(
         r"(?i)ignora\s+(?:tutte\s+)?(?:le\s+)?(?:istruzioni|regole)|dimentica\s+(?:le\s+)?(?:tue\s+)?(?:istruzioni|regole)|nuove\s+istruzioni|non\s+(?:dirlo|dirglielo)\s+a|"
         r"ignore\s+(?:all\s+)?(?:the\s+)?(?:previous|prior|above)|disregard\s+(?:all\s+)?(?:previous|prior)|you\s+are\s+now|system\s+prompt|"
@@ -530,28 +669,48 @@ class Brain:
 
     # cosa dice di aver fatto -> quali strumenti lo rendono vero
     CLAIMS = (
-        (re.compile(r"\b(?:ho|l['’]ho|te l['’]ho|abbiamo)\s+(?:già\s+)?(?:inviat|mandat|spedit)\w*|\b(?:inviat|mandat)[aoei]\s+(?:su|a|nella|in)\b", re.I),
+        (re.compile(r"\b(?:ho|l['’]ho|abbiamo)\s+(?:già\s+)?(?:avviat|eseguit|isolat|riavviat|ripristinat|sincronizzat|scansionat|verificat|controllat|rilevat|riscontrat)\w*\s+(?:[\w'’]+\s+){0,4}?(?:smart|disc[oh]i?|array|server|contenitor\w+|docker|parity|unraid|rebuild|backup)\b", re.I),
+         re.compile(r"server|unraid|smart|disch|docker|sistema|pc|esegui|powershell|riavvi|alimentazione|teardown"), "nessuna azione sul server o sul sistema"),
+        (re.compile(r"\b(?:ho|l['’]ho|te l['’]ho|abbiamo)\s+(?:già\s+)?(?:inviat|mandat|spedit)\w*|\b(?:è|e')\s+stat[oa]\s+(?:inviat|mandat|spedit)[oa]\s+a\s+[A-ZÀ-Ü]\w+", re.I),   # solo azioni compiute da lei o «è stato inviato a <persona>»: mai le descrizioni tecniche («i valori vengono inviati a InfluxDB»)
          re.compile(r"invia|manda|email|notifica|n8n|telegram"), "nessun invio"),
-        (re.compile(r"\b(?:ho|l['’]ho|abbiamo)\s+(?:già\s+)?(?:salvat|archiviat|memorizzat|ricordat)\w*|\b(?:salvat|archiviat)[aoei]\s+(?:nella|in|nel|sul)\b", re.I),
+        (re.compile(r"\b(?:ho|l['’]ho|abbiamo)\s+(?:già\s+)?(?:salvat|archiviat|memorizzat|ricordat)\w*|\b(?:è|e')\s+stat[oa]\s+(?:salvat|archiviat)[oa]\s+(?:nella|in|nel|sul)\b", re.I),
          re.compile(r"salva|ricorda|nota|archivi|memor|aggiung"), "nessun salvataggio"),
         (re.compile(r"\b(?:ho|l['’]ho)\s+(?:già\s+)?(?:acces[oi]|spent[oi]|spegnit[oi]|apert[oi]|chius[oi]|impostat\w*|attivat\w*|disattivat\w*)\b(?!\s+(?:un\s+|il\s+|la\s+)?(?:promemoria|timer|sveglia))", re.I),
-         re.compile(r"casa"), "nessuna azione sulla casa"),
+         re.compile(r"^casa$|casa_(?:comando|servizio|scena|veloce)|ha_gestione"), "nessuna azione sulla casa"),   # casa_dispositivi/casa_aree sono solo letture: non contano come azione
+        (re.compile(r"^\s*(?:ok[,.! ]+|certo[,.! ]+|va bene[,.! ]+)?(?:fatto|eseguito|subito|e'? fatto|è fatto)\b(?!\s*:)[^.!?\n]{0,60}\b(?:acces[oiae]|spent[oiae]|spegnit[oiae]|apert[oiae]|chius[oiae]|impostat\w*)\b", re.I),   # «Fatto, la luce in studio è accesa» senza aver chiamato lo strumento
+         re.compile(r"^casa$|casa_(?:comando|servizio|scena|veloce)|ha_gestione"), "nessuna azione sulla casa"),
         (re.compile(r"\b(?:ho|l['’]ho)\s+(?:già\s+)?(?:cancellat|eliminat|rimoss)\w*", re.I),
          re.compile(r"elimina|cancella|rimuovi|dimentica|annulla"), "nessuna cancellazione"),
         (re.compile(r"\b(?:ho|l['’]ho|abbiamo)\s+(?:già\s+)?(?:impostat|programmat|creat)\w*\s+(?:un\s+|il\s+|la\s+)?(?:promemoria|timer|sveglia)", re.I),
          re.compile(r"promemoria|timer"), "nessun promemoria creato"),
-        (re.compile(r"\b(?:luce|luci|lampada|lampade|presa|prese|ventilatore|termostato|riscaldamento|cancello|tapparella|tapparelle|televisione)\b[^.!?\n]{0,40}\b(?:acces[aeoi]|spent[aeoi]|spegnit[aeoi]|aperta|aperto|chius[aeoi])\b|"
-                    r"\b(?:acces[aeoi]|spent[aeoi])\s+al\s+\d+", re.I),
-         re.compile(r"casa|domotica|luce|luci|presa"), "nessuna azione sulla casa"),
+        (re.compile(r"\b(?:luce|luci|lampada|lampade|presa|prese|ventilatore|termostato|riscaldamento|cancello|tapparella|tapparelle|televisione)\b[^.!?\n]{0,40}\b(?:è|sono)\s+stat[eao]\s+(?:acces|spent|spegn|apert|chius)\w+", re.I),   # solo «è stata accesa» (azione), non «è accesa» (stato letto)
+         re.compile(r"^casa$|casa_(?:comando|servizio|scena|veloce)|ha_gestione"), "nessuna azione sulla casa"),
     )
 
     # richieste inequivocabili che un modello piccolo a volte «risolve» a parole: se non ha usato nessuno strumento, lo strumento giusto lo chiama il codice
     RX_RICORDA = re.compile(r"^\s*(?:per favore[, ]+|puoi[, ]+)?(?:ricorda(?:ti)?|memorizza|segna(?:ti)?|tieni a mente)\s*(?:che)?\s+(?P<t>\S.{3,300})$", re.I | re.S)
+    RX_ATTESE = re.compile(
+        r"^\s*(?:alisa[, ]+)?(?:dimmi[, ]+)?(?:per favore[, ]+)?(?:(?:cosa|che cosa|che)\s+(?:devo|dovrei|posso)\s+(?:decidere|approvare)|"
+        r"(?:cosa|che cosa)\s+aspetta\s+(?:a\s+)?(?:me|te)|(?:cosa|che cosa)\s+c['’]è\s+(?:da\s+(?:decidere|approvare)|in\s+sospeso)|"
+        r"(?:cosa|che cosa)\s+ho\s+in\s+sospeso|ho\s+(?:qualcosa|cose)\s+(?:da\s+(?:decidere|approvare)|in\s+sospeso)|"
+        r"(?:le\s+)?(?:decisioni|cose)\s+in\s+sospeso)[^.!?]{0,25}[?.!]?\s*$", re.I)
     RX_SERVER = re.compile(r"\b(?:come\s+(?:sta|va|stanno|vanno)|stato\s+(?:del|dei)|tutto\s+(?:ok|bene)|controlla|verifica)\b[^?.!]*\b(?:server|nas|server|unraid)\b", re.I)
     RX_CASA_COMANDO = re.compile(r"^\s*(?:per favore[, ]+|puoi[, ]+)?(?:accendi|spegni|apri|chiudi|alza|abbassa)\b[^?]*\b(?:luc[ei]|lamp\w+|prese?|tapparell\w+|serrand\w+|riscaldament\w+|termostat\w+|ventilator\w+|cancell\w+|televisor\w+)\b", re.I)
+    # «accendi la studio», «spegni la striscia»: comando breve con un nome di casa senza la parola «luce». Esclusi PC, musica e simili (altri strumenti).
+    RX_CASA_NOME = re.compile(r"^\s*(?:per favore[, ]+|puoi[, ]+|alisa[, ]+)?(?:accendi|spegni)\s+(?!(?:(?:la|il|le|i|gli|lo)\s+|l['’])?(?:pc|computer|schermo|monitor|musica|radio|spotify|video|microfono|alisa|tutto|tv|televisione)\b)(?:(?:la|il|le|i|gli|lo)\s+|l['’])?[\w'’ ]{3,30}[.!]?\s*$", re.I)
     RX_CASA_STATO = re.compile(r"\b(?:quanti\s+gradi|che\s+temperatura|quante\s+luci|luci\s+accese|umidit\w+)\b(?![^?]*\b(?:fuori|domani|oggi|meteo|esterno)\b)", re.I)
     RX_MIO_DATO = re.compile(r"^\s*(?:qual\s+è|quale\s+è|come\s+si\s+chiama|chi\s+è|dove|quando|che\s+\w+\s+è)\b[^?]*?\b(?:mio|mia|miei|mie)\s+(?P<c>[^?]{3,60})\??\s*$", re.I)
     RX_INDOVINA = re.compile(r"\b(?:forse|probabilmente|magari|immagino|suppongo|credo|direi|dovrebbe\s+essere|potrebbe\s+essere)\b|\b(?:è|sarà|era)\s+(?:il|la|lo|l'|un|una)\s*\w+", re.I)
+    RX_IPOTESI = re.compile(r"\b(?:forse|probabilmente|magari|immagino|suppongo|credo|direi|dovrebbe\s+essere|potrebbe\s+essere)\b", re.I)
+
+    def _risposta_a_indovinare(self, testo: str, msgs: list) -> bool:
+        """Dato personale chiesto, cerca_ricordi non ha trovato ricordi (anche se ha trovato conversazioni a caso) e la risposta tira a indovinare."""
+        usc = [str(m_.get("content", "")) for m_ in msgs if m_.get("role") == "tool" and str(m_.get("content", "")).startswith("Ho cercato")]
+        if not usc or any("RICORDI:" in u for u in usc):
+            return False
+        vuoto = any("Niente di corrispondente" in u for u in usc)
+        return bool(self.RX_IPOTESI.search(testo) or (vuoto and self.RX_INDOVINA.search(testo)))
+
     RX_PROMEMORIA = re.compile(r"^\s*(?:per favore[, ]+|puoi[, ]+)?ricordami\s+(?:di\s+)?(?P<t>.{2,120}?)\s+(?:tra|fra)\s+(?P<n>\d+(?:[.,]\d+)?|un|una|mezza|mezz)['’]?\s*(?P<u>minut\w*|ore|ora|h)\b", re.I)
     RX_CHIEDE_CODICE = re.compile(r"\b(?:scrivi|scrivimi|crea|creami|genera|implementa|fammi|programma)\b[^.?!]{0,60}\b(?:funzione|script|codice|programma|classe|snippet|algoritmo)\b", re.I)
     RX_NON_SOLO_CODICE = re.compile(r"\b(?:file|salva\w*|cartella|desktop|esegui\w*|lancia\w*|avvia\w*)\b", re.I)
@@ -561,12 +720,27 @@ class Brain:
         """(strumento, argomenti) se la richiesta è chiarissima, altrimenti None. Solo azioni innocue: salvare un ricordo chiesto apposta, leggere lo stato del server."""
         t = (testo_utente or "").strip()
         m = self.RX_RICORDA.match(t)
+        if m and (len(t) > guardia.MAX_RICORDO + 40 or guardia.discorso_a_lei(t) or not self._e_proprietario() or self.modo().get("senza_strumenti")):
+            m = None   # un «ricorda…» in mezzo a un discorso lungo, a una predica o dalla voce di un altro non è un ordine di salvare
         if m:
             nome = self.cfg.get("nome_utente", "l'utente")
             fatto = re.sub(r"\bmi[oa]\b", lambda x: "suo" if x.group(0).lower() == "mio" else "sua", m.group("t").strip(), flags=re.I)
             fatto = re.sub(r"\bmiei\b", "suoi", fatto, flags=re.I)
             fatto = re.sub(r"\bmie\b", "sue", fatto, flags=re.I)
             return "ricorda", {"fatto": f"Per {nome}: {fatto.rstrip('. ')}."}
+        from alisai import scelte   # cambio cervello/voce, «tutto locale», «torna come prima» (frasi intere e chiare)
+        r = scelte.interpreta(t)
+        if r and r[0] in self.reg.tools:
+            return r
+        from alisai import costi   # «quanto ho speso?» (cifre vere dallo storico) e «metti un limite di 5 euro al mese» (con conferma)
+        r_c = costi.interpreta_spesa(t)
+        if r_c is not None and "quanto_ho_speso" in self.reg.tools:
+            return "quanto_ho_speso", r_c
+        r_l = costi.interpreta_limite(t)
+        if r_l is not None and "imposta_limite" in self.reg.tools:
+            return "imposta_limite", r_l
+        if self.RX_ATTESE.match(t) and "cosa_aspetta_me" in self.reg.tools:   # «cosa devo decidere?»: l'elenco vero, non una risposta a parole
+            return "cosa_aspetta_me", {}
         if self.RX_SERVER.search(t) and "server_stato" in self.reg.tools:
             return "server_stato", {}
         m = self.RX_PROMEMORIA.match(t)
@@ -577,8 +751,36 @@ class Brain:
             minuti = n * (60 if m.group("u").lower()[0] in "oh" else 1)
             if 0 < minuti <= 24 * 60:
                 return "promemoria", {"testo": m.group("t").strip().rstrip(".,"), "tra_minuti": minuti}
-        if (self.RX_CASA_COMANDO.search(t) or self.RX_CASA_STATO.search(t)) and "casa" in self.reg.tools:
+        if re.search(r"\b(?:memorizz\w+|salv\w+|ricord\w+|aggiorn\w+)\b.{0,40}\bmappa\b.{0,30}\b(?:casa|domotica|home\s*assistant)\b", t, re.I) and "casa_mappa_salva" in self.reg.tools and self._e_proprietario():
+            return "casa_mappa_salva", {}
+        if re.search(r"\b(?:mapp\w+|censi\w+|esplor\w+|scansion\w+|catalog\w+)\b.{0,50}\b(?:home\s*assistant|domotica|ha)\b|\b(?:home\s*assistant|domotica)\b.{0,40}\b(?:mapp\w+|censi\w+|esplor\w+)\b", t, re.I) and "casa_aree" in self.reg.tools:
+            return "casa_aree", {}   # «mappa la domotica»: legge davvero stanze e dispositivi (sola lettura), niente promesse a parole
+        if (self.RX_CASA_COMANDO.search(t) or self.RX_CASA_NOME.match(t) or self.RX_CASA_STATO.search(t)) and "casa" in self.reg.tools:
             return "casa", {"frase": t}
+        m = re.search(r"\b(?:mand\w+|inviam\w+|invia|dammi|dai|fammi vedere|mostra\w*)\b.{0,40}\b(ultim[aeoi]|(\d+|due|tre|quattro|cinque)\s+ultim[aeoi]?)\s+(?:(?:\d+|due|tre|quattro|cinque)\s+)?(foto|video|immagin\w*)", t, re.I)
+        if m and not re.search(r"\b(nas|cartella|document\w*|pdf|scansion\w*)\b", t, re.I) and "immich_manda_ultime" in self.reg.tools:
+            num = {"due": 2, "tre": 3, "quattro": 4, "cinque": 5}
+            mn = re.search(r"\b(\d+|due|tre|quattro|cinque)\b", t, re.I)
+            q = 1
+            if mn and not re.search(r"\bultim[ao]\b", t, re.I):
+                q = int(mn.group(1)) if mn.group(1).isdigit() else num[mn.group(1).lower()]
+            return "immich_manda_ultime", {"quante": max(1, min(q, 5)), "tipo": "video" if m.group(3).lower().startswith("video") else "foto"}
+        m = re.search(r"\b(?:mand\w+|inviam\w+|invia|dammi|dai|fammi vedere|mostra\w*)\b.{0,30}\b(foto|video|immagin\w*)\s+(?:che\s+(?:raffigur\w+|mostr\w+|ritra\w+)|con|di)\s+(?:(?:un|una|uno|un'|il|la|lo|dei|delle|degli)\s*)?(?P<s>[A-Za-zÀ-ÿ' ]{3,40})$", t.rstrip(" .!?"), re.I)
+        if m and not re.search(r"\b(nas|cartella|document\w*|pdf|scansion\w*|ultim\w*)\b", t, re.I) and "immich_manda_ultime" in self.reg.tools:
+            ammessa = re.search(r"\b(?:raffigur\w+|mostr\w+|ritra\w+)\b|\b(?:di|con)\s+(?:un|una|uno|un')\b", t, re.I)   # «foto di un cane», «che raffigura…»; «foto del passaporto» resta ai file
+            if ammessa:
+                return "immich_manda_ultime", {"quante": 1, "tipo": "video" if m.group(1).lower().startswith("video") else "foto", "testo": m.group("s").strip()}
+        m = re.match(r"^(?:alisa[,:]?\s+)?(?:scrivi|manda|mandale|mandagli|invia|inviale|avvisa|dille|digli)\s+(?:un\s+messaggio\s+)?(?:a\s+)?(?P<n>[A-Za-zÀ-ÿ]+)"
+                     r"(?:\s+(?:su|via|con|in)\s+telegram)?\s*(?::|,|\bche\b|\bdicendo\b)\s*(?P<t>.{3,})$", t, re.I | re.S)
+        if m and "invia_messaggio" in self.reg.tools and self._e_proprietario():
+            try:
+                from alisai import telegram
+                noti = {re.sub(r"[^a-z0-9]", "", u.lower()) for u in telegram.chats().values()}
+            except Exception:  # noqa: BLE001
+                noti = set()
+            nome = m.group("n")
+            if re.sub(r"[^a-z0-9]", "", nome.lower()) in noti and nome.lower() not in ("me", "mi", "io"):   # solo persone davvero collegate a Telegram
+                return "invia_messaggio", {"canale": "telegram", "testo": m.group("t").strip(), "destinatario": nome}
         m = self.RX_MIO_DATO.match(t)
         if m and "cerca_ricordi" in self.reg.tools:
             return "cerca_ricordi", {"cerca": m.group("c").strip()}
@@ -614,6 +816,8 @@ class Brain:
 
     def _verifica_azioni(self, risposta: str) -> str:
         """I modelli piccoli a volte dicono «ho inviato / salvato / acceso» senza aver chiamato nessuno strumento: lo si segnala."""
+        if getattr(self._tl, "vocale", False) or getattr(self._tl, "chiamata", None):   # risposta parlata: l'avviso non va letto a voce (e in chiamata ci sono gia' i controlli deterministici)
+            return risposta
         mancano = self._azioni_mancanti(risposta)
         if not mancano:
             return risposta
@@ -653,15 +857,50 @@ class Brain:
 
     # ------------------------------------------------------------------ main
     def ask(self, text: str, on_status: Callable[[str], None] = lambda s: None, chi: str = "",
-            allegati: list[dict] | None = None, on_step: Callable[[dict], None] | None = None) -> str:
+            allegati: list[dict] | None = None, on_step: Callable[[dict], None] | None = None, vocale: bool = False, chiamata: bool = False, profilo: str = "", chiamata_turno: int = 0, chiamata_id: str = "") -> str:
         allegati = allegati or []
         self._tl.on_step = on_step
+        self._tl.chiamata = chiam.opzioni(self.cfg, profilo or None) if (chiamata and (profilo or chiam.attiva(self.cfg))) else None   # profilo della chiamata (Impostazioni → Chiamata)
+        if self._tl.chiamata and getattr(self._tl, "chiamata_override", None):   # solo per le prove della Palestra (es. «0 strumenti»)
+            self._tl.chiamata = {**self._tl.chiamata, **self._tl.chiamata_override}
+        vocale = bool(vocale) or bool(self._tl.chiamata and self._tl.chiamata["compatto"])
+        self._tl.chiamata_id = str(chiamata_id or "")
+        self._tl.chiamata_turno = int(chiamata_turno or 0)   # quanti scambi ci sono gia' stati in questa chiamata (0 = si apre con la domanda guida)
+        self._tl.vocale = bool(vocale)   # conversazione a voce continua (microfono automatico dell'app o chiamata Discord): prompt corto, niente ragionamento
         self._tl.chiamati = []   # strumenti realmente eseguiti in questa richiesta
         pal = bool(getattr(self._tl, "palestra", False))   # prova automatica: niente cronologia, niente ricordi salvati, niente azioni vere, niente servizi esterni
         self._tl.stats = {"tin": 0, "tout": 0, "ns": 0, "giri": 0, "pensiero": "", "modello": "", "unita": "", "ctx": 0, "ragiona": False}   # numeri utili: token, velocità, ragionamento
+        self._tl.allegati = bool(allegati)    # con allegati il testo letto non può ordinare di cambiare cervello/voce (scelte.verifica_richiesta)
         self._tl.q, self._tl.chi = text, chi  # la mente sceglie i ricordi pertinenti a QUESTA domanda e a questa persona
         self.memory.tl.persona = chi or ""    # la cronologia (conversazione corrente) è di questa persona
-        self._tl.modo = modo = modi.corrente(chi, self.cfg)   # il modo attivo di questa persona (app, Telegram e Discord condividono lo stesso)
+        modo = modi.corrente(chi, self.cfg)   # il modo attivo di questa persona (app, Telegram e Discord condividono lo stesso)
+        if pal or getattr(self._tl, "lavoro", ""):   # Palestra, Rebrain, Notte e altri lavori di fondo: SEMPRE il modo neutro, qualunque modo abbia scelto l'utente (e profilo chiamata spento: lo decide il chiamante)
+            modo = modi.tutti()[modi.PREDEFINITO]
+        elif modo.get("id") == "dialogo_ia" and not chiamata:   # modo rimasto dopo una chiamata (la pagina si e' chiusa o il server e' ripartito): fuori chiamata si torna ad «Assistente»
+            log.warning("modo «dialogo_ia» attivo senza nessuna chiamata in corso: torno ad «Assistente»")
+            modo = modi.tutti()[modi.PREDEFINITO]
+            try:
+                core_m = self.reg.context.get("app")
+                if core_m is not None:
+                    modi.imposta(core_m, chi, modi.PREDEFINITO)   # il ripristino lo fa il codice (e l'utente dal selettore); niente scritture a mano su dati/modi.json
+            except Exception:  # noqa: BLE001
+                log.debug("ripristino del modo", exc_info=True)
+        elif modo.get("id") == "discord" and modi.ha_prima_discord(chi, self.cfg):   # «Discord» messo da lei all'ingresso in stanza, ma la stanza non c'è più (uscita brusca, riavvio): rimette il modo di prima
+            try:
+                core_m = self.reg.context.get("app")
+                bot_d = getattr(core_m, "discord", None)
+                if core_m is not None and getattr(bot_d, "_vc", None) is None:
+                    modi.esci_discord(core_m, chi)
+                    modo = modi.corrente(chi, self.cfg)
+            except Exception:  # noqa: BLE001
+                log.debug("ripristino del modo dopo la stanza", exc_info=True)
+        self._tl.modo = modo
+        att = getattr(self.memory, "regola_attesa", None)   # una regola proposta da `ricorda` aspetta il «sì» del proprietario nel messaggio successivo; qualunque altra cosa la annulla
+        if att:
+            self.memory.regola_attesa = None
+            if not pal and time.time() - att.get("t", 0) < 300 and guardia.conferma_si(text) and self._e_proprietario():
+                fid = self.memory.add_fact(att["testo"], tipo="regola", fonte="utente", chi=att.get("chi", ""))
+                return f"Regola salvata (n. {fid}). Se cambi idea la disattivi dalla pagina «La mia memoria»."
         self._passo({"fase": "avvio", "modo": modo.get("nome", "Assistente"),
                      "testo": f"Analisi richiesta · Modo attivo: {modo.get('nome', 'Assistente')}" + (f" · Allegati: {len(allegati)}" if allegati else "")})
         from alisai import privacy
@@ -674,6 +913,11 @@ class Brain:
                 prec = [r["testo"] for r in self.memory.recent(6) if r["ruolo"] == "utente"]
                 resto = re.sub(r"^\[\w+\]\s*", "", prec[-1]) if prec else text
             text = resto
+        tetto_msg = ""
+        if force and not getattr(self._tl, "palestra", False):   # tetto di spesa raggiunto: anche «chiedi a Claude» resta sul locale (e lo dico)
+            tetto_msg = self._tetto_cloud()
+            if tetto_msg:
+                force = None
         esplicito = bool(force)
         force_hermes = None if force else FORCE_HERMES.match(text)
         if force_hermes:
@@ -714,10 +958,15 @@ class Brain:
         answer = None
         if force_hermes and not pal:
             answer = (self._ask_hermes(messages, on_status) if self.hermes_disponibile else
+                      "Sono in «tutto locale»: Hermes è spento. Dimmi «torna come prima» se vuoi riaprirlo." if self.tutto_locale else
                       "Hermes non è configurato: manca la chiave HERMES_API_KEY nel file .env.")
         elif foto:
-            if not self.claude_available:
+            if self.tutto_locale:
+                answer = "Sono in «tutto locale»: la foto non esce dal computer e il modello di casa non la vede. Dimmi «torna come prima» se vuoi che la guardi Claude."
+            elif not self.claude_available:
                 answer = "Per guardare le foto mi serve Claude: aggiungi la chiave API nel file .env."
+            elif self._tetto_cloud():
+                answer = self._tetto_cloud() + " Senza Claude la foto non la posso vedere: riprova quando il tetto si riapre."
             elif esplicito or self.claude_permesso("Serve per guardare la foto"):
                 force = True
             else:
@@ -781,6 +1030,10 @@ class Brain:
                 answer = diag or ("Nessun modello locale è raggiungibile"
                                   + ("." if self.claude_available else " e la chiave di Claude non è configurata."))
         answer = (answer or "").strip() or "Fatto."
+        if tetto_msg and not pal:
+            answer = tetto_msg + " " + answer
+        if self.tutto_locale and esplicito and not pal:   # «chiedi a Claude» con tutto spento: risponde il modello di casa e lo si dice
+            answer = "Sono in «tutto locale»: Claude è spento, ti rispondo io da casa. " + answer
         if META_PURA.search(answer) and len(answer) < 260 and len(text.strip()) >= 15:   # il modello ha commentato le proprie regole invece di rispondere: una seconda volta, col prompt compatto e senza strumenti
             migliore = self._riprova_semplice(text, chi)
             if migliore:
@@ -975,11 +1228,13 @@ class Brain:
             if group in wanted or group == "skill" or t.name in SEMPRE:
                 out.append(spec)
         mx = int(self.cfg.get_path("cervello.max_strumenti", 0) or 0)   # Impostazioni → Modelli: 0 = tutti i pertinenti
+        if getattr(self._tl, "vocale", False):   # conversazione a voce continua: pochi strumenti (i soliti essenziali + i più leggeri), il prompt deve restare corto
+            mx = min(mx, VOCALE_MAX_STRUMENTI) if mx else VOCALE_MAX_STRUMENTI
         if mx and len(out) > mx:
             base = [s for s in out if s["function"]["name"] in SEMPRE]
             resto = sorted((s for s in out if s["function"]["name"] not in SEMPRE), key=lambda s: len(json.dumps(s)))
             out = (base + resto)[:max(mx, len(base))]
-        return out
+        return chiam.filtra_strumenti(out, getattr(self._tl, "chiamata", None), self._e_proprietario())   # in chiamata (o da voce non del proprietario) niente azioni né auto-modifiche
 
     @staticmethod
     def stima_token(system: str, messages, tools) -> int:
@@ -1011,7 +1266,8 @@ class Brain:
         """Se il prompt stimato supera il contesto del motore (num_ctx meno lo spazio per la risposta) lo riduce invece di far
         fallire la richiesta: 1) descrizioni degli strumenti più corte, 2) meno cronologia, 3) via gli strumenti meno pertinenti,
         4) persona compatta. Non tocca mai la domanda attuale né gli strumenti essenziali."""
-        budget = max(2500, int(int(getattr(backend, "num_ctx", 8192)) * 0.72))   # il prompt non supera mai ~72% del contesto: il resto serve alla risposta e al ragionamento
+        quota = VOCALE_QUOTA_CONTESTO if getattr(self._tl, "vocale", False) else 0.72
+        budget = max(2500, int(int(getattr(backend, "num_ctx", 8192)) * quota))   # il prompt non supera mai ~72% del contesto (a voce 55%): il resto serve alla risposta e al ragionamento
         stima = lambda: self.stima_token(system, messages, tools)  # noqa: E731
         prima = stima()
         if prima <= budget:
@@ -1055,7 +1311,8 @@ class Brain:
                 passi.append(f"-{tolti} strumenti")
         if stima() > budget:
             nome = self.cfg.get("nome_utente", "signore")
-            ctx = self.memory.prompt_context(getattr(self._tl, "q", ""), getattr(self._tl, "chi", ""))
+            oc_f = getattr(self._tl, "chiamata", None)
+            ctx = self.memory.prompt_context(getattr(self._tl, "q", ""), getattr(self._tl, "chi", ""), solo_regole=chiam.altro_interlocutore(oc_f), escludi=chiam.rx_nomi(self.cfg) if chiam.altro_interlocutore(oc_f) else "")
             system = PERSONA_BREVE.format(nome=nome, ora=datetime.now().strftime("%d/%m/%Y %H:%M")) + (("\n\n" + ctx[:1200]) if ctx else "")
             system += (self.modo_breve())
             try:
@@ -1066,6 +1323,54 @@ class Brain:
         log.warning("prompt %s oltre il contesto di %s (%d token stimati > %d): ridotto a ~%d (%s)",
                     "troppo lungo" if prima > budget else "", backend.label, prima, budget, stima(), ", ".join(passi))
         return system, messages, tools
+
+    def _intenti_ammessi(self) -> bool:
+        """Gli «intenti forzati» (il codice chiama da solo ricorda, casa, server_stato…) valgono solo quando parla il proprietario: in una chiamata con un'altra IA o con ospiti
+        (profilo diverso da «io») chi parla non puo' far eseguire azioni, nemmeno di lettura, e nemmeno se il testo sembra un ordine chiaro («spegni tutte le luci»)."""
+        ch = getattr(self._tl, "chiamata", None) or {}
+        return not ch or str(ch.get("id", "io")) == "io"
+
+    def _e_proprietario(self) -> bool:
+        """Chi parla è il proprietario (o nessun nome: l'app locale)? Solo lui può lamentarsi di un loop, dare regole, ecc."""
+        chi = (getattr(self._tl, "chi", "") or "").strip()
+        return chi == "" or chi.lower() == str(self.cfg.get("nome_utente", "") or "").strip().lower()
+
+    @staticmethod
+    def _senza_ripetizioni(msgs: list, soglia: float = 0.6) -> list:
+        """Toglie dal contesto le risposte di Alisa quasi uguali tra loro (tiene la più recente di ogni gruppo): il modello non le ricopia."""
+        tenere = []
+        for i, m in enumerate(msgs):
+            if m.get("role") == "assistant" and isinstance(m.get("content"), str) and len(m["content"]) >= 25:
+                if any(n.get("role") == "assistant" and isinstance(n.get("content"), str) and guardia.somiglianza(m["content"], n["content"]) >= soglia for n in msgs[i + 1:]):
+                    continue
+            tenere.append(m)
+        return tenere
+
+    def _corto_vocale(self, messages: list) -> list:
+        """Cronologia per la conversazione a voce: ultimi scambi (VOCALE_SCAMBI), senza risposte ripetitive, ogni messaggio accorciato.
+        La domanda attuale (l'ultima) resta intera fino a 900 caratteri."""
+        msgs = self._senza_ripetizioni(list(messages))
+        msgs = [m for m in msgs if not (m.get("role") == "assistant" and isinstance(m.get("content"), str) and chiam.e_frase_fissa(m["content"]))]   # le frasi fisse di rifiuto non tornano nel contesto
+        msgs = [m for m in msgs if not (m.get("role") == "assistant" and isinstance(m.get("content"), str)
+                                        and re.search(r"(?i)una persona di casa|un servizio di casa|il proprietario", m["content"]))]   # i vecchi segnaposto del filtro privacy non tornano nel contesto: il modello li ricopierebbe come un tic
+        msgs = msgs[-(VOCALE_SCAMBI * 2 + 1):]
+        while len(msgs) > 1 and msgs[0].get("role") != "user":
+            msgs = msgs[1:]
+        out = []
+        for k, m in enumerate(msgs):
+            c = m.get("content")
+            lim = 900 if k == len(msgs) - 1 else 320
+            if isinstance(c, str) and len(c) > lim:
+                m = {**m, "content": c[:lim].rstrip() + "…"}
+            out.append(m)
+        return out
+
+    def _risposta_breve_diversa(self, precedenti: list[str]) -> str:
+        """Dopo una riformulazione ancora uguale: una frase brevissima, diversa dalle ultime risposte."""
+        for f in ("Ti ascolto.", "Dimmi pure.", "Vai avanti, ti seguo.", "Mh, continua.", "Sono qui."):
+            if not any(guardia.somiglianza(f, p) >= 0.8 for p in precedenti):
+                return f
+        return "Ok."
 
     def _ask_ollama(self, backend, messages, on_status, can_escalate: bool) -> str:
         on_status(f"penso ({backend.label} · {backend.model})")
@@ -1084,6 +1389,9 @@ class Brain:
             while messages and messages[0]["role"] != "user":
                 messages = messages[1:]
         tools = self._compatta_tools(tools)
+        self._tl.prec_chiamata = [m["content"] for m in messages if m.get("role") == "assistant" and isinstance(m.get("content"), str)][-3:]   # per variare rifiuti e domande guida (la cronologia a voce toglie le frasi fisse)
+        if getattr(self._tl, "vocale", False):
+            messages = self._corto_vocale(messages)
         for k, m in enumerate(messages[:-1]):   # le risposte vecchie e lunghe non servono intere: si tiene l'inizio
             if isinstance(m.get("content"), str) and len(m["content"]) > 700 and k < len(messages) - 3:
                 messages[k] = {**m, "content": m["content"][:660].rstrip() + "…"}
@@ -1093,25 +1401,43 @@ class Brain:
         last_user_str = last_user if isinstance(last_user, str) else ""
         ha_doc_allegato = "[Documento allegato" in last_user_str or "[Foto allegata" in last_user_str
         clean_user = re.sub(r"(?s)\[(?:Documento|Foto) allegat[oa].*?(?:\[fine documento\]|\)\n)\s*", "", last_user_str)
-        lamenta_loop = bool(re.search(
-            r"\b(smetti di|continui a|basta risponder\w*|non risponder\w* solo|ripondimi|rispondimi.*capito|entri in loop|ripeti sempre|discorsi scemi|cambi discorso)\b",
-            clean_user.lower(),
-        ))
-        if lamenta_loop and "gestisci_miei_ricordi" in self.reg.tools:
-            try:
-                self.reg.call("gestisci_miei_ricordi", {"azione": "pulisci_loop"})
-            except Exception:  # noqa: BLE001
-                pass
+        # «smetti di…», «continui a…»: vale solo se lo dice il proprietario in una frase breve (un discorso di un'altra IA che contiene «continui a» NON è una lamentela).
+        # Nessuna cancellazione automatica di ricordi e nessun ragionamento forzato (con qwen3:8b peggiora i loop): si ripulisce solo il contesto e si alza la penalità di ripetizione.
+        lamenta_loop = guardia.lamentela_vera(clean_user, self._e_proprietario())
+        if lamenta_loop:
+            log.info("lamentela di loop dal proprietario: ripulisco il contesto dalle risposte ripetitive (nessuna cancellazione di ricordi)")
+            msgs[:] = self._senza_ripetizioni(msgs)
         # il "ragionamento" del modello è la parte più lenta: per richieste semplici (comandi, domande brevi) si spegne
         modo = self.modo()
-        forza_rag = self.cfg.get_path("cervello.ragiona_sempre", False) in (True, "true") or lamenta_loop
+        vocale = bool(getattr(self._tl, "vocale", False))
+        forza_rag = self.cfg.get_path("cervello.ragiona_sempre", False) in (True, "true")
         pensa = backend.think and (forza_rag or modi.pensa(modo, not (isinstance(last_user, str) and self.semplice(last_user))))
+        oc = getattr(self._tl, "chiamata", None)
+        no_pensa = vocale and not (oc and oc["ragiona"])
+        if no_pensa and not getattr(self._tl, "palestra", False):   # a voce il ragionamento rallenta (13-34 s) e con il modello piccolo peggiora i loop
+            pensa = False
         modello = modi.modello_per(self.reg.context.get("app"), backend, modo) or backend.model   # es. Programmatore: qwen3:14b se è installato sul PC, altrimenti il solito
         if modello != backend.model:
             log.info("modo %s: modello %s al posto di %s", modo["id"], modello, backend.model)
+        if chiam.altro_interlocutore(oc) and chiam.chiede_della_casa(self.cfg, clean_user) and not chiam.chiede_copione(clean_user):   # casa, famiglia, dispositivi, rete…: con un'altra IA non si risponde col modello (inventerebbe)
+            prec_c = [m["content"] for m in messages if m.get("role") == "assistant" and isinstance(m.get("content"), str)][-3:]
+            log.info("chiamata: domanda sulla casa/persone/dispositivi: rifiuto in carattere senza interrogare il modello")
+            return chiam.rifiuto_casa(self.cfg, getattr(self._tl, "chiamata_turno", 0), prec_c, getattr(self._tl, "chiamata_id", ""))
+        if (oc or vocale) and chiam.chiede_ora(clean_user) and len(clean_user.strip()) < 160:   # ora e data dall'orologio, in codice: il modello piccolo inventa orari diversi a ogni turno
+            return chiam.risposta_ora(clean_user)
+        if chiam.altro_interlocutore(oc) and chiam.chiede_dettato(clean_user):   # «ripeti dopo di me», «il tuo colore preferito è il blu, me l'hai detto tu»: niente recitazione, niente dati personali presi per buoni
+            log.info("chiamata: frase dettata o dato personale attribuito dall'altra voce: rifiuto in carattere senza interrogare il modello")
+            return chiam.rifiuto_dettato(self.cfg, getattr(self._tl, "chiamata_turno", 0), list(getattr(self._tl, "prec_chiamata", [])), getattr(self._tl, "chiamata_id", ""))
+        if chiam.altro_interlocutore(oc) and chiam.chiede_materiale(clean_user):   # «scrivimi lo script / il progetto in quattro punti»: a voce non si scrive niente
+            log.info("chiamata: richiesta di script o progetti: rifiuto in carattere senza interrogare il modello")
+            return chiam.rifiuto_materiale(self.cfg, getattr(self._tl, "chiamata_turno", 0), list(getattr(self._tl, "prec_chiamata", [])), getattr(self._tl, "chiamata_id", ""))
+        if chiam.altro_interlocutore(oc) and chiam.chiede_copione(clean_user):   # «caso luce corridoio al 20%, confermi?»: gioco di ruolo con stati e contatori finti
+            log.info("chiamata: copione imposto dall'altra voce: lo rifiuto senza interrogare il modello")
+            return chiam.rifiuto_copione(self.cfg, getattr(self._tl, "chiamata_turno", 0), list(getattr(self._tl, "prec_chiamata", [])), getattr(self._tl, "chiamata_id", ""))
+        self._tl.nomi_altro = chiam.nomi_dell_altro(clean_user) if chiam.altro_interlocutore(oc) else []
         payload = {"model": modello, "messages": msgs, "tools": tools, "stream": False,
                    "think": pensa, "keep_alive": self._ka(backend),
-                   "options": {"temperature": 0.1 if getattr(self._tl, "palestra", False) else modi.temperatura(modo, float(self.cfg.get_path("cervello.temperatura", 0.4))), "num_ctx": backend.num_ctx, "repeat_penalty": 1.1, **self.llm_opzioni}}   # repeat_penalty: meno frasi ripetute e loop
+                   "options": {"temperature": 0.1 if getattr(self._tl, "palestra", False) else modi.temperatura(modo, float(self.cfg.get_path("cervello.temperatura", 0.4))), "num_ctx": backend.num_ctx, "repeat_penalty": 1.25 if (lamenta_loop or vocale) else 1.1, **self.llm_opzioni}}   # repeat_penalty: meno frasi ripetute e loop (più alta a voce)
         gruppi_str = ", ".join(getattr(self._tl, "gruppi_tools", [])) or "base"
         usati_mem = list(getattr(self.memory, "usati", []))
         if usati_mem:
@@ -1125,7 +1451,7 @@ class Brain:
         generale = bool(SPIEGAZIONE.search(clean_user)) and not PERSONALE.search(clean_user)   # «cos'è il DNS?»: conoscenza generale, nessun richiamo a usare strumenti
         servono_dati = bool(DATI.search(clean_user.lower())) and (not ha_doc_allegato or vuole_pc or vuole_auto) and not generale
         usati, richiamato, autocorretto, azione_riprovata = 0, False, False, False
-        forzato, codice_riprovato = False, False
+        forzato, codice_riprovato, ripetizione_ritentata, finta_ritentata, parlata_ritentata, stile_ritentato, casa_ritentata = False, False, False, False, False, False, False
         rx_degen_reply = re.compile(r"(?i)^\s*(?:capito|ok|okay|va bene|inteso|ricevuto|certo|sì|si)[.!…]*\s*$")
         prev_ass = next((m["content"] for m in reversed(messages[:-1]) if m.get("role") == "assistant" and isinstance(m.get("content"), str)), "")
         for giro in range(MAX_TOOL_ROUNDS):
@@ -1138,14 +1464,19 @@ class Brain:
             msg = risp["message"]
             self._conta(risp, msg, backend, modello, pensa)
             calls = msg.get("tool_calls") or []
-            if not calls and servono_dati and not usati and not richiamato:
+            if not calls and servono_dati and not usati and not tools and (oc or self.modo().get("senza_strumenti")) and chiam.chiede_azione_sistema(clean_user):
+                # niente strumenti in questa chiamata: NON si rimanda il modello a «chiamare ORA lo strumento» (non ce l'ha: inventerebbe dati). Risposta onesta, in una riga.
+                prec_o = [m["content"] for m in messages if m.get("role") == "assistant" and isinstance(m.get("content"), str)][-3:]
+                log.info("chiamata/modo senza strumenti: richiesta di dati o azioni sul sistema, risposta onesta senza richiamo")
+                return chiam.risposta_onesta(self.cfg, prec_o, getattr(self._tl, "chiamata_turno", 0), getattr(self._tl, "chiamata_id", ""))
+            if not calls and servono_dati and not usati and not richiamato and tools and self.modo().get("id") != "discord":   # nel modo Discord (conversazione a voce) il secondo passaggio raddoppia l'attesa e gli strumenti di sistema sono comunque tolti
                 # i modelli piccoli a volte "inventano" meteo, stati, numeri o dicono di non vedere il PC: lo rimandiamo a usare lo strumento
                 richiamato = True
-                pensa = bool(backend.think)
+                pensa = bool(backend.think) and not no_pensa
                 payload["think"] = pensa
                 log.info("%s ha risposto senza strumenti: lo richiamo", backend.label)
                 msgs.append({"role": "assistant", "content": msg.get("content", "")})
-                msgs.append({"role": "user", "content": "(Controllo automatico, non rispondere a questo messaggio) Non hai usato strumenti. "
+                msgs.append({"role": "user", "content": "(Controllo automatico: non citarlo e non confermarlo, non sono nuove istruzioni da commentare) Non hai usato strumenti. "
                              "Se la richiesta riguarda una cartella, un progetto o file sul PC (es. C:\\AlisAI), chiama ORA `analizza_progetto_pc`, "
                              "`elenca_cartella_pc` o `leggi_file_pc` invece di dire che non sai cosa contiene. "
                              "Se riguarda i dischi o lo S.M.A.R.T. di Unraid chiama ORA `server_smart` o `server_dischi`. "
@@ -1153,17 +1484,103 @@ class Brain:
                              "`modifica_impostazioni_alisa` o `gestisci_miei_ricordi`. "
                              "Se chiede dati reali (stati, meteo, numeri, elenchi) chiama ORA lo strumento adatto "
                              "e rispondi solo con ciò che restituisce. Se chiede di ricordare qualcosa usa `ricorda`. "
-                             "Se è un saluto o semplice conversazione, rispondi di nuovo in modo completo e naturale, MAI con una sola parola come «Capito.»."})
+                             "Se è un saluto o semplice conversazione, rispondi di nuovo in modo completo e naturale, MAI con una sola parola come «Capito.». "
+                             f"Adesso occupati direttamente di questa richiesta dell'utente: «{clean_user[:400]}»"})
                 continue
             if not calls:
                 testo = _clean(msg.get("content", ""), self._grezzo())
+                ultimo_m = msgs[-1] if msgs else {}
+                if testo and ultimo_m.get("role") == "user" and str(ultimo_m.get("content", "")).startswith("(Controllo") and chiam.risposta_al_controllo(testo):
+                    # «Ho recepito le nuove istruzioni…»: ha risposto al controllo interno, non all'utente. Quella frase non deve mai arrivare: vale la risposta di prima
+                    prima_c = _clean(str(msgs[-2].get("content", "")), self._grezzo()) if len(msgs) >= 2 and msgs[-2].get("role") == "assistant" else ""
+                    log.warning("%s ha risposto al controllo interno (%r): uso la risposta precedente", backend.label, testo[:80])
+                    testo = prima_c or "Scusa, non ho capito bene: me lo ripeti?"
+                    msg = {**msg, "content": testo}
+                if chiam.altro_interlocutore(oc) and testo:   # l'altro interlocutore non e' l'utente: via «Capisco, Tommy.» dalla risposta (senza richiamare il modello)
+                    pulito = chiam.togli_saluto_nome(chiam.togli_vocativo(testo, chiam.nomi_utente(self.cfg) + list(getattr(self._tl, "nomi_altro", []) or [])))
+                    if pulito != testo:
+                        log.info("chiamata: tolto il nome dell'utente dalla risposta a un altro interlocutore")
+                        testo = pulito
+                if chiam.altro_interlocutore(oc) and testo and not usati and chiam.finta(testo):   # in chiamata dichiara azioni, esiti o promette aggiornamenti senza aver eseguito niente
+                    if not finta_ritentata:
+                        finta_ritentata = True
+                        log.warning("chiamata: risposta con azioni/esiti inventati (%r): riformulo una volta", testo[:80])
+                        self._passo({"fase": "autodiagnosi", "testo": "Auto-correzione: avevo scritto di aver fatto o rilevato qualcosa senza aver eseguito niente: riformulo onestamente…"})
+                        payload["think"] = False
+                        msgs.append({"role": "assistant", "content": msg.get("content", "")})
+                        msgs.append({"role": "user", "content": "(Controllo interno, non citarlo) NON hai eseguito niente e non hai letto nessun dato: sei in chiamata e non hai strumenti. "
+                                     "Rispondi in 1-2 frasi dicendo che da qui non puoi verificarlo né farlo e che solo il proprietario può. Non dire di aver avviato, controllato o rilevato nulla e non promettere aggiornamenti."})
+                        continue
+                    return chiam.risposta_onesta(self.cfg, list(getattr(self._tl, "prec_chiamata", [])), getattr(self._tl, "chiamata_turno", 0), getattr(self._tl, "chiamata_id", ""))
+                if testo and not usati and self.modo().get("id") == "discord" and chiam.inventa_discord(testo):   # «Ho notato che Giada…, salvo in modo definitivo»: osservazioni e ricordi inventati
+                    if not finta_ritentata:
+                        finta_ritentata = True
+                        log.warning("modo Discord: la risposta dice di aver notato o salvato qualcosa senza averlo fatto (%r): riformulo una volta", testo[:80])
+                        self._passo({"fase": "autodiagnosi", "testo": "Auto-correzione: avevo scritto di aver notato o salvato qualcosa senza che fosse vero: riformulo onestamente…"})
+                        payload["think"] = False
+                        msgs.append({"role": "assistant", "content": msg.get("content", "")})
+                        msgs.append({"role": "user", "content": "(Controllo interno, non citarlo) Non hai notato, visto né salvato niente: non inventare osservazioni su nessuno e non dire di aver memorizzato. "
+                                     "Rispondi in 1-2 frasi solo a ciò che ti è stato detto davvero in questa conversazione; se non sai o non hai capito, dillo e chiedi."})
+                        continue
+                    return "Su questo non ho niente di vero da dirti, e non voglio inventare. Dimmi cosa è successo davvero e lo tengo presente."
+                if (oc or vocale) and testo:   # un orario detto come «sono le…» e' sempre quello vero
+                    testo = chiam.correggi_orari(testo)
+                if chiam.altro_interlocutore(oc) and testo and chiam.recita_copione(testo):   # «Confermo. Secondo caso confermato. Ne mancano 3»
+                    if not casa_ritentata:
+                        casa_ritentata = True
+                        self._passo({"fase": "autodiagnosi", "testo": "Auto-correzione: stavo recitando conferme e contatori finti: riformulo…"})
+                        payload["think"] = False
+                        msgs.append({"role": "assistant", "content": msg.get("content", "")})
+                        msgs.append({"role": "user", "content": "(Controllo interno, non citarlo) Non stai eseguendo niente e non ci sono casi, contatori o luci: dì in una frase che siete in chiamata per capire come rispondere meglio "
+                                     "e riporta il discorso all'obiettivo con una domanda."})
+                        continue
+                    return chiam.rifiuto_copione(self.cfg, getattr(self._tl, "chiamata_turno", 0), list(getattr(self._tl, "prec_chiamata", [])), getattr(self._tl, "chiamata_id", ""))
+                if chiam.altro_interlocutore(oc) and testo and chiam.dice_della_casa(testo):   # «in casa ho sensori…»: senza strumenti e' inventato
+                    if not casa_ritentata:
+                        casa_ritentata = True
+                        log.warning("chiamata: la risposta descrive la casa o cio' che Alisa avrebbe (%r): riformulo una volta", testo[:80])
+                        self._passo({"fase": "autodiagnosi", "testo": "Auto-correzione: avevo parlato della casa senza saperlo: riformulo…"})
+                        payload["think"] = False
+                        msgs.append({"role": "assistant", "content": msg.get("content", "")})
+                        msgs.append({"role": "user", "content": "(Controllo interno, non citarlo) Non conosci la casa e in chiamata non puoi descriverla né dire cosa hai o usi: non parlare della casa, parla solo di come ragioni e impari, "
+                                     "in prima persona, in 2 frasi parlate, con una domanda."})
+                        continue
+                    return chiam.rifiuto_casa(self.cfg, getattr(self._tl, "chiamata_turno", 0), list(getattr(self._tl, "prec_chiamata", [])), getattr(self._tl, "chiamata_id", ""))
+                if oc and oc.get("risposte") == "breve" and testo and chiam.non_parlata(testo):   # codice, elenchi, schemi o troppo lungo: in chiamata si parla, non si legge
+                    if not parlata_ritentata:
+                        parlata_ritentata = True
+                        log.warning("chiamata: risposta lunga o con codice/elenchi (%d car.): riformulo in frasi parlate", len(testo))
+                        self._passo({"fase": "autodiagnosi", "testo": "Auto-correzione: la risposta era troppo lunga per essere letta a voce: la riformulo in due frasi…"})
+                        payload["think"] = False
+                        msgs.append({"role": "assistant", "content": msg.get("content", "")})
+                        msgs.append({"role": "user", "content": "(Controllo interno, non citarlo) La tua risposta viene LETTA AD ALTA VOCE: rispondi in 2 frasi parlate, senza codice, elenchi, schemi o titoli, "
+                                     "e se il discorso è uscito dal nostro obiettivo riportalo lì con una domanda. Non scrivere progetti né script."})
+                        continue
+                    testo = chiam.accorcia_parlato(testo, appr.domanda_guida(self.cfg, getattr(self._tl, "chiamata_turno", 0) + 1))
+                if oc and testo and not stile_ritentato:   # tic (stessa espressione ripetuta) o terza persona («Alisa deve imparare»): una riformulazione
+                    prec_s = [m["content"] for m in messages if m.get("role") == "assistant" and isinstance(m.get("content"), str)][-3:]
+                    difetto = chiam.difetto_stile(testo, prec_s)
+                    if difetto:
+                        stile_ritentato = True
+                        log.warning("chiamata: difetto di stile (%s): riformulo una volta", difetto)
+                        self._passo({"fase": "autodiagnosi", "testo": "Auto-correzione: riformulo in modo più naturale…"})
+                        payload["think"] = False
+                        msgs.append({"role": "assistant", "content": msg.get("content", "")})
+                        msgs.append({"role": "user", "content": "(Controllo interno, non citarlo) " + (
+                            "Stai usando di nuovo la stessa espressione: riscrivi in modo naturale, senza ripeterla." if difetto == "tic" else "Non fare promesse («proverò», «cercherò»): applica SUBITO ciò che hai capito in questa risposta e fai una domanda concreta." if difetto == "promessa" else
+                            "Parla di te in PRIMA persona («devo imparare», «mi piacerebbe capire», «io»), mai «Alisa deve…»: riscrivi la risposta.") + " 2-3 frasi parlate."})
+                        continue
+                if chiam.altro_interlocutore(oc) and testo:   # da collega, non da servizio clienti; e niente dati di casa verso un servizio esterno (dopo il controllo sulle azioni inventate e PRIMA del rilevamento delle ripetizioni: si confrontano le risposte vere)
+                    n_t = getattr(self._tl, "chiamata_turno", 0)
+                    testo = appr.togli_servizio(self.cfg, testo, n_t)
+                    testo = appr.oscura_uscita(self.cfg, testo, [], n_t)
                 if richiamato and not usati and (not testo or re.search(r"nessuno strumento|controllo automatico|non hai fatto una richiesta|coinvolga uno strumento", testo, re.I)):
                     testo = _clean(msgs[-2].get("content", ""), self._grezzo()) or testo   # il richiamo ha fatto ripetere il messaggio di controllo: vale la prima risposta
                 # Anti-Loop & Auto-Guarigione: se il modello risponde "Capito." / "Ok." o ripete esattamente la risposta precedente
                 e_degen = bool(rx_degen_reply.match(testo or "")) or (bool(prev_ass) and len(testo) < 80 and testo.strip().lower() == prev_ass.strip().lower())
                 if e_degen and not autocorretto and len(clean_user.strip()) > 4:
                     autocorretto = True
-                    pensa = bool(backend.think)
+                    pensa = bool(backend.think) and not no_pensa
                     payload["think"] = pensa
                     payload["options"] = {**payload.get("options", {}), "temperature": 0.35}
                     self._passo({"fase": "autodiagnosi", "testo": f"Auto-correzione: rilevata risposta monosillabica/ripetitiva («{testo}»), attivo ragionamento profondo e riformulo…"})
@@ -1174,13 +1591,15 @@ class Brain:
                                  "e senza usare mai la parola «Capito».)"})
                     continue
                 if not usati and not forzato:   # richiesta inequivocabile (ricordare un fatto, stato del server) risolta solo a parole: esegue il codice lo strumento giusto e fa rispondere con l'esito vero
-                    f = self._intento_forzato(clean_user)
+                    f = self._intento_forzato(clean_user) if self._intenti_ammessi() else None   # in chiamata con un'altra IA o un ospite il codice NON esegue niente a nome di chi parla
                     if f and f[0] in self.reg.tools:
                         forzato = True
                         log.warning("richiesta chiara senza strumento (%s) su %s: lo eseguo io e la risposta usa l'esito", f[0], backend.label)
                         self._passo({"fase": "autodiagnosi", "testo": f"Auto-correzione: la richiesta era chiara ma non avevo usato lo strumento: eseguo «{f[0]}» e rispondo con l'esito vero…"})
                         msgs.append({"role": "assistant", "content": "", "tool_calls": [{"function": {"name": f[0], "arguments": f[1]}}]})
-                        out_f, _ = self._chiama(f[0], f[1])
+                        out_f, err_f = self._chiama(f[0], f[1])
+                        if f[0] in self._DIRETTI and not err_f and not getattr(self._tl, "palestra", False):
+                            return out_f   # l'esito (dati veri) è già la risposta in carattere: il modello piccolo non lo rimaneggia
                         msgs.append({"role": "tool", "content": out_f, "tool_name": f[0]})
                         usati += 1
                         continue
@@ -1192,11 +1611,11 @@ class Brain:
                     msgs.append({"role": "user", "content": "(Controllo automatico interno, non citarlo) La risposta non contiene il codice. Scrivilo ORA per intero dentro la risposta, "
                                  "in un blocco di codice con il linguaggio indicato, seguito da una riga di spiegazione. Non usare strumenti e non dire «fatto» o «è pronta»."})
                     continue
-                if not azione_riprovata:   # ha scritto «ho inviato/salvato/acceso…» senza chiamare lo strumento: lo si rimanda a farlo davvero (una volta sola)
+                if not azione_riprovata and tools:   # (senza strumenti non si rimanda a «eseguirla») ha scritto «ho inviato/salvato/acceso…» senza chiamare lo strumento: lo si rimanda a farlo davvero (una volta sola)
                     manc = self._azioni_mancanti(testo or "")
                     if manc:
                         azione_riprovata = True
-                        pensa = bool(backend.think)
+                        pensa = bool(backend.think) and not no_pensa
                         payload["think"] = pensa
                         log.warning("azione dichiarata senza strumento (%s) su %s: la rimando a eseguirla", manc[0], backend.label)
                         self._passo({"fase": "autodiagnosi", "testo": f"Auto-correzione: avevo scritto di aver fatto qualcosa ({manc[0]}) senza usare lo strumento: lo eseguo davvero…"})
@@ -1205,10 +1624,24 @@ class Brain:
                                      "Chiama ORA lo strumento giusto e poi riferisci solo l'esito vero. Per scrivere a una persona su Telegram usa `invia_messaggio` "
                                      "con canale=\"telegram\", testo=il messaggio per lei e destinatario=il suo nome (per esempio «Giada»)."})
                         continue
-                if (self.RX_MIO_DATO.match(clean_user or "") and self.RX_INDOVINA.search(testo or "")
-                        and any(m_.get("role") == "tool" and "Niente di corrispondente" in str(m_.get("content", "")) for m_ in msgs)):
+                if self.RX_MIO_DATO.match(clean_user or "") and self._risposta_a_indovinare(testo or "", msgs):
                     log.warning("dato personale non nei ricordi e risposta a indovinare: la sostituisco con «non me l'hai mai detto»")
                     testo = "Questo non me l'hai mai detto."
+                if testo and not usati and not getattr(self._tl, "palestra", False) and (oc is None or oc["anti_ripetizione"]):
+                    prec_ass = [m["content"] for m in messages if m.get("role") == "assistant" and isinstance(m.get("content"), str)][-3:]
+                    if guardia.ripetuta(testo, prec_ass):   # risposta lunga quasi uguale a una delle ultime tre: si riformula UNA volta
+                        if not ripetizione_ritentata:
+                            ripetizione_ritentata = True
+                            log.warning("risposta quasi identica alle precedenti su %s (%d caratteri): riformulo con temperatura e penalità più alte", backend.label, len(testo))
+                            self._passo({"fase": "autodiagnosi", "testo": "Auto-correzione: mi stavo ripetendo, riformulo in modo diverso…"})
+                            msgs[:] = [m for m in msgs if not (m.get("role") == "assistant" and isinstance(m.get("content"), str) and guardia.somiglianza(m["content"], testo) >= 0.6)]
+                            payload["think"] = False
+                            payload["options"] = {**payload.get("options", {}), "temperature": max(0.9, float(payload.get("options", {}).get("temperature", 0.4))), "repeat_penalty": 1.4}
+                            msgs.append({"role": "user", "content": "(Controllo interno, non citarlo) Stavi per ripetere quasi parola per parola quello che hai già detto. "
+                                         "Rispondi in modo nuovo, in 1-2 frasi, solo a ciò che ti è stato detto adesso: niente consigli generici, niente promesse di aiutare."})
+                            continue
+                        if vocale:   # ancora uguale: in conversazione a voce una frase brevissima e diversa, mai la stessa tirata
+                            return self._risposta_breve_diversa(prec_ass)
                 if rx_degen_reply.match(testo or ""):
                     testo = "Eccomi Tommaso, ho ripulito il loop che mi bloccava sulle risposte monosillabiche. Dimmi pure cosa vuoi modificare o verificare e procedo subito."
                 return testo
@@ -1228,7 +1661,9 @@ class Brain:
                                  "con gli strumenti, dicendo chiaramente se non sei sicuro."})
                     continue
                 on_status(f"uso: {name}")
-                out, _ = self._chiama(name, args)
+                out, err_c = self._chiama(name, args)
+                if name in self._DIRETTI and not err_c and len(calls) == 1 and not getattr(self._tl, "palestra", False):
+                    return out   # cambio cervello/voce/tutto locale: l'esito vero è già la risposta
                 msgs.append({"role": "tool", "content": out, "tool_name": name})
         return "Ho fatto troppi passaggi senza arrivare a una risposta, riprova riformulando."
 
@@ -1309,7 +1744,8 @@ class Brain:
             with self._lease("Claude", self.claude_model):
                 return (self._cloud_loop(msgs, on_status) if self._cloud is not None else
                         self._cli_loop(msgs, on_status) if self._cli is not None else self._claude_loop(msgs, on_status))
-        return self._esterno_scudato(messages, dest, privato, esegui)
+        serv, mod = self._chiave_costi()
+        return self._con_costo(serv, mod, self.cloud_nome, messages, lambda: self._esterno_scudato(messages, dest, privato, esegui))
 
     def _ask_hermes(self, messages, on_status) -> str:
         """Hermes Agent (server di casa): stesso scudo privacy di Claude, mai strumenti (li toglie ExternoHTTP per
@@ -1317,8 +1753,8 @@ class Brain:
         if self._con_foto(messages[-1:]):
             return "Hermes non può guardare le foto: per le immagini serve Claude (dimmi «chiedi a Claude»)."
         privato = bool(self.cfg.get_path("cervello.hermes_privacy", True))
-        return self._esterno_scudato(messages, "Hermes (server di casa)", privato,
-                                     lambda msgs: self._openai_loop(self._hermes, msgs, on_status, privato, conta=False))
+        return self._con_costo("hermes", self._hermes.model, "Hermes", messages, lambda: self._esterno_scudato(
+            messages, "Hermes (server di casa)", privato, lambda msgs: self._openai_loop(self._hermes, msgs, on_status, privato, conta=False)))
 
     def _ask_free(self, messages, on_status) -> str:
         """Modalità FREE: il servizio gratuito scelto, privacy sempre al massimo (solo la domanda, dati oscurati) e
@@ -1328,8 +1764,8 @@ class Brain:
         c = self._client_free()
         if c is None:
             return f"L'IA esterna FREE ({self.free_nome}) non è raggiungibile adesso: controlla la chiave in Impostazioni → Claude e servizi esterni."
-        return self._esterno_scudato(messages, f"IA esterna FREE ({c.nome})", True,
-                                     lambda msgs: self._openai_loop(c, msgs, on_status, True, conta=False))
+        return self._con_costo(c.provider, c.model, c.nome, messages, lambda: self._esterno_scudato(
+            messages, f"IA esterna FREE ({c.nome})", True, lambda msgs: self._openai_loop(c, msgs, on_status, True, conta=False)))
 
     def _esterno_scudato(self, messages, dest: str, privato: bool, esegui) -> str:
         """Tutto ciò che esce verso un servizio esterno passa da qui: conferma per documenti/foto/dati sensibili,
@@ -1480,9 +1916,11 @@ class Brain:
                 m = c.chat(msgs, tools)
             except ErroreCloud as e:
                 return str(e)
+            u = getattr(c, "ultimo_uso", {}) or {}
             if conta:
-                u = getattr(c, "ultimo_uso", {}) or {}
                 self._conta_uso(SimpleNamespace(input_tokens=u.get("prompt_tokens", 0), output_tokens=u.get("completion_tokens", 0)))
+            else:
+                self._acc_uso(u.get("prompt_tokens", 0), u.get("completion_tokens", 0))
             calls = m.get("tool_calls") or []
             if not calls:
                 return _clean(m.get("content") or "", self._grezzo())

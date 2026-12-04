@@ -56,8 +56,10 @@ def apri_app(nome: str) -> str:
     if match:
         os.startfile(shortcuts[match[0]])
         return f"Aperto «{shortcuts[match[0]].stem}»."
+    if any(c in nome for c in '"&|<>^%' + chr(13) + chr(10)) or Path(nome).suffix.lower() in _ESEGUIBILI:
+        return "Nome non valido: indica solo il nome di un'app installata."   # niente shell: un testo letto altrove non puo' farsi eseguire
     try:
-        subprocess.Popen(f'start "" "{nome}"', shell=True)
+        os.startfile(nome)
         return f"Ho provato ad avviare «{nome}»."
     except OSError as e:
         return f"Non trovo l'app «{nome}»: {e}"
@@ -134,13 +136,15 @@ def screenshot() -> str:
     return f"Screenshot salvato in {path}"
 
 
-_FILE_VIETATI = {".env", "token.txt", "id_rsa", "id_ed25519", "alisai_server", "credentials.json"}
+_FILE_VIETATI = {".env", "token.txt", "id_rsa", "id_ed25519", "alisai_server", "credentials.json", "config_utente.yaml", "account.json", "login data", "cookies", "web data"}
+# programmi e script: mai aperti da uno strumento senza conferma (un testo letto sul web potrebbe chiederlo)
+_ESEGUIBILI = {".exe", ".bat", ".cmd", ".com", ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".hta", ".msi", ".msp", ".scr", ".lnk", ".reg", ".jar", ".cpl", ".pif", ".py", ".pyw", ".sh"}
 _DIR_SKIP = {"appdata", "node_modules", ".git", "$recycle.bin", ".venv", "venv", "__pycache__", "dati", "browser", "modelli_ollama", "strumenti", "build", "dist", "intermediates", "gradle"}
 
 
 def _percorso_sicuro(p: Path) -> bool:
     nome = p.name.lower()
-    if nome in _FILE_VIETATI or nome.startswith(".env") or nome.endswith((".pem", ".key", ".pfx", ".kdbx")):
+    if nome in _FILE_VIETATI or nome.startswith((".env", "token", "id_rsa", "id_ed25519")) or nome.endswith((".pem", ".key", ".pfx", ".kdbx", ".ppk")):
         return False
     parti = {x.lower() for x in p.parts}
     if ".ssh" in parti:
@@ -418,6 +422,8 @@ def modifica_file_pc(percorso: str, vecchio_testo: str, nuovo_testo: str) -> str
 
 @tool("Apre un file o una cartella con il programma predefinito.", percorso="Percorso completo")
 def apri_file(percorso: str) -> str:
+    if Path(percorso).suffix.lower() in _ESEGUIBILI:
+        return "Non apro programmi o script da qui (per sicurezza): solo documenti, immagini e cartelle."
     os.startfile(percorso)
     return f"Aperto {percorso}"
 

@@ -308,3 +308,15 @@ def locale_host_ok(host_header: str) -> bool:
     h = (host_header or "").strip().lower()
     h = h.rsplit(":", 1)[0] if not h.startswith("[") else h.split("]")[0] + "]"
     return h in ("127.0.0.1", "localhost", "[::1]", "")
+
+
+def origine_ok(origin: str, host: str, inoltrato: str = "") -> bool:
+    """Difesa CSRF: una richiesta che CAMBIA qualcosa e arriva da un browser porta l'intestazione Origin; se non e' la stessa pagina di AlisAI
+    (stesso indirizzo e porta) l'ha mandata un altro sito aperto nel browser dell'utente, e va rifiutata. Senza Origin (script, curl, app) passa."""
+    if not origin:
+        return True
+    o = origin.strip().lower()
+    if o == "null":
+        return False
+    n = o.split("://", 1)[-1].rstrip("/")
+    return n in {x.strip().lower() for x in (host, inoltrato) if x and x.strip()}

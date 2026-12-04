@@ -12,6 +12,36 @@ from alisai import privacy
 from alisai.tools import REGISTRY, tool
 
 UA = {"User-Agent": "AlisAILocale/1.0 (assistente personale)"}
+
+def _url_pubblico(url: str) -> None:
+    """Difesa SSRF: si leggono solo pagine di internet. Indirizzi di casa, localhost, link-local (metadati cloud) e porte interne sono vietati,
+    cosi' un testo letto sul web (o una richiesta manipolata) non fa leggere ad AlisAI il router, Ollama, Home Assistant o i file del PC."""
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse
+    u = urlparse(str(url or "").strip())
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise ValueError("indirizzo non valido: servono http:// o https://")
+    try:
+        infos = socket.getaddrinfo(u.hostname, u.port or (443 if u.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
+    except socket.gaierror:
+        raise ValueError("indirizzo non raggiungibile") from None
+    for i in infos:
+        if not ipaddress.ip_address(i[4][0].split("%")[0]).is_global:
+            raise ValueError("indirizzo non consentito: e' un indirizzo interno, non una pagina di internet")
+
+
+def _get_sicuro(url: str, **kw):
+    """requests.get con controllo SSRF a ogni passaggio (anche nei reindirizzamenti, massimo 5)."""
+    for _ in range(6):
+        _url_pubblico(url)
+        r = requests.get(url, allow_redirects=False, **kw)
+        if r.is_redirect and r.headers.get("location"):
+            from urllib.parse import urljoin
+            url = urljoin(url, r.headers["location"])
+            continue
+        return r
+    raise ValueError("troppi reindirizzamenti")
 NIENTE_USCITO = "Non l'ho cercato sul web: conteneva dati personali e non è uscito niente dal computer. Se vuoi riformula la richiesta senza quei dati."
 
 METEO = {0: "sereno", 1: "prevalentemente sereno", 2: "parzialmente nuvoloso", 3: "coperto", 45: "nebbia",
@@ -118,7 +148,7 @@ def cerca(query: str, n: int = 10) -> list[dict]:
 def lettore(url: str) -> dict:
     """Versione "da leggere" di una pagina per il pannello WEB: HTML pulito (titoli, paragrafi, elenchi, citazioni, link),
     senza menu, pubblicità e script. `paragrafi` resta per compatibilità con chi usa solo il testo."""
-    r = requests.get(url, headers=UA, timeout=15)
+    r = _get_sicuro(url, headers=UA, timeout=15)
     r.encoding = r.apparent_encoding or r.encoding
     try:
         return _lettore_html(url, r.text)
@@ -254,7 +284,7 @@ def leggi_pagina(url: str) -> str:
     if privacy.rischio(url) and not privacy.chiedi_uscita(url, "pagina web")[0]:   # un indirizzo con dati personali dentro finirebbe nei log del sito
         return NIENTE_USCITO
     privacy.registra("pagina web", urlparse(url).netloc, {}, "si registra solo il sito, non il percorso")
-    r = requests.get(url, headers=UA, timeout=15)
+    r = _get_sicuro(url, headers=UA, timeout=15)
     return _strip_html(r.text)[:8000]
 
 
@@ -289,7 +319,7 @@ def analizza_sito(url: str) -> str:
     from urllib.parse import urljoin, urlparse
     if not url.startswith(("http://", "https://")):
         url = "https://" + url
-    r = requests.get(url, headers=UA, timeout=15)
+    r = _get_sicuro(url, headers=UA, timeout=15)
     testo = r.text
     host = urlparse(r.url).netloc
     righe = [f"Sito: {r.url} (risposta {r.status_code}, {len(testo) // 1024} KB di HTML)"]
@@ -311,7 +341,7 @@ def analizza_sito(url: str) -> str:
     api = set(re.findall(_API_RX, testo))
     for sc in [s for s in scripts if urlparse(urljoin(r.url, s)).netloc == host][:3]:
         try:
-            js = requests.get(urljoin(r.url, sc), headers=UA, timeout=10).text[:600000]
+            js = _get_sicuro(urljoin(r.url, sc), headers=UA, timeout=10).text[:600000]
             api |= set(re.findall(_API_RX, js))
             api |= set(re.findall(r'fetch\(["\'](https?://[^"\']{5,90})', js))
         except requests.RequestException:
@@ -329,7 +359,7 @@ def analizza_sito(url: str) -> str:
         righe.append("Cookie impostati: " + ", ".join(c.name for c in r.cookies)[:200])
     for extra in ("/robots.txt", "/sitemap.xml"):
         try:
-            x = requests.get(urljoin(r.url, extra), headers=UA, timeout=6)
+            x = _get_sicuro(urljoin(r.url, extra), headers=UA, timeout=6)
             righe.append(f"{extra}: {'presente' if x.ok and len(x.text) > 20 else 'assente'}")
         except requests.RequestException:
             pass
@@ -352,7 +382,7 @@ def pagina_originale(url: str) -> str:
     import lxml.html
     if not re.match(r"https?://", url or ""):
         raise ValueError("indirizzo non valido")
-    r = requests.get(url, headers=UA, timeout=15)
+    r = _get_sicuro(url, headers=UA, timeout=15)
     r.encoding = r.apparent_encoding or r.encoding
     doc = lxml.html.fromstring(r.text)
     doc.make_links_absolute(r.url, resolve_base_href=True)

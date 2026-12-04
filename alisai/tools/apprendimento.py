@@ -10,10 +10,13 @@
 from __future__ import annotations
 
 import ast
+import logging
 import re
 
 from alisai.config import PENDING, SKILLS
 from alisai.tools import REGISTRY, tool
+
+log = logging.getLogger("tools.apprendimento")
 
 
 @tool("Insegna a AlisAI una routine: quando l'utente dirà una certa frase, AlisAI eseguirà le istruzioni. "
@@ -116,7 +119,7 @@ def stato_impostazioni_alisa() -> str:
     return (
         f"Stato di AlisAI per {chi}:\n"
         f"- Modo attivo: {m_attivo['icona']} {m_attivo['nome']} (ragionamento del modo: {m_attivo.get('ragiona', 'auto')}, filtro: {m_attivo.get('filtro', 'standard')})\n"
-        f"- Carattere (personalità): {cfg.get('personalita', 'stark')}\n"
+        f"- Carattere (personalità): {cfg.get('personalita', 'brillante')}\n"
         f"- Ragionamento profondo (thinking): sempre={rag_sempre}, PC={rag_pc}, server={rag_srv}\n"
         f"- Temperatura creativa: {cfg.get_path('cervello.temperatura', 0.4)} · Turni ricordati: {cfg.get_path('cervello.max_turni_memoria', 12)}\n"
         f"- Motori: {app.brain.describe()}\n"
@@ -129,13 +132,13 @@ def stato_impostazioni_alisa() -> str:
     )
 
 
-@tool("Modifica le impostazioni di AlisAI in autonomia o su richiesta dell'utente: può attivare/disattivare il ragionamento profondo (thinking), "
-      "cambiare il modo attivo (assistente, programmatore, umana, studio, casa, segretaria, voce, notte), cambiare il carattere (stark, dolce, sobria), "
+@tool(dangerous=True, description="Modifica le impostazioni di AlisAI in autonomia o su richiesta dell'utente (chiede sempre conferma): può attivare/disattivare il ragionamento profondo (thinking), "
+      "cambiare il modo attivo (assistente, programmatore, umana, studio, casa, segretaria, voce, notte), cambiare il carattere (brillante, dolce, sobria), "
       "regolare l'apprendimento automatico (Mente), il livello di autonomia di Rebrain (0-3) o la temperatura. "
       "Usalo quando l'utente ti chiede di migliorare come ragioni/impari, di cambiare impostazioni, o quando noti che stai rispondendo in modo troppo corto o ripetitivo.",
       ragionamento="Opzionale: 'sempre' (pensa sempre prima di rispondere), 'auto' (quando serve) oppure 'off'",
       modo_attivo="Opzionale: 'assistente', 'programmatore', 'umana', 'studio', 'casa', 'segretaria', 'voce', 'notte'",
-      personalita="Opzionale: 'stark' (brillante e sarcastica), 'dolce' (calda e rassicurante), 'sobria' (diretta e sintetica)",
+      personalita="Opzionale: 'brillante' (brillante e sarcastica), 'dolce' (calda e rassicurante), 'sobria' (diretta e sintetica)",
       impara_auto="Opzionale: 'si' oppure 'no' (impara automaticamente dai discorsi in Mente)",
       autonomia_rebrain="Opzionale: '0' (manuale), '1' (prudente, consigliato), '2' (equilibrato), '3' (autonomo)",
       temperatura="Opzionale: numero tra 0.1 (precisa) e 0.8 (creativa)")
@@ -174,7 +177,8 @@ def modifica_impostazioni_alisa(
 
     if personalita:
         p = personalita.strip().lower()
-        if p in ("stark", "dolce", "sobria"):
+        p = "brillante" if p == "stark" else p
+        if p in ("brillante", "dolce", "sobria"):
             valori_imp["personalita"] = p
             cambiamenti.append(f"carattere impostato su «{p}»")
 
@@ -202,6 +206,14 @@ def modifica_impostazioni_alisa(
     if valori_extra:
         modelli._scrivi(app, valori_extra)
 
+    if modo_attivo:
+        try:   # il modo cambia solo se l'utente lo ha chiesto con la parola «modo/modalità»: «raggiungimi su discord» non deve portare al modo «Discord»
+            domanda = str(getattr(app.brain._tl, "q", "") or "")
+        except Exception:  # noqa: BLE001
+            domanda = ""
+        if domanda and not re.search(r"\bmod(?:o|i|alit\w*)\b", domanda, re.I):
+            log.warning("modo «%s» richiesto dal modello ma non dall'utente: ignorato", modo_attivo)
+            modo_attivo = ""
     if modo_attivo:
         m = modi.risolvi(modo_attivo.strip())
         if m:
@@ -239,13 +251,15 @@ def gestisci_miei_ricordi(azione: str = "elenca", id_ricordo: int = 0, testo: st
             r"non ha capito che .* è un messaggio personale|ha chiesto esplicitamente di uscire",
             re.I,
         )
+        from alisai import guardia
         for r in rows:
-            if rx_bad.search(r["testo"] or ""):
-                mem.fatto_elimina(int(r["id"]))
-                tolti.append(f"[{r['id']}] {r['testo']}")
+            t_r = r["testo"] or ""
+            if rx_bad.search(t_r) or (r["tipo"] in ("regola", "carattere") and guardia.avvelenato(t_r)):
+                mem._q("UPDATE fatti SET attivo=0 WHERE id=?", (int(r["id"]),), True)   # disattivato, non cancellato: si riattiva dalla pagina «La mia memoria»
+                tolti.append(f"[{r['id']}] {t_r}")
         if not tolti:
             return "Controllo completato: non ho trovato regole corrotte o da loop nella mia memoria."
-        return f"Ho rimosso {len(tolti)} regole/ricordi distorti dalla mia memoria:\n" + "\n".join(f"- {x}" for x in tolti)
+        return (f"Ho disattivato {len(tolti)} regole/ricordi distorti (non cancellati: si riattivano dalla pagina «La mia memoria»):\n" + "\n".join(f"- {x}" for x in tolti))
 
     if az == "aggiungi":
         t = (testo or "").strip()
@@ -253,8 +267,11 @@ def gestisci_miei_ricordi(azione: str = "elenca", id_ricordo: int = 0, testo: st
             return "Specifica il testo del ricordo o della regola da aggiungere."
         from alisai.memory import TIPI
         tp = tipo.strip().lower() if tipo and tipo.strip().lower() in TIPI else "regola"
-        fid = mem.add_fact(t, tipo=tp, fonte="utente", chi=chi if tp not in ("fatto", "carattere") else "")
-        return f"Ricordo/regola salvata con ID [{fid}] ({tp}): «{t}»."
+        from alisai.tools.memoria import salva_con_guardia   # stessa guardia di `ricorda`: niente testi lunghi, discorsi o voci non del proprietario; le regole chiedono conferma
+        esito = salva_con_guardia(t, tp, fonte="utente")
+        if isinstance(esito, str):
+            return esito
+        return f"Ricordo/regola salvata con ID [{esito}] ({tp}): «{t}»."
 
     if az == "modifica":
         if not id_ricordo or not (testo or "").strip():

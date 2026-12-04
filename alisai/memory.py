@@ -1,6 +1,7 @@
 """Memoria persistente (SQLite): fatti, note, promemoria, routine, cronologia."""
 from __future__ import annotations
 
+import re
 import sqlite3
 import threading
 import time
@@ -287,27 +288,30 @@ class Memory:
                 "note": self._q("SELECT COUNT(*) c FROM note")[0]["c"], "routine": len(self.routines()), "promemoria": len(self.pending_reminders()), "messaggi": ult}
 
     # --- contesto per il prompt di sistema ------------------------------------
-    def prompt_context(self, query: str = "", chi: str = "") -> str:
+    def prompt_context(self, query: str = "", chi: str = "", solo_regole: bool = False, escludi: str = "") -> str:
         """La «mente» di AlisAI in un prompt compatto: come si comporta, chi è l'utente, cosa deve fare, e solo i ricordi
         PERTINENTI alla domanda (non un elenco a caso). Tutto resta sul computer."""
         adesso = time.time()
-        chiave = ((query or "")[:300], chi)
+        chiave = ((query or "")[:300], chi, solo_regole, escludi)
         c = self._cache_ctx.get(chiave)
         if c and c[0] == self.versione and adesso - c[1] < 12:   # la stessa domanda nello stesso istante (giri di strumenti): niente riletture né conteggi doppi
             self.usati = list(c[3])
             return c[2]
-        testo = self._prompt_context(query, chi)
+        testo = self._prompt_context(query, chi, solo_regole, escludi)
         if len(self._cache_ctx) > 40:
             self._cache_ctx.clear()
         self._cache_ctx[chiave] = (self.versione, adesso, testo, list(self.usati))
         return testo
 
-    def _prompt_context(self, query: str, chi: str) -> str:
+    def _prompt_context(self, query: str, chi: str, solo_regole: bool = False, escludi: str = "") -> str:
         parts = []
         marche = ",".join("?" * len(TIPI_FISSI))
         righe = self._q(f"SELECT id, testo, tipo, fonte, peso, usi, ultimo, creato FROM fatti WHERE attivo=1 AND (chi='' OR chi=?) AND tipo IN ({marche})", (chi, *TIPI_FISSI))
         righe += self._q("SELECT id, testo, tipo, fonte, peso, usi, ultimo, creato FROM fatti WHERE attivo=1 AND (chi='' OR chi=?) AND tipo NOT IN (%s) ORDER BY id DESC LIMIT 1500" % marche,
                          (chi, *TIPI_FISSI))
+        if solo_regole:   # chiamata con un'altra IA o ospiti: niente ricordi sull'utente (nome, soprannome, preferenze, fatti); restano solo carattere e regole che non lo nominano
+            rx = re.compile(escludi, re.I) if escludi else None
+            righe = [r for r in righe if r["tipo"] in ("carattere", "regola") and not (rx and rx.search(r["testo"] or ""))]
         self.usati = []   # ricordi usati per questa risposta: l'app li fa «accendere» nella Sinapsi
         short = lambda t: t if len(t) <= 240 else t[:240].rstrip() + "…"   # noqa: E731
         gruppi = {"regola": ([], 1100, "COME TI COMPORTI (carattere, tono e regole dell'utente: HANNO LA PRECEDENZA ASSOLUTA su qualunque stile base e vanno applicate in ogni risposta)"),

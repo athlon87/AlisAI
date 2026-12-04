@@ -58,6 +58,7 @@ let chiamataPrima = null;
 function chiamataAttiva() { return !!(window.__chiamataStream && window.__chiamataStream.active) || !!window.__chiamataMic; }
 async function chiamataAvvia(opz) {
   if (chiamataAttiva()) return;
+  window.__chiamataAI = (opz && opz.profilo) || store.get("chiamata_tasto") || "altra_ia";   // profilo SOLO per questa chiamata: l'audio lo manda al server; a fine chiamata si torna a «io»
   if (opz.sorgente === "schermo") {
     let s = DG.pre && DG.pre.active && DG.pre.getAudioTracks().length ? DG.pre : null;   // riuso l'ascolto già controllato
     if (!s) {
@@ -69,27 +70,29 @@ async function chiamataAvvia(opz) {
     s.getAudioTracks()[0].onended = () => chiamataFerma();
     window.__chiamataStream = s; DG.pre = null;
   } else window.__chiamataMic = true;
+  if (!opz.uscita) await CHDEV.applica();   // microfono e uscita scelti per la chiamata (es. un canale del RODECaster); se non ci sono, lo dice e usa il predefinito
   if (opz.uscita && audioEl.setSinkId) { try { await audioEl.setSinkId(opz.uscita); } catch (_) { throw new Error("Non riesco a usare quell'uscita audio."); } }
   chiamataPrima = MO.st ? MO.st.attivo : null;
-  if (MO.st) await moImposta("dialogo_ia");   // niente strumenti, niente comandi eseguiti, risposte brevi
+  // il modo dell'utente NON si tocca: la chiamata usa solo il suo profilo (lato server, per la durata della chiamata)
   convCont = true; store.set("conv", "1"); convUI();
   add("system", "📞 Audio-chiamata attiva: Alisa ascolta e risponde da sola. Per chiudere usa «Termina la chiamata» nelle Impostazioni o il tasto ↻.");
   toggleMic();
 }
 function chiamataFerma() {
-  const era = chiamataAttiva();
+  const era = chiamataAttiva(), eraAI = window.__chiamataAI; window.__chiamataAI = ""; CHDEV.fine();
   if (window.__chiamataStream) { window.__chiamataStream.getTracks().forEach(t => t.stop()); window.__chiamataStream = null; }
   window.__chiamataMic = false;
   convCont = false; store.set("conv", "0"); convUI();
   try { if (rec && rec.state === "recording") rec.stop(); } catch (_) {}
   if (audioEl.setSinkId) audioEl.setSinkId(AUDIO.cfg.uscita || "").catch(() => {});
-  if (era) { if (chiamataPrima && MO.st) moImposta(chiamataPrima); chiamataPrima = null; add("system", "📞 Chiamata terminata."); }
+  if (era) { chiamataPrima = null; add("system", "📞 Chiamata terminata."); if (eraAI) webSend({ type: "chiamata_fine" }); }
 }
 
 /* ---------- pagina ---------- */
 function impDialogoPag(c) {
-  c.innerHTML = `<h3>Dialogo con altre IA</h3><div class="avhelp">Fai parlare Alisa con altre intelligenze artificiali. Tre modi: la <b>scuola</b> (scritto: Alisa studia con uno o più maestri), l'<b>audio-chiamata</b> (a voce, con un'altra IA) e il <b>rapporto per Claude</b>. In questi dialoghi Alisa non ha strumenti e niente cambia da solo: ciò che impara arriva come <b>proposta da approvare</b>.</div>
-    <div class="dg-tabs">${[["testo", "🎓 Scuola"], ["voce", "📞 Audio-chiamata"], ["claude", "🛠 Migliora Alisa con Claude"]].map(([k, t]) => `<button data-t="${k}" class="${DG.tab === k ? "on" : ""}">${t}</button>`).join("")}</div><div id="dg-corpo"></div>`;
+  const lab = typeof labOn === "function" && labOn(); if (!lab) DG.tab = "testo";
+  c.innerHTML = `<h3>🎓 Scuola</h3><div class="avhelp">Qui decidi tu: scegli un argomento e un'altra IA fa lezione ad Alisa, poi le dà un voto. Quello che impara arriva come <b>proposta da approvare</b>, niente cambia da solo. <b>Non è il Sogno REM:</b> quello è di notte, da sola, e lavora su ciò che sa già; la Scuola è quando vuoi tu e le insegna cose nuove.</div>
+    <div class="dg-tabs">${(lab ? [["testo", "🎓 Scuola"], ["voce", "📞 Audio-chiamata"], ["claude", "🛠 Migliora Alisa con Claude"]] : []).map(([k, t]) => `<button data-t="${k}" class="${DG.tab === k ? "on" : ""}">${t}</button>`).join("")}</div><div id="dg-corpo"></div>`;
   c.querySelectorAll(".dg-tabs button").forEach(b => b.onclick = () => { DG.tab = b.dataset.t; clearTimeout(DG.t); impDialogoPag(c); });
   ({ testo: dgTesto, voce: dgVoce, claude: dgClaude })[DG.tab]($("dg-corpo"));
 }
@@ -120,7 +123,7 @@ async function dgTesto(c) {
     `<div class="dg-sec"><h5><i>1</i> Chi insegna</h5><div class="dg-maestri" id="dg-mae">${maestri.map(m => `<label class="dg-m ${DG.scelti.includes(m.id) ? "on" : ""}"><input type="checkbox" value="${esc(m.id)}" ${DG.scelti.includes(m.id) ? "checked" : ""}><b>${esc(m.nome)}<span class="dg-bd">${({ configurata: "GIÀ COLLEGATA", chiave: "CHIAVE TROVATA", abbonamento: "ABBONAMENTO", "a mano": "A MANO" })[m.tipo] || ""}</span>${m.gratis && m.tipo !== "a mano" ? `<span class="dg-bd">GRATIS CON LIMITI</span>` : ""}</b><small>${esc(m.nota || "")}</small></label>`).join("")}</div><p class="dg-hint">Scegline fino a 3: ognuno fa la sua lezione. A chi non è «a mano» arriva solo ciò che dice Alisa, con i dati personali già oscurati. Per aggiungere altre IA: Impostazioni → Claude e servizi esterni.</p></div>
     <div class="dg-sec"><h5><i>2</i> Di cosa parlano</h5><textarea id="dg-ob" maxlength="300" placeholder="Scrivi l'argomento in una frase…">${esc(DG.ob)}</textarea><div class="dg-chips">${(d.argomenti || []).map((a, i) => `<button class="dg-chip" data-a="${i}">${esc(a.length > 70 ? a.slice(0, 68) + "…" : a)}</button>`).join("")}</div><p class="dg-hint">Tocca un suggerimento per usarlo, oppure scrivi il tuo.</p></div>
     <div class="dg-sec"><h5><i>3</i> Quanto dura e come studia</h5><div class="dg-seg" id="dg-dur">${DG_DURATE.map(([n, t, s]) => `<button data-n="${n}" class="${DG.n === n ? "on" : ""}">${t}<small>${s}</small></button>`).join("")}</div>
-      <div style="margin-top:8px"><label class="dg-opt"><input type="checkbox" id="dg-imp" ${DG.imp ? "checked" : ""}><b>Impara</b><small>Alla fine estrae le lezioni utili e le mette in Rebrain come proposte. Non cambia nulla finché non le approvi.</small></label>
+      <div style="margin-top:8px"><label class="dg-opt"><input type="checkbox" id="dg-imp" ${DG.imp ? "checked" : ""}><b>Impara</b><small>Alla fine estrae le lezioni utili e te le propone da approvare. Non cambia nulla finché non le approvi.</small></label>
       <label class="dg-opt"><input type="checkbox" id="dg-esa" ${DG.esa ? "checked" : ""}><b>Verifica finale</b><small>Alisa prova a usare ciò che ha imparato in un caso concreto e il maestro la corregge dandole un voto.</small></label>
       <label class="dg-opt"><input type="checkbox" id="dg-cod" ${DG.cod ? "checked" : ""}><b>Può migliorare il suo codice</b><small>Dà al maestro un pezzo del proprio sorgente (circa 100 righe) e riceve UNA modifica proposta. La applichi tu, con copia di sicurezza.</small></label>
       <div class="dg-cod" id="dg-codbox" style="display:${DG.cod ? "grid" : "none"}"><input type="text" id="dg-file" list="dg-files" placeholder="File da migliorare (es. alisai/brain.py)" value="${esc(DG.file)}"><datalist id="dg-files">${(d.file_consigliati || []).map(f => `<option value="${esc(f)}">`).join("")}</datalist><input type="text" id="dg-par" placeholder="Funzione o parola da cercare (facoltativo)" value="${esc(DG.parola)}"></div></div></div>
@@ -166,7 +169,7 @@ async function dgTesto(c) {
   c.querySelectorAll(".dg-mod [data-op]").forEach(b => b.onclick = async () => { const id = b.closest(".dg-mod").dataset.id;
     if (b.dataset.op === "applica" && !confirm("Applicare questa modifica al codice di Alisa? L'originale viene conservato e diventa attiva al prossimo riavvio.")) return;
     const r = await post({ azione: "codice", id, op: b.dataset.op }); if (r.msg) alert(r.msg); dgTesto(c); });
-  const rb = $("dg-rb"); if (rb) rb.onclick = e => { e.preventDefault(); IMP.sez = "Rebrain"; impDisegna(); };
+  const rb = $("dg-rb"); if (rb) rb.onclick = e => { e.preventDefault(); rvApri(); };
   if (corso) { const giro = () => { const ta = $("dg-risp"); if (ta && ta.value) { DG.t = setTimeout(giro, 2000); return; }   // sto scrivendo la risposta: non ridisegno
       if (IMP.sez === "Dialogo con altre IA" && DG.tab === "testo" && c.isConnected) dgTesto(c); }; DG.t = setTimeout(giro, 2000); }
 }
@@ -191,7 +194,7 @@ async function dgVoce(c) {
       ${att ? `<div class="dg-esito ok">Alisa ascolta e risponde da sola. Tutto quello che dite compare anche nella chat.</div><div class="dg-az"><button class="no" id="dg-fine">■ Termina la chiamata</button></div>` : `<div class="dg-due">
       <div class="dg-modo ${schermo ? "on" : ""}" data-m="schermo"><b>🎧 Con cavo virtuale (consigliata)</b><small>L'altra IA gira in una scheda del browser; Alisa ne ascolta l'audio e parla su un cavo virtuale (es. VB-Cable). Pulita, senza rumori né echi.</small></div>
       <div class="dg-modo ${schermo ? "" : "on"}" data-m="mic"><b>🔊 Acustica (senza cavi)</b><small>L'altra IA è su un telefono (o un altro dispositivo) vicino al PC: Alisa la sente dal microfono e parla dagli altoparlanti. Serve un ambiente silenzioso.</small></div></div>`}
-      <p class="dg-hint">Durante la chiamata Alisa è nel modo «📞 Chiamata con un'altra IA»: nessuno strumento, nessun comando eseguito, nessun dato di casa. Risponde quando l'altra IA smette di parlare (circa 1 secondo di silenzio).</p></div>
+      <p class="dg-hint">Durante la chiamata Alisa usa il profilo scelto (di partenza «Un'altra IA»): nessuno strumento, nessun comando eseguito, nessun dato di casa; il tuo modo non cambia. Risponde quando l'altra IA smette di parlare (circa 1 secondo di silenzio).</p></div>
     ${att ? "" : `<div class="dg-sec"><h5><i>1</i> Alisa ascolta</h5><div style="font-size:14px">${schermo ? "L'audio di una <b>scheda del browser</b> (o dello schermo)." : "Il <b>microfono</b> del computer."}</div><div class="dg-az"><button id="dg-chk">🎙 Controlla che sentiamo l'altra IA</button></div><div class="dg-livello"><i id="dg-liv"></i></div><div class="dg-esito" id="dg-chk-e"></div>
       <p class="dg-hint">${schermo ? "Il browser ti chiede quale scheda condividere: scegli quella dell'altra IA e spunta «Condividi audio». Poi fai parlare l'altra IA per un attimo: la barra deve muoversi." : "Fai parlare l'altra IA per qualche secondo: la barra deve muoversi."}</p></div>
     <div class="dg-sec"><h5><i>2</i> Alisa parla</h5><select id="dg-out" ${sp ? "" : "disabled"}><option value="">Altoparlanti predefiniti</option>${uscite.map(u => `<option value="${esc(u.deviceId)}" ${DG.out === u.deviceId ? "selected" : ""}>${esc(u.label || "Uscita audio")}</option>`).join("")}</select>
@@ -223,4 +226,182 @@ async function dgClaude(c) {
   $("dg-copia").onclick = async () => { try { await navigator.clipboard.writeText($("dg-txt").value); $("dg-msg").className = "dg-esito ok"; $("dg-msg").textContent = "✓ Copiato"; } catch (_) { $("dg-txt").select(); $("dg-msg").textContent = "Selezionato: premi Ctrl+C"; } };
   $("dg-scarica").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([$("dg-txt").value], { type: "text/markdown" })); a.download = "rapporto_alisai.md"; a.click(); };
   $("dg-mcp").onclick = e => { e.preventDefault(); IMP.sez = "MCP"; impDisegna(); };
+}
+
+/* ---------- «Parla con un'altra IA»: un solo pulsante, già preimpostato (profilo altra IA, microfono e altoparlanti, Alisa risponde da sola) ---------- */
+async function impParlaPag(c) {
+  const att = chiamataAttiva(), val = (IMP.dati && IMP.dati.valori) || {}, prof = val["chiamata.tasto"] || store.get("chiamata_tasto") || "altra_ia";
+  const nomi = { io: "Io (il proprietario)", altra_ia: "Un'altra IA", ospiti: "Persone ospiti" };
+  c.innerHTML = `<h3>📞 Parla con un'altra IA</h3>
+    <div class="avhelp" style="line-height:1.6">Metti l'altra IA (Gemini, ChatGPT…) su un telefono o su un altro dispositivo vicino al PC, premi il pulsante e falla parlare: Alisa la ascolta dal microfono e risponde a voce, da sola, finché non termini la chiamata.
+      È già tutto impostato: profilo <b>${esc(nomi[prof] || prof)}</b>, risposte brevi, niente ragionamento lento, niente ripetizioni, solo strumenti di lettura, e quello che l'altra IA consiglia diventa una <b>proposta</b> da approvare (mai un ricordo da solo).</div>
+<div class="dg-sec"><h5>Come funziona</h5><ol style="margin:4px 0 0 18px;line-height:1.6"><li><b>Scegli con chi parli in questa chiamata</b> (qui sotto: di solito «Un'altra IA»): il profilo regola da solo risposte, strumenti e apprendimento, <u>solo per la durata della chiamata</u>.</li><li><b>Premi il tasto 📞 AI</b> in alto nella barra (oppure «Avvia» qui sotto). Se invece premi solo l'auto-microfono e parli tu, Alisa sa che sei tu e usa il profilo «Io»: nessuna restrizione.</li><li><b>Metti l'altra IA</b> (telefono o altro dispositivo) vicino al microfono, oppure scegli sotto il microfono e l'uscita della chiamata. Con un mixer come il RODECaster manda ad Alisa un canale che porta <u>solo il telefono</u>, senza il tuo microfono: con il profilo «Un'altra IA» anche la tua voce verrebbe trattata come quella dell'altra IA.</li><li><b>Alisa risponde da sola, a voce.</b> Per finire premi di nuovo il tasto.</li></ol></div>
+        <div class="dg-sec"><h5>Obiettivo e apprendimento</h5>
+      <label>Obiettivo della chiamata: Alisa guida con una domanda per volta</label>
+      <select id="pa-ob">${PA_OB.map(([k, n]) => `<option value="${k}" ${k === (val["chiamata.obiettivo"] || "rispondere_meglio") ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+      <input id="pa-obl" type="text" maxlength="200" placeholder="Obiettivo libero (facoltativo)" value="${esc(val["chiamata.obiettivo_libero"] || "")}" style="width:100%;box-sizing:border-box;margin:6px 0">
+      <label>Apprendimento in chiamata</label>
+      <select id="pa-appr">${PA_APPR.map(([k, n]) => `<option value="${k}" ${k === (val["chiamata.apprendimento"] || "profilo") ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+      <p class="dg-hint">«Automatico con prova»: un consiglio dell'altra IA su tono, stile o modo di conversare diventa una regola che Alisa applica da sola solo se è breve, non ha niente di sospetto e la Palestra dice che non peggiora nessuna prova (massimo 3 per chiamata, 6 al giorno). Ogni regola si può annullare qui sotto. Tutto il resto arriva come proposta in «Cosa aspetta te».</p></div>
+    <div class="dg-sec"><h5>Imparato dalle chiamate</h5><div id="pa-imp" class="dg-hint">Carico…</div></div>
+    <div class="dg-sec"><h5>Ascolto in chiamata</h5>
+      <label>Pausa di silenzio prima che Alisa risponda: <b id="pa-pausa-v">${(AUDIO.cfg.pausaChiamata || 2.8).toFixed(1)} s</b></label>
+      <input id="pa-pausa" type="range" min="1.2" max="6" step="0.2" value="${AUDIO.cfg.pausaChiamata || 2.8}" style="width:100%">
+      <p class="dg-hint">In chiamata l'altra IA fa frasi lunghe e pause di riflessione: più alto è il valore, più Alisa aspetta prima di considerare finita la frase (e non la interrompe a metà). Fuori chiamata vale la pausa normale di Voce → Audio.</p></div>
+    <div class="dg-sec"><h5>Dispositivi audio della chiamata</h5><div id="pa-dev"></div></div>
+    <div class="dg-sec">${att ? `<div class="dg-esito ok">📞 Chiamata in corso: Alisa ascolta e risponde da sola. Tutto compare anche nella chat.</div><div class="dg-az"><button class="no" id="pa-fine">■ Termina la chiamata</button></div>`
+      : `<div class="dg-az"><button class="dg-go" id="pa-via">📞 Avvia la conversazione con un'altra IA</button></div><div class="dg-msg" id="pa-msg"></div>`}
+      <label style="display:block;margin-top:12px">Con chi parlo in questa chiamata: <select id="pa-con">${Object.entries(nomi).map(([k, n]) => `<option value="${k}" ${k === prof ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+      <p class="dg-hint">Le altre scelte (ragionamento, lunghezza delle risposte, strumenti, apprendimento, auto-modifica) sono in Voce → Chiamata, al livello Esperto. Per l'audio pulito con cavo virtuale usa Scuola → Audio-chiamata.</p></div>`;
+  chDevPannello($("pa-dev"), true);
+  const pz = $("pa-pausa"); if (pz) pz.oninput = () => { AUDIO.cfg.pausaChiamata = +pz.value; AUDIO.salva(); $("pa-pausa-v").textContent = (+pz.value).toFixed(1) + " s"; };
+  for (const [id, k] of [["pa-ob", "chiamata.obiettivo"], ["pa-appr", "chiamata.apprendimento"]]) { const e = $(id); if (e) e.onchange = async () => { try { await CH_POST({ [k]: e.value }); if (IMP.dati && IMP.dati.valori) IMP.dati.valori[k] = e.value; } catch (_) {} }; }
+  const obl = $("pa-obl"); if (obl) obl.onchange = async () => { try { await CH_POST({ "chiamata.obiettivo_libero": obl.value }); if (IMP.dati && IMP.dati.valori) IMP.dati.valori["chiamata.obiettivo_libero"] = obl.value; } catch (_) {} };
+  paImparato($("pa-imp"));
+  try { fetch("/api/attese?" + authQ() + adminQ(), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ azione: "letto", tipo: "chiamata" }) }); } catch (_) {}   // il riepilogo l'hai visto
+  const con = $("pa-con"); if (con) con.onchange = async () => {
+    try { await fetch("/api/impostazioni?" + authQ() + adminQ(), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ valori: { "chiamata.tasto": con.value }, segreti: {} }) }); IMP.dati.valori["chiamata.con"] = con.value; } catch (_) {} impParlaPag(c); };
+  const fine = $("pa-fine"); if (fine) fine.onclick = () => { chiamataFerma(); impParlaPag(c); };
+  const via = $("pa-via"); if (via) via.onclick = async () => {
+    const m = $("pa-msg"); m.textContent = "Avvio…";
+    try { await chiamataAIAvvia(con ? con.value : undefined); impParlaPag(c); }
+    catch (e) { m.className = "dg-msg no"; m.textContent = "✗ " + (e.message || "Non riesco ad avviare la chiamata (serve il permesso del microfono)."); } };
+}
+
+/* ---------- tasto «AI» (cornetta) in barra: un clic avvia/termina la chiamata con il profilo scelto in Impostazioni ---------- */
+const CH_NOMI = { io: "Io", altra_ia: "Un'altra IA", ospiti: "Ospiti" };
+const CH_POST = valori => fetch("/api/impostazioni?" + authQ() + adminQ(), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ valori, segreti: {} }) });
+const chProfilo = () => (window.IMP && IMP.dati && IMP.dati.valori && IMP.dati.valori["chiamata.tasto"]) || store.get("chiamata_tasto") || "altra_ia";   // profilo che il tasto applica alla chiamata che avvia
+async function chProfiloSet(p) { store.set("chiamata_tasto", p); if (window.IMP && IMP.dati && IMP.dati.valori) IMP.dati.valori["chiamata.tasto"] = p; try { await CH_POST({ "chiamata.tasto": p }); } catch (_) {} aiSpia(); }
+async function chiamataAIAvvia(profilo) {   // la stessa funzione per il tasto in barra, il menu del nome e la pagina «Parla con un'altra IA»
+  const p = profilo || chProfilo(); store.set("chiamata_tasto", p);
+  await chiamataAvvia({ sorgente: "mic", uscita: "", profilo: p }); aiSpia();
+}
+async function chiamataAI() {
+  if (chiamataAttiva()) { chiamataFerma(); aiSpia(); return; }
+  try { await chiamataAIAvvia(); } catch (e) { add("system", "📞 Non riesco ad avviare la chiamata: " + (e.message || "serve il permesso del microfono.")); }
+  aiSpia();
+}
+function aiSpia() {
+  { const a = $("ai-btn"); if (a && !a.dataset.t0) a.dataset.t0 = a.title; }
+  const on = chiamataAttiva(), p = CH_NOMI[(on_ => on_ ? (window.__chiamataAI || chProfilo()) : chProfilo())(chiamataAttiva())] || "";
+  for (const b of [$("ai-btn"), $("mini-ai")]) {
+    if (!b) continue; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+    const sp = b.querySelector("span"); if (sp) sp.textContent = on ? "AI · IN CHIAMATA" : "AI"; const pp = b.querySelector(".ai-p"); if (pp) pp.textContent = on ? "· " + p.toUpperCase() : ""; if (b.id === "ai-btn") b.title = on ? "In chiamata con: " + p + ". Clic per terminare. Clic destro, tocco lungo o ▾ per cambiare con chi parli." : (b.dataset.t0 || (b.dataset.t0 = b.title)).replace("@P", p);
+    if (b.id === "mini-ai") b.title = on ? "In chiamata (" + p + "): clic per terminare" : "Chiamata con un'altra IA: clic per avviare";
+  }
+}
+function aiMenu(ev, ancora) {
+  ev.preventDefault(); ev.stopPropagation();
+  let m = $("ai-menu"); if (!m) { m = document.createElement("div"); m.id = "ai-menu"; document.body.appendChild(m); }
+  const p = chProfilo(), on = chiamataAttiva();
+  m.innerHTML = `<b>Con chi parlo in QUESTA chiamata</b>${Object.entries(CH_NOMI).map(([k, n]) => `<button data-p="${k}" class="${k === p ? "sel" : ""}">${k === p ? "● " : "○ "}${esc(n)}</button>`).join("")}
+    <button data-a="${on ? "ferma" : "avvia"}">${on ? "■ Termina la chiamata" : "📞 Avvia la chiamata"}</button><button data-a="imp">⚙ Impostazioni chiamata</button>
+    <label style="display:block;font-size:11px;opacity:.8;margin-top:8px">Obiettivo della chiamata</label><select id="ai-ob">${PA_OB.map(([k, n]) => `<option value="${k}" ${k === (((window.IMP && IMP.dati && IMP.dati.valori) || {})["chiamata.obiettivo"] || store.get("chiamata_ob") || "rispondere_meglio") ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+    <label style="display:block;font-size:11px;opacity:.8;margin-top:6px">Apprendimento in chiamata</label><select id="ai-appr">${PA_APPR.map(([k, n]) => `<option value="${k}" ${k === (((window.IMP && IMP.dati && IMP.dati.valori) || {})["chiamata.apprendimento"] || store.get("chiamata_appr") || "profilo") ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+    <label style="display:block;font-size:11px;opacity:.8;margin-top:6px">Pausa prima che Alisa risponda: <b id="ai-pz-v">${(AUDIO.cfg.pausaChiamata || 2.8).toFixed(1)} s</b></label><input id="ai-pz" type="range" min="1.2" max="6" step="0.2" value="${AUDIO.cfg.pausaChiamata || 2.8}" style="width:100%">
+    <div class="ai-dev" id="ai-dev"></div>
+    <small>Vale solo per le chiamate che avvii con questo tasto, poi si torna a «Io». Se premi solo l'auto-microfono e parli tu, Alisa sa che sei tu. Con «Un'altra IA»: risposte brevi, nessuna azione su PC o casa, impara solo ciò che approvi tu.</small>`;
+  m.querySelectorAll("[data-p]").forEach(x => x.onclick = async () => { await chProfiloSet(x.dataset.p); m.classList.remove("open"); });
+  m.querySelectorAll("[data-a]").forEach(x => x.onclick = () => { m.classList.remove("open"); const a = x.dataset.a; if (a === "imp") impApri("Parla con un'altra IA"); else chiamataAI(); });
+  const r = (ancora || ev.currentTarget || $("ai-btn")).getBoundingClientRect(); m.classList.add("open");
+  const pos = () => { m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px"; m.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 8)) + "px"; };
+  const ap = $("ai-appr"); if (ap) ap.onchange = async () => { store.set("chiamata_appr", ap.value); try { await CH_POST({ "chiamata.apprendimento": ap.value }); if (window.IMP && IMP.dati && IMP.dati.valori) IMP.dati.valori["chiamata.apprendimento"] = ap.value; } catch (_) {} };
+  const pz = $("ai-pz"); if (pz) pz.oninput = () => { AUDIO.cfg.pausaChiamata = +pz.value; AUDIO.salva(); $("ai-pz-v").textContent = (+pz.value).toFixed(1) + " s"; };
+  const ob = $("ai-ob"); if (ob) ob.onchange = async () => { store.set("chiamata_ob", ob.value); try { await CH_POST({ "chiamata.obiettivo": ob.value }); if (window.IMP && IMP.dati && IMP.dati.valori) IMP.dati.valori["chiamata.obiettivo"] = ob.value; } catch (_) {} };
+  pos(); chDevPannello($("ai-dev"), false).then(pos);
+}
+(function aiTasto() {
+  const b = $("ai-btn"), mini = $("mini-ai"); if (!b) return;
+  let lungo = false, t = null;
+  b.onclick = ev => { if (lungo) { lungo = false; return; } if (ev.target.id === "ai-car") return aiMenu(ev, b); chiamataAI(); };
+  b.oncontextmenu = ev => aiMenu(ev, b);
+  b.addEventListener("pointerdown", ev => { if (ev.pointerType !== "touch") return; lungo = false; t = setTimeout(() => { lungo = true; aiMenu(ev, b); }, 550); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(e => b.addEventListener(e, () => clearTimeout(t)));
+  if (mini) mini.onclick = () => chiamataAI();
+  document.addEventListener("click", e => { const m = $("ai-menu"); if (m && !m.contains(e.target)) m.classList.remove("open"); });
+  setInterval(aiSpia, 1500); aiSpia();
+})();
+
+/* ---------- dispositivi audio della chiamata (es. un canale del RODECaster): solo durante la chiamata, poi tutto torna al predefinito ---------- */
+const CHDEV = {
+  K: "chiamata_dev_v1", attivo: {},
+  leggi() { try { return JSON.parse(localStorage.getItem(this.K) || "{}") || {}; } catch (_) { return {}; } },
+  scrivi(o) { try { localStorage.setItem(this.K, JSON.stringify(o)); } catch (_) {} },
+  async elenco() {
+    let l = []; try { l = await navigator.mediaDevices.enumerateDevices(); } catch (_) {}
+    const ok = x => x.deviceId !== "default" && x.deviceId !== "communications";   // «Predefinito» lo offriamo noi
+    return { ingressi: l.filter(x => x.kind === "audioinput" && ok(x)), uscite: l.filter(x => x.kind === "audiooutput" && ok(x)),
+             senzaNomi: l.some(x => (x.kind === "audioinput" || x.kind === "audiooutput") && !x.label) };
+  },
+  async consenti() { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); },
+  // null = «predefinito di sistema» scelto; undefined = scelto ma non c'è più (le etichette restano, gli id cambiano)
+  trova(lista, s) {
+    if (!s || !s.id) return null;
+    return lista.find(d => d.deviceId === s.id) || lista.find(d => d.label && d.label === s.label) || lista.find(d => d.label && s.label && d.label.slice(0, 18) === s.label.slice(0, 18)) || undefined;
+  },
+  async applica() {   // all'avvio della chiamata: risolve i dispositivi scelti; se non ci sono lo dice e usa il predefinito
+    let el = await this.elenco(); this.attivo = {};
+    if (el.senzaNomi && (this.leggi().ingresso || this.leggi().uscita)) { try { await this.consenti(); el = await this.elenco(); } catch (_) {} }
+    const s = this.leggi(), avvisi = [];
+    for (const [k, lista, nome] of [["ingresso", el.ingressi, "microfono"], ["uscita", el.uscite, "uscita voce"]]) {
+      const d = this.trova(lista, s[k]);
+      if (d === undefined) avvisi.push(`Il ${nome} scelto («${s[k].label}») non è collegato: uso quello predefinito.`);
+      else if (d) { this.attivo[k] = d.deviceId; if (s[k].id !== d.deviceId) { s[k].id = d.deviceId; this.scrivi(s); } }
+    }
+    if (this.attivo.uscita) {
+      if (!audioEl.setSinkId) { avvisi.push("Questo browser non permette di scegliere l'uscita: uso quella predefinita."); delete this.attivo.uscita; }
+      else { try { await audioEl.setSinkId(this.attivo.uscita); } catch (_) { avvisi.push("Non riesco a usare l'uscita scelta: uso quella predefinita."); delete this.attivo.uscita; } }
+    }
+    if (avvisi.length) add("system", "📞 " + avvisi.join(" "));
+  },
+  fine() { this.attivo = {}; if (audioEl.setSinkId) audioEl.setSinkId(AUDIO.cfg.uscita || "").catch(() => {}); },
+};
+async function chDevPannello(box, esteso) {
+  if (!box) return;
+  const el = await CHDEV.elenco(), s = CHDEV.leggi(), sp = !!audioEl.setSinkId;
+  const sel = (id, lista, scelto, etich) => {
+    const t = CHDEV.trova(lista, scelto), mancante = t === undefined;
+    return `<select id="${id}"><option value="">Predefinito di sistema</option>${lista.map((d, i) => `<option value="${esc(d.deviceId)}" ${t && t.deviceId === d.deviceId ? "selected" : ""}>${esc(d.label || (etich + " " + (i + 1)))}</option>`).join("")}${mancante ? `<option value="__manca" selected>⚠ ${esc(scelto.label)} (non collegato)</option>` : ""}</select>`;
+  };
+  box.innerHTML = `${el.senzaNomi ? `<div class="dg-esito no" style="margin:0 0 6px">Per vedere i nomi dei dispositivi serve il permesso del microfono. <button type="button" id="chd-perm" style="margin-left:6px">Consenti</button></div>` : ""}
+    <label>Microfono della chiamata</label>${sel("chd-in", el.ingressi, s.ingresso, "Microfono")}
+    <label>Uscita voce della chiamata</label>${sel("chd-out", el.uscite, s.uscita, "Uscita")}${sp ? "" : `<div class="dg-hint">Questo browser non permette di scegliere l'uscita: userò quella predefinita.</div>`}
+    <div class="dg-az"><button type="button" id="chd-prova" ${sp ? "" : "disabled"}>🔔 Prova l'uscita</button>${esteso ? `<button type="button" id="chd-liv">🎤 Controlla il segnale</button>` : ""}</div>
+    ${esteso ? `<div class="au-liv"><i id="chd-barra"></i></div>` : ""}<div class="dg-esito" id="chd-msg"></div>
+    ${esteso ? `<p class="dg-hint">Valgono solo durante la chiamata; finita, tutto torna al predefinito di Windows. Con un mixer come il RODECaster: manda ad Alisa un canale che porta SOLO il telefono, senza il tuo microfono. Con il profilo «Un'altra IA» altrimenti anche la tua voce verrebbe trattata come quella dell'altra IA.</p>` : ""}`;
+  const msg = (t, ok) => { const m = box.querySelector("#chd-msg"); if (m) { m.className = "dg-esito " + (ok ? "ok" : "no"); m.textContent = t; } };
+  const salva = (k, lista, ev) => { const o = CHDEV.leggi(), v = ev.target.value; if (v === "__manca") return; if (!v) delete o[k]; else { const d = lista.find(x => x.deviceId === v); if (d) o[k] = { id: d.deviceId, label: d.label || "" }; } CHDEV.scrivi(o); };
+  box.querySelector("#chd-in").onchange = ev => salva("ingresso", el.ingressi, ev);
+  box.querySelector("#chd-out").onchange = ev => salva("uscita", el.uscite, ev);
+  const perm = box.querySelector("#chd-perm"); if (perm) perm.onclick = async () => { try { await CHDEV.consenti(); } catch (_) { return msg("Permesso negato: dal lucchetto del browser consenti il microfono per vedere i nomi.", false); } chDevPannello(box, esteso); };
+  box.querySelector("#chd-prova").onclick = async () => {
+    try { const a = new Audio(auTono()); a.volume = Math.max(0.2, AUDIO.cfg.volume / 100); const v = box.querySelector("#chd-out").value; if (v && v !== "__manca" && a.setSinkId) await a.setSinkId(v); await a.play(); msg("Hai sentito il suono dall'uscita scelta?", true); }
+    catch (_) { msg("Non riesco a suonare su quell'uscita.", false); } };
+  const liv = box.querySelector("#chd-liv"); if (liv) liv.onclick = async () => {
+    liv.disabled = true; msg("Ascolto per 6 secondi… fai parlare l'altra IA.", true);
+    try { const v = box.querySelector("#chd-in").value, ap = { echoCancellation: false, noiseSuppression: false, autoGainControl: false }; if (v && v !== "__manca") ap.deviceId = { exact: v };
+      const st = await navigator.mediaDevices.getUserMedia({ audio: ap }); const m = await auLivello(st, box.querySelector("#chd-barra"), 6000); st.getTracks().forEach(t => t.stop());
+      msg(m > 0.05 ? "✓ Il segnale arriva da questo ingresso." : "✗ Non arriva niente da questo ingresso: controlla il canale del mixer e che l'altra IA stia parlando.", m > 0.05);
+    } catch (_) { msg("✗ Non riesco ad aprire quel microfono (permesso negato o dispositivo spento).", false); }
+    liv.disabled = false; };
+}
+
+/* ---------- «Imparato dalle chiamate»: regole (Rebrain) e impostazioni cambiate dopo le chiamate con un'altra IA, con prova e Annulla ---------- */
+const PA_OB = [["rispondere_meglio", "Rispondere meglio"], ["tono", "Rivedere il mio tono e il carattere"], ["ripetizioni", "Evitare ripetizioni e risposte vuote"], ["ragionamento", "Capire meglio come ragiono e come uso la memoria"], ["libero", "Libero (scrivo io)"]];
+const PA_APPR = [["profilo", "Come il profilo (di partenza: automatico con prova)"], ["auto", "Automatico con prova"], ["proposte", "Solo proposte da approvare"], ["no", "Spento"]];
+async function paImparato(box) {
+  if (!box) return;
+  let d; try { d = await (await fetch("/api/chiamate?" + authQ() + adminQ())).json(); } catch (_) { box.textContent = "Non riesco a leggere l'elenco (serve l'accesso del proprietario)."; return; }
+  const q = "?" + authQ() + "&utente=" + encodeURIComponent(utente);
+  const dt = t => t ? new Date(t * 1000).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+  const stato = { applicata: "✓ applicata da sola", nuova: "⏳ da approvare", rifiutata: "✕ scartata", applicato: "✓ applicato", proposta: "⏳ da approvare", rifiutato: "✕ rifiutato", annullato: "↩ annullato" };
+  const righe = [
+    ...d.regole.map(r => `<div class="dg-esito" style="margin:4px 0"><b>${esc(r.testo)}</b><br><small>${esc(r.fonte)} · ${dt(r.t)} · ${stato[r.stato] || r.stato}${r.prova ? " · prova superata: " + esc(r.prova) : ""}</small>
+        <div class="dg-az">${r.annullabile ? `<button data-rb="annulla" data-id="${r.id}">↩ Annulla</button>` : ""}${r.stato === "nuova" ? `<button data-rb="approva" data-id="${r.id}">✓ Approva</button><button data-rb="rifiuta" data-id="${r.id}">✕ Rifiuta</button>` : ""}</div></div>`),
+    ...d.parametri.map(r => `<div class="dg-esito" style="margin:4px 0"><b>Impostazione ${esc(r.chiave)}: ${esc(r.prima)} → ${esc(r.dopo)}</b><br><small>${esc(r.fonte)} · ${dt(r.t)} · ${stato[r.stato] || r.stato}</small>
+        <div class="dg-az">${r.stato === "applicato" ? `<button data-pa="annulla" data-id="${r.id}">↩ Annulla</button>` : ""}${r.stato === "proposta" ? `<button data-pa="approva" data-id="${r.id}">✓ Approva</button><button data-pa="rifiuta" data-id="${r.id}">✕ Rifiuta</button>` : ""}</div></div>`)];
+  box.innerHTML = (d.riepiloghi.length ? `<div class="dg-esito ok"><b>Ultima chiamata</b> · ${dt(d.riepiloghi[0].t)}<br>${esc(d.riepiloghi[0].testo)}</div>` : "") + (righe.join("") || "Ancora niente: dopo una chiamata con un'altra IA qui compare ciò che Alisa ha imparato, con la prova superata e il pulsante Annulla.");
+  box.querySelectorAll("[data-rb]").forEach(b => b.onclick = async () => { try { await fetch("/api/rebrain" + q, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ azione: b.dataset.rb, id: b.dataset.id }) }); } catch (_) {} paImparato(box); });
+  box.querySelectorAll("[data-pa]").forEach(b => b.onclick = async () => { try { await fetch("/api/chiamate?" + authQ() + adminQ(), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ azione: "param_" + b.dataset.pa, id: b.dataset.id }) }); } catch (_) {} paImparato(box); });
 }

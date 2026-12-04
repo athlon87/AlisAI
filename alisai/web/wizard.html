@@ -55,7 +55,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>AlisAI <small>assistente personale con intelligenza artificiale · 1.6b · CONFIGURAZIONE INIZIALE</small></h1>
+  <h1>AlisAI <small>assistente personale con intelligenza artificiale · 1.7b · CONFIGURAZIONE INIZIALE</small></h1>
   <div class="steps" id="steps"></div>
 
   <section class="step on" data-s="0">
@@ -98,7 +98,7 @@
       <div id="nodo-s" class="note" style="display:none"></div>
     </div>
     <div class="note">È una versione <b>beta</b>: se qualcosa non va, dillo a chi te l'ha data. Puoi cambiare tutto più tardi (tasti PERSONALIZZA e AVATAR nell'app, oppure <i>RIFAI_CONFIGURAZIONE.cmd</i>).</div>
-    <p style="text-align:center;opacity:.6;font-size:12px;margin:18px 0 0">AlisAI 1.6b (beta) · sviluppata da <b>DannyDanno</b> · © 2026 · <a href="https://github.com/athlon87/AlisAI/issues" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">segnalazioni su GitHub</a></p>
+    <p style="text-align:center;opacity:.6;font-size:12px;margin:18px 0 0">AlisAI 1.7b (beta) · sviluppata da <b>DannyDanno</b> · © 2026 · <a href="https://github.com/athlon87/AlisAI/issues" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">segnalazioni su GitHub</a></p>
   </section>
 
   <section class="step" data-s="1">
@@ -227,7 +227,7 @@
 <script>
 const $ = id => document.getElementById(id);
 document.addEventListener("change", e => { if (e.target && e.target.name === "seg") S.segnala = e.target.value; });
-const S = { solo_principale: true, profilo: "completo", segnala: "manuale", nome: "", citta: "", modello: "", ragionamento: false, voce: "sara", avatar: "alisa", personalita: "stark", tema: "azzurro", cloud: "nessuno", cloud_uso: "chiedi", leggera: false };
+const S = { solo_principale: true, profilo: "completo", segnala: "manuale", nome: "", citta: "", modello: "", ragionamento: false, voce: "sara", avatar: "alisa", personalita: "brillante", tema: "azzurro", cloud: "nessuno", cloud_uso: "chiedi", leggera: false };
 let step = 0, info = null, aud = null, infoModelli = null;
 const N = 11;
 // Profili d'uso: decidono quali passi mostrare (i passi saltati restano ai valori consigliati, cambiabili poi dalle Impostazioni).
@@ -372,7 +372,7 @@ function ricostruisciVoci() {
 }
 const AVATAR = [
   { id: "alisa", nome: "Alisa", txt: "Ragazza anime animata in locale: labbra a tempo con la voce, occhi che sbattono, espressioni. Nessun download." },
-  { id: "orbe", nome: "Orbe HUD", txt: "Nucleo luminoso luminoso che pulsa con la voce. Leggerissimo." },
+  { id: "orbe", nome: "Orbe HUD", txt: "Nucleo luminoso che pulsa con la voce. Leggerissimo." },
   { id: "anello", nome: "Anello energetico", txt: "Anelli olografici rotanti che reagiscono alla voce. Leggerissimo." },
   { id: "cubo", nome: "Cubo olografico", txt: "Tesseratto 3D in prospettiva che ruota e pulsa quando parla." },
   { id: "sinapsi", nome: "Rete neurale", txt: "Sfera di nodi e sinapsi luminose che si accendono con la voce." },
@@ -380,9 +380,13 @@ const AVATAR = [
   { id: "tuo", nome: "Il tuo avatar", txt: "Carica una tua immagine o un video: respira e si illumina con la voce." },
 ];
 const STILI = [
-  { id: "stark", nome: "Brillante e sarcastica", txt: "Come AlisAI: efficiente, battute secche e frecciatine affettuose." },
+  { id: "tagliente", nome: "Tagliente e pungente", txt: "Scherzosissima: battute taglienti e frecciatine, ma mai sulle cose serie." },
+  { id: "brillante", nome: "Brillante e sarcastica", txt: "Efficiente, battute secche e frecciatine affettuose." },
+  { id: "spiritosa", nome: "Spiritosa e affettuosa", txt: "Simpatica e allegra: battute leggere e tanta cordialità." },
   { id: "dolce", nome: "Dolce e rassicurante", txt: "Gentile e calda, con un umorismo leggero. Niente sarcasmo." },
+  { id: "gentile", nome: "Calma e gentile", txt: "Posata e cortese, quasi senza battute: rassicura con garbo." },
   { id: "sobria", nome: "Sobria e diretta", txt: "Concisa e professionale: va dritta al punto, senza battute." },
+  { id: "professionale", nome: "Professionale e concisa", txt: "Formale e precisa, come un'assistente di studio: niente battute né confidenza." },
 ];
 const TEMI = [{ id: "azzurro", nome: "Azzurro HUD", c: "#4fd8ff" }, { id: "viola", nome: "Viola neon", c: "#b48cff" }, { id: "ambra", nome: "Ambra caldo", c: "#ffb547" }];
 let PROV = {};

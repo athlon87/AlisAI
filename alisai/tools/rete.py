@@ -98,7 +98,7 @@ def rete_porte(ip: str, completo: bool = False) -> str:
 
 @tool("Verifica se un dispositivo risponde in rete (ping).", host="IP o nome")
 def rete_ping(host: str) -> str:
-    if not re.match(r"^[\w.\-]+$", host):
+    if not re.match(r"^[\w.\-]+$", host) or host.startswith("-"):
         return "Host non valido."
     r = subprocess.run(["ping", "-c", "3", "-W", "2", host], capture_output=True, text=True, timeout=15)
     last = [l for l in r.stdout.splitlines() if "packets" in l or "rtt" in l]

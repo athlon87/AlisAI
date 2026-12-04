@@ -5,13 +5,19 @@
    del cavo audio virtuale (per le chiamate con altre IA) e, sul PC con il programma incluso, il microfono/uscita della parola di attivazione.
    Usa $, esc, store, audioEl, IMP, impDisegna, authQ, adminQ (index.html). toggleMic (index.html) usa AUDIO.vincoli/elabora/cfg. */
 const AUDIO = {
-  def: { ingresso: "", uscita: "", volume: 100, soppressione: true, eco: true, agc: true, filtro: false, gate: 0.03, guadagno: 1, sensib: 0.08, pausa: 1.2, max: 20, chime: true },
+  def: { ingresso: "", uscita: "", volume: 100, soppressione: true, eco: true, agc: true, filtro: false, gate: 0.03, guadagno: 1, sensib: 0.08, pausa: 1.2, max: 20, pausaChiamata: 2.8, maxChiamata: 60, chime: true },
   cfg: {},
   carica() { let s = {}; try { s = JSON.parse(localStorage.getItem("audio_v1") || "{}"); } catch (_) {} this.cfg = { ...this.def, ...s }; return this.cfg; },
+  // in chiamata con un'altra IA le frasi sono lunghe e con pause di riflessione: si aspetta di piu' prima di considerare finita la frase
+  inChiamata() { return typeof chiamataAttiva === "function" && chiamataAttiva(); },
+  pausaEff() { return this.inChiamata() ? Math.max(this.cfg.pausa, this.cfg.pausaChiamata || 2.8) : this.cfg.pausa; },
+  maxEff() { return this.inChiamata() ? Math.max(this.cfg.max, this.cfg.maxChiamata || 60) : this.cfg.max; },
   salva() { try { localStorage.setItem("audio_v1", JSON.stringify(this.cfg)); } catch (_) {} },
   vincoli(chiamataMic) {   // vincoli per getUserMedia (in chiamata acustica niente elaborazioni del browser: toglierebbero la voce dell'altra IA)
     const c = this.cfg, a = chiamataMic ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : { echoCancellation: c.eco, noiseSuppression: c.soppressione, autoGainControl: c.agc };
-    if (c.ingresso) a.deviceId = { exact: c.ingresso };
+    const dc = chiamataMic && typeof CHDEV !== "undefined" ? CHDEV.attivo.ingresso : "";   // microfono scelto per la chiamata (vale solo finché dura)
+    if (dc) a.deviceId = { exact: dc };
+    else if (c.ingresso) a.deviceId = { exact: c.ingresso };
     return a;
   },
   elabora(stream, ac, an) {   // catena audio opzionale: filtro passa-banda, guadagno e «cancello» che silenzia sotto soglia. Ritorna il flusso da registrare.

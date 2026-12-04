@@ -386,10 +386,15 @@ def _esito_notte() -> dict | None:
         out["palestra"] = {"passate": int(m[1]), "totale": int(m[2])}
     riga = next((r for r in testo.splitlines() if "Rebrain:" in r), "")
     if riga:
-        def numero(rx):
-            x = re.search(rx, riga)
-            return int(x[1]) if x else 0
-        out["rebrain"] = {"applicate": numero(r"applicate da sola (\d+)"), "scartate": numero(r"scartate (\d+)"), "da_decidere": numero(r"(\d+) da decidere")}
+        def numero(*rxs):   # formato nuovo del rapporto (righe «Imparato da sola (3)») e vecchio (una riga sola)
+            for rx in rxs:
+                x = re.search(rx, testo)
+                if x:
+                    return int(x[1])
+            return 0
+        out["rebrain"] = {"applicate": numero(r"Imparato da sola \((\d+)\)", r"applicate da sola (\d+)"),
+                          "scartate": numero(r"Scartate da sola \((\d+)\)", r"scartate (\d+)"),
+                          "da_decidere": numero(r"Aspettano te: (\d+)", r"(\d+) da decidere")}
     return out
 
 

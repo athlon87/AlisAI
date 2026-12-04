@@ -21,8 +21,40 @@ def ricorda(fatto: str, tipo: str = "") -> str:
     c = getattr(getattr(app, "tl", None), "client", None)
     chi = (getattr(c, "user", "") or "").strip()
     t = tipo.strip().lower() or None
-    _mem().add_fact(fatto, tipo=t, fonte="utente", chi=chi if (t or "") in ("profilo", "persona", "preferenza", "regola", "obiettivo") else "")
+    esito = salva_con_guardia(fatto, t or "", fonte="utente")
+    if isinstance(esito, str):
+        return esito   # rifiutato (troppo lungo, discorso, voce non del proprietario) o in attesa di conferma
     return "Memorizzato."
+
+
+def controlla_scrittura(fatto: str, tipo: str = "") -> tuple[bool, str]:
+    """Guardia comune a tutte le scritture in memoria fatte da lei (ricorda, gestisci_miei_ricordi «aggiungi», /ricorda, apprendimento)."""
+    from alisai import guardia
+    cfg = REGISTRY.context.get("cfg")
+    app = REGISTRY.context.get("app")
+    chi, _ = _chi_richiede()
+    brain = getattr(app, "brain", None)
+    try:
+        senza = bool(brain and brain.modo().get("senza_strumenti"))   # «Chiamata con un'altra IA»: niente scritture
+    except Exception:  # noqa: BLE001
+        senza = False
+    return guardia.puo_salvare(fatto, tipo, chi, cfg.get("nome_utente", "") if cfg else "", (cfg.get("famiglia", []) if cfg else []) or [], senza)
+
+
+def salva_con_guardia(fatto: str, tipo: str = "", fonte: str = "utente"):
+    """Salva se la guardia lo permette. Ritorna l'id del ricordo, oppure una frase (str) se rifiutato / se la regola attende la conferma."""
+    from alisai.memory import classifica
+    ok, motivo = controlla_scrittura(fatto, tipo)
+    if not ok:
+        return motivo
+    mem = _mem()
+    chi, _pro = _chi_richiede()
+    tp = (tipo or "").strip().lower() or classifica(fatto)
+    if tp == "regola":   # una regola entra nel prompt di ogni richiesta e cambia come si comporta: la conferma deve essere esplicita (il «sì» del proprietario nel messaggio dopo)
+        mem.regola_attesa = {"testo": fatto.strip(), "tipo": "regola", "chi": chi, "fonte": fonte, "t": time.time()}
+        return ("Questa è una regola: da adesso cambierebbe il mio modo di rispondere sempre. Non l'ho ancora salvata. "
+                f"Il testo sarebbe: «{fatto.strip()}». Se la vuoi davvero, dimmi «sì, salvala».")
+    return mem.add_fact(fatto, tipo=tp, fonte=fonte, chi=chi if tp in ("profilo", "persona", "preferenza", "obiettivo") else "")
 
 
 @tool("Dimentica le informazioni memorizzate che contengono un certo testo.", testo="Testo da cercare")

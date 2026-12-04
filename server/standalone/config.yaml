@@ -1,10 +1,10 @@
 # ============================================================
-#  AlisAI 1.6b - configurazione (versione per un solo PC)
+#  AlisAI 1.7b - configurazione (versione per un solo PC)
 #  Le scelte della procedura guidata stanno in dati\config_utente.yaml e hanno la precedenza su questo file.
 # ============================================================
 nome_utente: "Amico"
 citta: "Roma"
-personalita: "stark"          # stark (sarcastica) | dolce | sobria
+personalita: "brillante"       # brillante (sarcastica) | dolce | sobria
 
 server:
   nome: "Questo PC"
