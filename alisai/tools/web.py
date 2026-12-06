@@ -53,7 +53,7 @@ METEO = {0: "sereno", 1: "prevalentemente sereno", 2: "parzialmente nuvoloso", 3
 
 
 @tool("Meteo attuale e previsioni dei prossimi giorni per una città.",
-      citta="Città (vuoto = città predefinita)", giorni="Numero di giorni di previsione (1-7)")
+      citta="Lascia VUOTO per il meteo di casa (la città è già impostata). Scrivi una città solo se l'utente ne nomina una diversa: mai tirare a indovinare.", giorni="Numero di giorni di previsione (1-7)")
 def meteo(citta: str = "", giorni: int = 3) -> str:
     citta = citta or REGISTRY.context["cfg"].get("citta", "Roma")
     privacy.registra("meteo (Open-Meteo)", citta, {}, "esce solo il nome della città")

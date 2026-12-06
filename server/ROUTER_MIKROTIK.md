@@ -37,7 +37,7 @@ Il servizio web è raggiungibile solo dal server. Per toglierlo: `/ip service se
 - **Utente:** `bot-alisa`
 - **Password:** quella del passo 1
 - **Impronta:** il `fingerprint` del certificato
-- **Cosa controllare:** per esempio `Stampante HP=192.168.20.150; Bridge tado=192.168.20.155; AdGuard=192.168.1.53`. Gli indirizzi che iniziano per `192.168.20.` compaiono in «Rete IoT», gli altri in «AdGuard (DNS)».
+- **Cosa controllare:** per esempio `Stampante HP=192.168.50.150; Bridge tado=192.168.50.155; AdGuard=192.168.1.53`. Se hai una rete IoT separata, scrivi l'inizio dei suoi indirizzi nel campo «iot_prefisso» (per esempio `192.168.50.`): quelli compaiono in «Rete IoT», gli altri in «AdGuard (DNS)».
 
 Se l'impronta manca, il primo tocco del menu dice quale certificato vede il programma: **confrontala con quella del router prima di salvarla**. Se l'impronta non coincide, il programma non parla col router.
 

@@ -25,6 +25,9 @@ ELENCO = [
     ("doc", "cosa", "Cerca e ricevi un documento dal NAS"),
     ("file", "cosa", "Cerca e ricevi un file qualsiasi dal NAS"),
     ("privacy", "", "Cosa è uscito dal computer (già oscurato)"),
+    ("compatta", "", "Riassume la conversazione in corso e tiene solo gli ultimi messaggi (lo faccio anche da sola quando diventa lunga)"),
+    ("nuova", "", "Inizia una conversazione nuova (quella di prima resta salvata)"),
+    ("contesto", "", "Quanto è lunga la conversazione che sto leggendo e se conviene compattarla"),
     ("ascolta", "on | off", "Discord: sessione di apprendimento dalla stanza vocale (on = inizia, off = finisce; le proposte vanno approvate)"),
     ("modi", "", "Le modalità di AlisAI su Discord e se sono accese"),
     ("ospiti", "on | off", "Discord: risponde anche agli altri nella stanza (modalità ospite blindata)"),
@@ -34,9 +37,12 @@ ELENCO = [
     ("voce", "on | off", "Discord: stanze vocali (ascolta, risponde a voce; entra quando glielo chiedi)"),
     ("segui", "on | off", "Discord: entra da sola nella stanza quando entri tu (spento: entra solo se glielo chiedi)"),
     ("azioni", "on | off", "Discord: azioni sul server (spostare, silenziare, scrivere, creare canali)"),
-    ("scheda", "on | off", "Usa sempre la scheda video del PC, anche in gioco o con lo schermo condiviso"),
+    ("scheda", "on | off", "Usa la scheda video del PC anche in gioco o con lo schermo condiviso (con /server on non serve)"),
     ("umana", "on | off | 0-3", "Discord: conversazione libera a livelli: 0 spenta, 1 ascolta, 2 reagisce (raramente), 3 risponde anche senza «Alisa» (on = 3)"),
     ("muto", "on | off", "Discord: la metto in silenzio (non parlo e non ascolto gli altri)"),
+    ("zitta", "", "Discord: sto zitta ma ascolto e imparo da quello che dite (per tornare: /riprendi)"),
+    ("riprendi", "", "Discord: torno a parlare dopo /zitta o /muto"),
+    ("server", "on | off", "Discord: ragiono sulla V100 del server (on) o sulla scheda del PC (off)"),
     ("discord", "raggiungi <nome> | esci | chi", "Discord: raggiunge una persona nella sua stanza vocale, esce, o dice chi c'è sul server"),
     ("modalita", "ibrido | locale | claude", "Dove ragiona AlisAI"),
     ("strumenti", "", "Gli strumenti disponibili"),
@@ -56,6 +62,7 @@ MODI = {
     "segui": ("discord.segui_auto", "Ingresso da sola nelle stanze vocali"),
     "azioni": ("discord.admin", "Azioni sul server"),
     "scheda": ("governor.scheda_pc_sempre", "Scheda video del PC sempre in uso"),
+    "server": ("discord.preferisci_server", "Discord sulla V100 del server"),
 }
 LIVELLI_UMANA = ("spenta", "ascolta (sente, non interviene)", "reagisce (interviene raramente)", "risponde (conversa libera)")
 ON = ("on", "si", "sì", "attiva", "accendi", "accesa", "acceso", "1")
@@ -86,6 +93,13 @@ def _modi(core, client, cmd: str, arg: str):
     if chi is None:
         return ("risposta", "Solo il proprietario e le persone autorizzate possono cambiare le modalità.")
     a = arg.strip().lower()
+    if cmd in ("zitta", "riprendi"):
+        if bot is None:
+            return ("risposta", "Discord non è disponibile su questo dispositivo.")
+        if cmd == "zitta":
+            bot._parla("Va bene, sto zitta e ascolto. Imparo da quello che dite. Dì Alisa, riprendi, quando vuoi.")
+            return ("risposta", bot.comando("ascolta"))
+        return ("risposta", bot.comando("riprendi"))
     if cmd == "muto":
         if bot is None:
             return ("risposta", "Discord non è disponibile su questo dispositivo.")
@@ -198,7 +212,27 @@ def esegui(core, client, text: str):
         except Exception:  # noqa: BLE001
             log.warning("comando %s", cmd, exc_info=True)
             return ("risposta", "Non riesco a leggere il diario in questo momento.")
-    if cmd == "modi" or cmd in MODI or cmd in ("muto", "umana"):
+    if cmd in ("compatta", "nuova", "contesto"):
+        from alisai import conversazioni as cv
+        pers = cv.persona(core.memory, getattr(client, "user", "") or None)
+        cid = cv.corrente(core.memory, pers)
+        if cmd == "nuova":
+            cv.nuova(core.memory, pers)
+            return ("risposta", "Ok, conversazione nuova. Quella di prima resta salvata nell'elenco.")
+        st = cv.stima_contesto(core.memory, pers, cid)
+        if cmd == "contesto":
+            return ("risposta", f"Conversazione in corso: {st.get('messaggi', 0)} messaggi non compattati, circa {st.get('token', 0)} token letti a ogni risposta."
+                                + (" Conviene compattarla: /compatta." if st.get("fuori") else "")
+                                + f" Si compatta da sola oltre {cv.AUTO_MESSAGGI} messaggi o {cv.AUTO_TOKEN} token.")
+        try:
+            r = cv.compatta(core, pers, cid)
+        except (ValueError, KeyError) as e:
+            return ("risposta", str(e))
+        except Exception as e:  # noqa: BLE001
+            log.warning("compatta", exc_info=True)
+            return ("risposta", f"Non riesco a compattare adesso: {e}")
+        return ("risposta", f"Fatto: ho riassunto {r['messaggi']} messaggi, da circa {r['prima']} a {r['dopo']} token.")
+    if cmd == "modi" or cmd in MODI or cmd in ("muto", "umana", "zitta", "riprendi"):
         return _modi(core, client, cmd, arg)
     if cmd == "ascolta":
         bot = getattr(core, "discord", None)

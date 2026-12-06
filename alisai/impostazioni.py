@@ -38,6 +38,10 @@ VOCI = [
     ("citta", "Generali", "Città (meteo)", "testo", None, "Usata per meteo e previsioni.", False),
     ("mente.impara_auto", "Generali", "Impara da sola dai tuoi discorsi", "bool", None,
      "Quando dici qualcosa di durevole (chi sei, preferenze, come vuoi essere trattato) lo ricorda, solo in locale. Lo vedi e lo cancelli in Mente.", False),
+    ("modi.auto", "Generali", "Sceglie da sola la modalità", "bool", None,
+     "A ogni frase decide lei come rispondere: casa per i comandi di casa, programmatore per il codice, segretaria per agenda e promemoria, voce o umana quando parli, "
+     "studio per le domande da approfondire, tono serio senza battute quando l'argomento pesa. Decide anche se ragionare (mai a voce). "
+     "Resta sempre lo stesso modello già caricato, quindi nessuna attesa. Su Discord tiene il suo carattere. Spento: usa solo la modalità che scegli tu.", False),
     ("cervello.post_filtro", "Generali", "Risposte più naturali (filtro)", "bool", None,
      "Toglie dalle risposte le formule da assistente (aperture come «Certamente!», chiusure come «se hai bisogno dimmelo», markdown, azioni tra asterischi). Non cambia mai il contenuto.", False),
     ("personalita", "Generali", "Carattere", "scelta", [["tagliente", "Tagliente e pungente"], ["brillante", "Brillante e sarcastica"], ["spiritosa", "Spiritosa e affettuosa"], ["dolce", "Dolce e rassicurante"], ["gentile", "Calma e gentile"], ["sobria", "Sobria e diretta"], ["professionale", "Professionale e concisa"]],
@@ -51,7 +55,7 @@ VOCI = [
      "Quanto testo il modello tiene a mente. Più alto = ricorda di più ma usa più VRAM e RAM.", False),
     ("cervello.max_turni_memoria", "Cervello", "Scambi ricordati", "numero", [2, 40, 1], "Quanti messaggi recenti rimandare al modello.", False),
     ("cervello.tieni_in_memoria", "Cervello", "Libera la VRAM dopo", "scelta", DURATE, "Dopo quanto tempo senza domande il modello esce dalla scheda video.", False),
-    ("cervello.tieni_in_memoria_server", "Cervello", "Libera la VRAM del server dopo", "scelta", [["auto", "Automatico (30 min se la scheda è grande)"]] + DURATE,
+    ("cervello.tieni_in_memoria_server", "Cervello", "Libera la VRAM del server dopo", "scelta", [["auto", "Automatico (scheda dedicata: resta sempre in memoria)"]] + DURATE,
      "Per la scheda del server. Una scheda grande dedicata (V100, 16 GB) conviene tenerla calda: così non ricarica il modello a ogni pausa.", False),
     ("cervello.etichetta_locale", "Cervello", "Nome della scheda del server", "testo", None, "Come la chiamano pannelli e Governor, es. «server (V100)». Dal nome capisco quanto è veloce.", True),
     ("cervello.tier_locale", "Cervello", "Classe della scheda del server", "scelta", [["auto", "Automatica (dalla VRAM)"], ["grande", "Grande (ragiona e ricorda come i PC)"], ["piccolo", "Piccola (risposte brevi e veloci)"]],
@@ -138,6 +142,10 @@ VOCI = [
     ("voce.edge_voce", "Voce", "Voce Edge", "scelta", [["it-IT-ElsaNeural", "Elsa"], ["it-IT-IsabellaNeural", "Isabella"], ["it-IT-DiegoNeural", "Diego (maschile)"]],
      "Voci neurali di Microsoft: molto naturali, richiedono internet.", True),
     ("voce.velocita", "Voce", "Velocità", "numero", [0.7, 1.5, 0.05], "1 = normale.", False),
+    ("voce.accento", "Voce", "Accento o dialetto di casa", "testo", None, "Facoltativo, una parola: per esempio romano, veneto, napoletano. Aiuta Alisa a capire la voce trascritta e, su Discord, a rispondere con un leggero accento. Vuoto = italiano neutro.", False),
+    ("voce.modi_di_dire", "Voce", "Modi di dire di casa", "testo", None, "Facoltativo: parole di casa e cosa vogliono dire, nel formato parola = significato, separate da virgola. Alisa le capisce quando le sente.", False),
+    ("voce.intercalari", "Voce", "Intercalari che Alisa può usare", "testo", None, "Facoltativo: qualche parola tipica, separata da virgola, che Alisa usa ogni tanto su Discord quando hai scelto un accento.", False),
+    ("voce.pronunce", "Voce", "Come pronunciare certi nomi", "testo", None, "Facoltativo: nel formato Scritto=Pronunciato, separati da punto e virgola. Serve quando la voce legge male un nome.", True),
     # ---- Chiamata (alisai/chiamata.py): conversazione a voce continua e chiamata Discord
     ("chiamata.tasto", "Chiamata", "Tasto 📞 AI: con chi parlo", "scelta", [["altra_ia", "Un'altra IA"], ["ospiti", "Persone ospiti"], ["io", "Io (il proprietario)"]],
      "COME FUNZIONA: 1) scegli qui con chi parli (di solito «Un'altra IA»); 2) premi il tasto 📞 AI in alto nella barra; 3) metti l'altra IA (telefono o altro dispositivo) vicino al microfono, o usa il cavo audio virtuale; 4) Alisa risponde da sola, a voce; per finire premi di nuovo il tasto. Il profilo vale SOLO per la durata della chiamata avviata con il tasto, poi si torna a «Io». Regola in breve: se premi solo l'auto-microfono e parli tu, Alisa sa che sei tu e non applica restrizioni.", False),
@@ -156,13 +164,20 @@ VOCI = [
                                                                                    ["ragionamento", "Capire meglio come ragiono e come uso la memoria"], ["libero", "Libero (scrivo io qui sotto)"]],
      "Alisa guida la chiamata: apre con una domanda legata all'obiettivo, ne fa una per volta e dopo circa 8 scambi propone di concludere con un riepilogo.", False),
     ("chiamata.obiettivo_libero", "Chiamata", "Obiettivo libero (facoltativo)", "testo", None, "Una frase: su cosa vuoi che Alisa faccia domande all'altra IA. Con «Libero» sostituisce l'obiettivo, con gli altri si aggiunge.", False),
-    ("chiamata.componenti_privati", "Chiamata", "Parole da non dire in chiamata", "testo", None, "Nomi di componenti, servizi o macchine di casa (separati da virgola) che Alisa non pronuncia mai a un'altra IA: vengono sostituiti con «un servizio di casa». Sono già inclusi Hermes, Ollama, Unraid, Server, Immich, n8n, Home Assistant, Docker… e sempre nomi di persone, percorsi, indirizzi IP e dischi.", False),
+    ("chiamata.componenti_privati", "Chiamata", "Parole da non dire in chiamata", "testo", None, "Nomi di componenti, servizi o macchine di casa (separati da virgola) che Alisa non pronuncia mai a un'altra IA: vengono sostituiti con «un servizio di casa». Sono già inclusi Hermes, Ollama, Unraid, Immich, n8n, Home Assistant, Docker… e sempre nomi di persone, percorsi, indirizzi IP e dischi.", False),
     ("chiamata.argomenti_privati", "Chiamata", "Argomenti di casa da non trattare in chiamata", "testo", None, "Parole (separate da virgola) che, nella domanda di un'altra IA, fanno declinare ad Alisa senza interrogare il modello (in più di casa, famiglia, dispositivi, rete, Wi-Fi, telefoni, server, sensori, telecamere, posizione, dati personali…).", False),
     ("chiamata.automodifica", "Chiamata", "Modificare se stessa", "scelta", PR + [["no", "Mai"], ["proponi", "Può solo proporre a parole"], ["conferma", "Solo il proprietario, con conferma"]],
      "Impostazioni, regole e carattere non cambiano da sole in chiamata. Le voci che non sono del proprietario non hanno mai questi strumenti.", False),
     # ---- Casa
     ("home_assistant.url", "Casa", "Home Assistant: indirizzo", "testo", None, "Es. http://192.168.1.50:8123", True),
     ("@HA_TOKEN", "Casa", "Home Assistant: token", "segreto", None, "Token di accesso a lungo termine (Profilo → Sicurezza).", True),
+    ("sensi.attivo", "Casa", "Sensi di casa (consapevolezza)", "bool", None, "Alisa ascolta Home Assistant in tempo reale: chi entra ed esce, l'auto, citofono e telecamere, frigo, TV, robot aspirapolvere, luci, consumi. Tiene un diario di 14 giorni, impara le abitudini e lo usa quando le parli (solo tu e la famiglia, mai gli ospiti).", False),
+    ("sensi.vista", "Casa", "Guarda con i suoi occhi le telecamere", "bool", None, "Quando citofono o giardino vedono una persona o un veicolo, o suonano, guarda l'immagine con il modello già caricato sul server (niente servizi esterni) e annota cosa vede.", False),
+    ("sensi.iniziativa", "Casa", "Parla da sola quando serve", "bool", None, "Avvisa da sola: suonano al citofono, frigo aperto da più di 3 minuti, auto aperta di notte, cancello aperto con la casa vuota, robot aspirapolvere in errore. Nella stanza Discord se c'è, nell'app e su Telegram se sei fuori casa.", False),
+    ("sensi.casse", "Casa", "Avvisi anche dalle casse di casa", "bool", None, "Gli avvisi importanti (citofono, frigo aperto…) li dice anche dalla cassa scelta, solo di giorno (8-23) e solo se in casa c'è qualcuno.", False),
+    ("sensi.cassa", "Casa", "Cassa per gli avvisi", "testo", None, "Da quale cassa parla quando avvisa da sola: il nome della cassa o della stanza come in Home Assistant, oppure «tutte». Vuoto = la prima cassa trovata (o quella indicata in dati/casa_sensi.json).", False),
+    ("sensi.luogo", "Casa", "Nome del posto quando siete fuori casa", "bool", None, "Quando chiedi «dove sono?» o «dov'è la macchina?» Alisa legge il GPS da Home Assistant e chiede a OpenStreetMap il nome del posto. Esce solo la posizione arrotondata a circa 1 km, mai quella esatta. Spento: dice solo distanza e direzione da casa.", False),
+    ("sensi.echo", "Casa", "Ascolta e risponde dagli Echo", "bool", None, "Con «Alexa Media Player» in Home Assistant: dici «Alexa, chiedi ad Alisa…» oppure «Alexa, Alisa…», lei legge la frase capita da Alexa e risponde dallo stesso Echo. Chi parla all'Echo è trattato come uno di casa qualunque: le azioni delicate chiedono conferma.", False),
     ("home_assistant.assist_veloce", "Casa", "Comandi rapidi di casa", "bool", None, "I comandi brevi li esegue direttamente Home Assistant (meno di un secondo).", False),
     # ---- Documenti
     ("archivio.attivo", "Documenti", "Database memoria (documenti)", "bool", None, "Indicizza le cartelle indicate per cercare nei tuoi documenti.", True),
@@ -224,7 +239,7 @@ VOCI = [
     ("palestra.raccogli", "Palestra", "Raccogli esempi per un futuro addestramento", "bool", None, "Con il consenso: tiene una copia (con IBAN, carte, password e simili oscurati) delle tue conversazioni in dati/addestramento.jsonl, sul tuo server. Serve per addestrare il modello quando arriverà una scheda più grande. Puoi spegnerlo e cancellare il file quando vuoi.", False),
     ("rebrain.ogni_ore", "Rebrain (opzioni)", "Ogni quante ore", "numero", [1, 168, 1], "Intervallo tra due sessioni automatiche (24 = una al giorno, 168 = una a settimana).", False),
     ("rebrain.max_min", "Rebrain (opzioni)", "Tempo massimo per sessione (minuti)", "numero", [2, 90, 1], "Dopo questo tempo si ferma da sola.", False),
-    ("rebrain.alias", "Rebrain (opzioni)", "Soprannomi", "testo", None, "Come ti chiamano nei discorsi, nel formato Tommy=Tommaso;Tom=Tommaso. Rebrain scrive sempre il nome vero.", False),
+    ("rebrain.alias", "Rebrain (opzioni)", "Soprannomi", "testo", None, "Come ti chiamano nei discorsi, nel formato Soprannome=Nome, separati da punto e virgola (per esempio Tommy=Tommaso;Tom=Tommaso). Rebrain scrive sempre il nome vero.", False),
     ("rebrain.cronologia_n", "Rebrain (opzioni)", "Messaggi recenti da rileggere", "numero", [50, 1000, 50], "", False),
     ("rebrain.cronologia", "Rebrain (opzioni)", "Fonte: conversazioni e ricordi", "bool", None, "", False),
     ("rebrain.archivio", "Rebrain (opzioni)", "Fonte: ricerche nell'archivio documenti", "bool", None, "Solo le domande fatte, mai il contenuto dei documenti.", False),
@@ -252,12 +267,14 @@ VOCI = [
     ("discord.segui_auto", "Discord", "Ti segue da sola nelle stanze vocali", "bool", None, "Spento di default: AlisAI entra in una stanza vocale solo se glielo chiedi («Alisa, entra», /entra, «raggiungi…»). Se lo accendi, entra da sola ogni volta che entri tu in una stanza.", False),
     ("discord.impara_voce", "Discord", "Impara dalla tua voce", "bool", None, "Dalle tue frasi a voce impara ricordi (stesso filtro sui dati sensibili) e il tuo stile: ritmo, volume e tono medio. Dell'audio restano solo le medie, mai la registrazione.", False),
     ("discord.solo_se_chiamata", "Discord", "Risponde solo se la chiami", "bool", None, "Risponde solo se nella frase dici «Alisa»; le altre le ascolta per imparare, senza rispondere.", False),
-    ("discord.ascolta_altri", "Discord", "Ascolta anche gli altri nella stanza", "bool", None, "Trascrive in locale anche chi parla con te e tiene il testo solo in memoria RAM (15 minuti, mai nel database né all'IA esterna). Gli altri non comandano mai AlisAI. Avvisa chi è nella stanza. Chiedi «Alisa, riassumi cosa si è detto». Se nella stanza ci sono altre persone risponde a te solo se nella frase dici «Alisa»; se sei solo risponde sempre.", False),
+    ("discord.persone", "Discord", "Quaderno delle persone", "bool", None, "Per ogni persona che parla nella stanza tiene sul disco di casa (dati/persone.json) le ultime frasi e un breve profilo: com'è, come trattarla. Serve a ricordarsi degli amici tra una sera e l'altra. Spento: degli altri resta solo ciò che è in memoria RAM per 15 minuti.", False),
+    ("discord.ascolta_altri", "Discord", "Ascolta anche gli altri nella stanza", "bool", None, "Trascrive in locale anche chi parla con te e tiene il testo solo in memoria RAM (15 minuti, mai nel database; le frasi degli ospiti non vanno ai servizi di IA esterni, solo ai modelli di casa). Gli altri non comandano mai AlisAI. Avvisa chi è nella stanza. Chiedi «Alisa, riassumi cosa si è detto». Se nella stanza ci sono altre persone risponde a te solo se nella frase dici «Alisa»; se sei solo risponde sempre.", False),
     ("discord.ospiti", "Discord", "Risponde anche agli altri (modalità ospite blindata)", "bool", None, "Se un altro dice «Alisa» risponde a voce, ma solo a domande generali: con un modello locale senza strumenti, senza memoria di casa, senza file né dati. Casa, file, dati personali e azioni sono rifiutati con una frase fissa. Di ogni ospite ricorda solo le cose generali che dice (dati/ospiti.json, senza dati riservati).", False),
     ("discord.usa_scheda_pc", "Discord", "Su Discord usa la scheda del PC anche mentre giochi", "bool", None, "Le richieste da Discord (voce) vanno alla scheda video del tuo PC anche se il PC è «in gioco»: risposte molto più veloci, ma il gioco può rallentare un attimo. La trascrizione della voce gira sulla stessa scheda.", False),
-    ("discord.utente2_id", "Discord", "ID Discord della seconda persona (Giada)", "testo", None, "Vuoto = nessuno. Può dare gli stessi comandi tuoi (anche casa e file). Il modo più semplice: scrivi al bot «/giada username» (lo username esatto del profilo, non il nick) e l'ID si compila da solo.", False),
-    ("discord.utente2_nome", "Discord", "Come si chiama la seconda persona", "testo", None, "Il nome con cui AlisAI la conosce (di solito Giada): ha i suoi ricordi e la sua scheda video.", False),
-    ("discord.admin", "Discord · Diritti e permessi", "Azioni sul server (interruttore generale)", "bool", None, "Solo su richiesta tua e di Giada, a voce o scritta. Attiva o disattiva in un colpo solo tutte le azioni di AlisAI sul server Discord; sotto puoi scegliere singolarmente quali permessi darle e quali negarle. Mai espellere, bannare o cancellare canali (vedi server/DISCORD.md).", False),
+    ("discord.preferisci_server", "Discord", "Su Discord usa la scheda video del server (V100)", "bool", None, "Risposte, filtro della stanza e trascrizione della voce su Discord vanno alla scheda grande del server: la scheda del PC resta libera per il gioco e si usa solo se il server non risponde. Vale solo se il server ha una scheda grande (8 GB o più).", True),
+    ("discord.utente2_id", "Discord", "ID Discord della seconda persona di casa", "testo", None, "Vuoto = nessuno. Può dare gli stessi comandi tuoi (anche casa e file). Il modo più semplice: scrivi al bot «/collega username» (lo username esatto del profilo, non il nick) e l'ID si compila da solo.", False),
+    ("discord.utente2_nome", "Discord", "Come si chiama la seconda persona", "testo", None, "Il nome con cui AlisAI la conosce: ha i suoi ricordi e la sua scheda video.", False),
+    ("discord.admin", "Discord · Diritti e permessi", "Azioni sul server (interruttore generale)", "bool", None, "Solo su richiesta tua e della seconda persona autorizzata, a voce o scritta. Attiva o disattiva in un colpo solo tutte le azioni di AlisAI sul server Discord; sotto puoi scegliere singolarmente quali permessi darle e quali negarle. Mai espellere, bannare o cancellare canali (vedi server/DISCORD.md).", False),
     ("discord.perm_info", "Discord · Diritti e permessi", "Vedere informazioni sul server (chi c'è, stanze, tempi)", "bool", None, "Permette di chiedere chi è online, in quali stanze vocali si trova e da quanto tempo.", False),
     ("discord.perm_raggiungi", "Discord · Diritti e permessi", "Entrare e cambiare stanza vocale a comando («raggiungi…», «vai in…»)", "bool", None, "Permette ad AlisAI di raggiungere una persona o spostarsi in un'altra stanza vocale quando glielo chiedi.", False),
     ("discord.perm_sposta", "Discord · Diritti e permessi", "Spostare le persone tra le stanze vocali", "bool", None, "Permette di spostare un membro da una stanza vocale a un'altra («Alisa, sposta Marco in Giochi»).", False),
@@ -291,16 +308,16 @@ VOCI = [
 ]
 
 # valori usati quando nessuno ha ancora scelto (devono coincidere con quelli di alisai/sentinelle.py)
-PREDEFINITI = {"chiamata.attiva": True, "chiamata.con": "io", "chiamata.tasto": "altra_ia", "chiamata.obiettivo": "rispondere_meglio", "costi.attivo": True, "costi.cambio": 0.92, "sentinelle.attive": True, "sentinelle.silenzio_da": "22:30", "sentinelle.silenzio_a": "07:30", "sentinelle.riepilogo_ora": "08:00",
+PREDEFINITI = {"modi.auto": True, "sensi.attivo": True, "sensi.vista": True, "sensi.iniziativa": True, "sensi.casse": True, "sensi.cassa": "", "sensi.echo": True, "sensi.luogo": True, "chiamata.attiva": True, "chiamata.con": "io", "chiamata.tasto": "altra_ia", "chiamata.obiettivo": "rispondere_meglio", "costi.attivo": True, "costi.cambio": 0.92, "sentinelle.attive": True, "sentinelle.silenzio_da": "22:30", "sentinelle.silenzio_a": "07:30", "sentinelle.riepilogo_ora": "08:00",
                "sentinelle.meteo.attiva": True, "sentinelle.meteo.ogni_min": 60, "sentinelle.traffico.attiva": False, "sentinelle.traffico.ogni_min": 15,
                "sentinelle.traffico.fasce": "06:30-09:30,16:30-19:30", "sentinelle.consegne.attiva": True, "sentinelle.consegne.ogni_min": 30,
                "sentinelle.mail.attiva": True, "sentinelle.mail.ogni_min": 10, "sentinelle.calendari.attiva": True, "sentinelle.calendari.anticipo_min": 60,
                "sentinelle.monitor.attiva": True,
-               "cervello.post_filtro": True, "rebrain.ricco": False, "rebrain.attivo": True, "rebrain.autonomia": "1", "rebrain.auto": True, "rebrain.ogni_ore": 24, "rebrain.max_min": 20, "rebrain.alias": "Tommy=Tommaso;Tom=Tommaso;Nome=Tommaso", "rebrain.cronologia_n": 300, "rebrain.cronologia": True,
+               "cervello.post_filtro": True, "rebrain.ricco": False, "rebrain.attivo": True, "rebrain.autonomia": "1", "rebrain.auto": True, "rebrain.ogni_ore": 24, "rebrain.max_min": 20, "rebrain.alias": "", "rebrain.cronologia_n": 300, "rebrain.cronologia": True,
                "rebrain.archivio": True, "rebrain.log": True, "rebrain.nas": True, "rebrain.dispositivi": True, "rebrain.telegram": False,
                "discord.attivo": False, "discord.utente_id": "", "discord.canale_id": "", "discord.voce": True, "discord.segui_auto": False,
-               "discord.impara_voce": True, "discord.solo_se_chiamata": False, "discord.ascolta_altri": True, "discord.ospiti": True, "discord.usa_scheda_pc": True,
-               "discord.utente2_id": "", "discord.utente2_nome": "Giada", "discord.admin": True,
+               "discord.impara_voce": True, "discord.solo_se_chiamata": False, "discord.ascolta_altri": True, "discord.persone": True, "discord.ospiti": True, "discord.usa_scheda_pc": True, "discord.preferisci_server": True,
+               "discord.utente2_id": "", "discord.utente2_nome": "", "voce.accento": "", "voce.modi_di_dire": "", "voce.intercalari": "", "voce.pronunce": "", "discord.admin": True,
                "discord.perm_info": True, "discord.perm_raggiungi": True, "discord.perm_sposta": True, "discord.perm_silenzia": True,
                "discord.perm_scrivi": True, "discord.perm_pulisci": True, "discord.perm_canali": True, "discord.perm_file": True, "discord.dm_attivo": False, "discord.dm_link": True, "discord.dm_limite_ora": 6,
                "discord.perm_casa": True, "discord.perm_pc": True, "discord.conferma_sempre": False,
@@ -344,6 +361,7 @@ GRUPPI = [
 # voci che cambiano gruppo/sotto-titolo rispetto alla loro vecchia scheda
 SPOSTA = {
     "mente.impara_auto": ("Memoria e Mente", "Apprendimento"),
+    "modi.auto": ("Generale", "Stile delle risposte"),
     "cervello.post_filtro": ("Generale", "Stile delle risposte"),
     "personalita": ("Generale", "Stile delle risposte"),
     "coscienza": ("Generale", "Stile delle risposte"),
@@ -363,6 +381,7 @@ SPOSTA = {
     "cervello.tier_locale": ("Cervello e modelli", "Scheda del server"),
     "modelli.vram_server_gb": ("Cervello e modelli", "Scheda del server"),
     "discord.usa_scheda_pc": ("Canali", "Discord · Prestazioni"),
+    "discord.preferisci_server": ("Canali", "Discord · Prestazioni"),
     "home_assistant.assist_veloce": ("Casa", "Home Assistant"),
 }
 SOTTO = {
@@ -406,7 +425,7 @@ def e_da_lab(k: str, scheda: str) -> bool:
 
 # opzioni consigliate: mostrate con la dicitura «consigliato» (valore, non cambia nulla se già scelto)
 CONSIGLIATI = {"cervello.modalita": "ibrido", "cervello.claude_uso": "chiedi", "cervello.claude_privacy": True, "voce.whisper_compute": "int8",
-               "accelerazione.llm": "auto", "voce.whisper_device": "auto", "cervello.post_filtro": True, "mente.impara_auto": True, "rebrain.autonomia": "1"}
+               "accelerazione.llm": "auto", "voce.whisper_device": "auto", "cervello.post_filtro": True, "mente.impara_auto": True, "modi.auto": True, "rebrain.autonomia": "1"}
 
 
 def _gruppo_di(k, scheda):
@@ -546,3 +565,27 @@ def applica_subito(core, v: dict):
 def opzioni_accelerazione(modo: str) -> dict:
     """Opzioni Ollama per l'accelerazione scelta (auto = nessuna: decide Ollama)."""
     return {"gpu": {"num_gpu": 999}, "cpu": {"num_gpu": 0}, "misto": {"num_gpu": 18}}.get(modo, {})
+
+
+def _voce(cfg, chiave: str) -> str:
+    """Una voce di «voce.*» come testo, sia dalla configurazione vera sia da un semplice dizionario (prove)."""
+    v = cfg.get_path("voce." + chiave, "") if hasattr(cfg, "get_path") else ((cfg or {}).get("voce") or {}).get(chiave, "")
+    return str(v or "").strip()
+
+
+def parlata(cfg) -> str:
+    """Una frase per il modello sull'accento e sui modi di dire di casa (Impostazioni → Voce); vuota se non sono indicati."""
+    a = _voce(cfg, "accento")
+    m = _voce(cfg, "modi_di_dire").rstrip(".")
+    if a:
+        return f"Si parla spesso {a}" + (f" ({m})" if m else "") + ": capiscilo. "
+    return f"Modi di dire di casa: {m}. " if m else ""
+
+
+def cadenza(cfg, prima: str = " con ") -> str:
+    """«con un leggero accento …» per le risposte su Discord, solo se in Impostazioni → Voce è indicato un accento; altrimenti vuota."""
+    a = _voce(cfg, "accento")
+    if not a:
+        return ""
+    i = [x.strip() for x in _voce(cfg, "intercalari").split(",") if x.strip()][:5]
+    return prima + f"un leggero accento {a}" + (" (ogni tanto " + ", ".join(f"«{x}»" for x in i) + ")" if i else "")

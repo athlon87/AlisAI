@@ -1520,7 +1520,7 @@ const qs = new URLSearchParams(location.search || location.hash.slice(1));
 if (qs.get("token")) store.set("token", qs.get("token"));
 if (qs.get("utente")) store.set("utente", qs.get("utente"));
 const APRI_IMP = !!qs.get("imp");
-if (qs.get("admin")) store.set("admin", qs.get("admin"));   // token riservato del terminale (solo file di avvio di Tommaso)
+if (qs.get("admin")) store.set("admin", qs.get("admin"));   // token riservato del terminale (solo file di avvio del proprietario)
 if (qs.get("token") || qs.get("utente") || qs.get("imp")) history.replaceState(null, "", location.pathname);
 const utente = store.get("utente") || "";
 if (utente) { document.title = `AlisAI · ${utente}`; $("who").textContent = utente; }
@@ -3305,7 +3305,11 @@ async function toggleMic() {
     };
     rec.start(); stopVoice(); $("mic").classList.add("rec"); setState("listening", "parla pure"); if (!chiamataAttiva() && AUDIO.cfg.chime) chime([880, 1320], .09, .14);
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
-  } catch (err) { add("system", "Microfono non disponibile: " + err.message); }
+  } catch (err) {
+    const perche = { NotAllowedError: "permesso negato dal browser o da Windows", NotFoundError: "nessun microfono trovato",
+                     NotReadableError: "il microfono è occupato da un altro programma", OverconstrainedError: "il microfono scelto nelle impostazioni non c'è più" }[err.name];
+    add("system", "Microfono non disponibile: " + (perche || err.message || err.name || "errore sconosciuto") + ".");
+  }
 }
 
 /* comandi con «/»: lista che compare mentre scrivi, come in Claude Code */
@@ -4609,7 +4613,7 @@ async function impRebrain(c) {
     ${p.stato === "nuova" || p.stato === "pausa" ? `<div class="rb-b"><button class="btn ok sm" data-a="approva">✓ Approva</button>${p.stato === "pausa" ? '<button class="btn sm pz" data-a="riprendi">↩ Riprendi</button>' : '<button class="btn sm pz" data-a="pausa">⏸ Tieni in pausa</button>'}<button class="btn no sm" data-a="rifiuta">✕ Rifiuta</button></div>` :
       `<div class="rb-m">${p.stato === "applicata" ? "✓ applicata" : "✕ rifiutata"} · ${tm(p.quando)} ${p.stato === "applicata" && (p.prima || p.nuovo) ? '<button class="btn sm pz" data-a="annulla">annulla</button>' : ""}</div>`}</div>`;
   const ri = d.riepilogo ? `<div class="rb-r"><b>Cosa ho imparato</b><ul>${d.riepilogo.imparato.map(x => `<li>${esc(x)}</li>`).join("")}</ul><b>Cosa propongo</b>${d.riepilogo.propongo.length ? `<ul>${d.riepilogo.propongo.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "<div class='rb-m'>Niente da proporre questa volta.</div>"}</div>` : "";
-  c.innerHTML = `<h3>Rebrain</h3><div class="avhelp">AlisAI rilegge in locale (modello del server, niente servizi esterni) ricordi, conversazioni, ricerche, log, NAS (solo nomi) e dispositivi, e <b>propone</b> come migliorare: ricordare meglio, rispondere meno da robot, più in fretta, capire meglio te e Giada. <b>Non cambia niente senza il tuo ok</b> e non cancella nulla.</div>
+  c.innerHTML = `<h3>Rebrain</h3><div class="avhelp">AlisAI rilegge in locale (modello del server, niente servizi esterni) ricordi, conversazioni, ricerche, log, NAS (solo nomi) e dispositivi, e <b>propone</b> come migliorare: ricordare meglio, rispondere meno da robot, più in fretta, capire meglio te e chi vive con te. <b>Non cambia niente senza il tuo ok</b> e non cancella nulla.</div>
     <div class="imp-az"><button class="btn ok" id="rb-go" ${corsa || !d.config.attivo ? "disabled" : ""}>🔁 REBRAIN</button><select id="rb-liv" title="Quanto può decidere da sola in questa sessione">${Object.entries(d.livelli).map(([k, v]) => `<option value="${k}" ${String(d.config.autonomia) === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select><button class="btn no" id="rb-stop" ${corsa ? "" : "disabled"}>■ Ferma</button><button class="btn sm" id="rb-opz">⚙ Opzioni e frequenza</button></div>
     <div class="avhelp" id="rb-prog"></div>
     <div class="avhelp">Automatico: ${d.config.auto && d.config.attivo ? `ogni ${d.config.ogni_ore} ore, solo con l'app aperta` : "spento"} · ultima sessione: ${tm((d.sessioni[0] || {}).inizio)} · Telegram: ${d.config.telegram ? "incluso" : "escluso"}</div>

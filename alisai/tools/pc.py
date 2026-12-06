@@ -15,6 +15,7 @@ import psutil
 from alisai.tools import tool
 
 HOME = Path.home()
+PROGRAMMA = Path(__file__).resolve().parents[2]   # la cartella di AlisAI su questo PC: il punto di partenza quando non si dice dove
 
 # Nomi comuni → comando
 ALIAS = {
@@ -136,7 +137,7 @@ def screenshot() -> str:
     return f"Screenshot salvato in {path}"
 
 
-_FILE_VIETATI = {".env", "token.txt", "id_rsa", "id_ed25519", "alisai_server", "credentials.json", "config_utente.yaml", "account.json", "login data", "cookies", "web data"}
+_FILE_VIETATI = {".env", "token.txt", "id_rsa", "id_ed25519", "credentials.json", "config_utente.yaml", "account.json", "login data", "cookies", "web data"}
 # programmi e script: mai aperti da uno strumento senza conferma (un testo letto sul web potrebbe chiederlo)
 _ESEGUIBILI = {".exe", ".bat", ".cmd", ".com", ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".hta", ".msi", ".msp", ".scr", ".lnk", ".reg", ".jar", ".cpl", ".pif", ".py", ".pyw", ".sh"}
 _DIR_SKIP = {"appdata", "node_modules", ".git", "$recycle.bin", ".venv", "venv", "__pycache__", "dati", "browser", "modelli_ollama", "strumenti", "build", "dist", "intermediates", "gradle"}
@@ -144,7 +145,7 @@ _DIR_SKIP = {"appdata", "node_modules", ".git", "$recycle.bin", ".venv", "venv",
 
 def _percorso_sicuro(p: Path) -> bool:
     nome = p.name.lower()
-    if nome in _FILE_VIETATI or nome.startswith((".env", "token", "id_rsa", "id_ed25519")) or nome.endswith((".pem", ".key", ".pfx", ".kdbx", ".ppk")):
+    if nome in _FILE_VIETATI or nome.startswith((".env", "token", "id_rsa", "id_ed25519")) or nome.endswith((".pem", ".key", ".pfx", ".kdbx", ".ppk")) or ".ssh" in {x.lower() for x in p.parts}:   # niente chiavi: tutta la cartella .ssh
         return False
     parti = {x.lower() for x in p.parts}
     if ".ssh" in parti:
@@ -152,8 +153,8 @@ def _percorso_sicuro(p: Path) -> bool:
     return True
 
 
-@tool("Cerca file o cartelle per nome sul PC (es. in C:\\AlisAI o nella cartella utente).",
-      nome="Parte del nome da cercare (vuoto = elenca i file principali)", cartella="Cartella di partenza, es. 'C:\\AlisAI' (vuoto = cartella utente)")
+@tool("Cerca file o cartelle per nome sul PC (es. in una cartella di progetto o nella cartella utente).",
+      nome="Parte del nome da cercare (vuoto = elenca i file principali)", cartella="Cartella di partenza, es. 'C:\\Progetti' (vuoto = cartella utente)")
 def cerca_file_pc(nome: str = "", cartella: str = "") -> str:
     root = Path(cartella) if cartella else HOME
     if not root.exists():
@@ -178,11 +179,11 @@ def cerca_file(nome: str, cartella: str = "") -> str:
 
 
 @tool("Elenca il contenuto di una cartella del PC (sottocartelle, file, dimensioni e numero di righe per i file di codice). "
-      "Usalo subito quando l'utente nomina una cartella del PC come C:\\AlisAI.",
-      percorso="Percorso della cartella sul PC, es. 'C:\\AlisAI' o 'C:\\AlisAI\\alisai'",
+      "Usalo subito quando l'utente nomina una cartella del PC.",
+      percorso="Percorso della cartella sul PC, es. 'C:\\Progetti\\sito' (vuoto = la cartella di AlisAI)",
       ricorsivo="true per vedere anche i file nelle sottocartelle principali")
-def elenca_cartella_pc(percorso: str = r"C:\AlisAI", ricorsivo: bool = False) -> str:
-    root = Path(percorso or r"C:\AlisAI")
+def elenca_cartella_pc(percorso: str = "", ricorsivo: bool = False) -> str:
+    root = Path(percorso or PROGRAMMA)
     if not root.exists():
         return f"Il percorso «{root}» non esiste sul PC."
     if root.is_file():
@@ -243,14 +244,14 @@ def elenca_cartella_pc(percorso: str = r"C:\AlisAI", ricorsivo: bool = False) ->
 
 
 @tool("Legge il contenuto di un file di testo o di codice sul PC (con numeri di riga). "
-      "Usalo per ispezionare file in C:\\AlisAI o in altre cartelle del PC.",
-      percorso="Percorso completo del file sul PC, es. 'C:\\AlisAI\\alisai\\brain.py'",
+      "Usalo per ispezionare i file nelle cartelle del PC.",
+      percorso="Percorso completo del file sul PC, es. 'C:\\Progetti\\sito\\main.py'",
       riga_inizio="Prima riga da leggere (1 = inizio)",
       riga_fine="Ultima riga da leggere (es. 180)")
 def leggi_file_pc(percorso: str, riga_inizio: int = 1, riga_fine: int = 180) -> str:
     p = Path(percorso)
     if not p.exists() and not p.is_absolute():
-        p = Path(r"C:\AlisAI") / percorso
+        p = PROGRAMMA / percorso
     if not p.exists():
         return f"Il file «{percorso}» non esiste sul PC."
     if p.is_dir():
@@ -269,13 +270,13 @@ def leggi_file_pc(percorso: str, riga_inizio: int = 1, riga_fine: int = 180) -> 
     return f"File: {p} (righe {i0}-{i1} di {tot})\n{blocco[:10000]}"
 
 
-@tool("Cerca una parola, funzione o espressione regolare dentro i file di codice sul PC (es. in C:\\AlisAI).",
+@tool("Cerca una parola, funzione o espressione regolare dentro i file di codice sul PC.",
       testo="Testo o regex da cercare nel codice",
-      cartella="Cartella in cui cercare (predefinito: 'C:\\AlisAI')",
+      cartella="Cartella in cui cercare (vuoto = la cartella di AlisAI)",
       estensione="Filtra per estensione, es. '.py' o '.js' (vuoto = tutti i file di codice)")
-def cerca_nel_codice_pc(testo: str, cartella: str = r"C:\AlisAI", estensione: str = "") -> str:
+def cerca_nel_codice_pc(testo: str, cartella: str = "", estensione: str = "") -> str:
     import re
-    root = Path(cartella or r"C:\AlisAI")
+    root = Path(cartella or PROGRAMMA)
     if not root.exists():
         return f"La cartella «{root}» non esiste."
     try:
@@ -309,14 +310,14 @@ def cerca_nel_codice_pc(testo: str, cartella: str = r"C:\AlisAI", estensione: st
     return "\n".join(hits) or f"Nessuna occorrenza di «{testo}» trovata in {root}."
 
 
-@tool("Analizza in profondità una cartella di progetto/codice sul PC (es. C:\\AlisAI): struttura, numeri, sintassi AST Python, "
+@tool("Analizza in profondità una cartella di progetto/codice sul PC: struttura, numeri, sintassi AST Python, "
       "funzioni più lunghe/complesse, blocchi try/except migliorabili, debiti tecnici ed estratti reali del codice. "
       "Usalo SEMPRE quando l'utente chiede di analizzare o migliorare il codice di una cartella sul PC.",
-      cartella="Percorso della cartella del progetto sul PC (predefinito: 'C:\\AlisAI')",
+      cartella="Percorso della cartella del progetto sul PC (vuoto = la cartella di AlisAI)",
       focus="Nome facoltativo di un file o modulo specifico su cui concentrarsi (es. 'brain.py', 'core.py', 'voice.py')")
-def analizza_progetto_pc(cartella: str = r"C:\AlisAI", focus: str = "") -> str:
+def analizza_progetto_pc(cartella: str = "", focus: str = "") -> str:
     import ast
-    root = Path(cartella or r"C:\AlisAI")
+    root = Path(cartella or PROGRAMMA)
     if not root.exists():
         return f"La cartella «{root}» non esiste sul PC."
     py_files, js_files, html_files, ps_files = [], [], [], []
@@ -408,7 +409,7 @@ def analizza_progetto_pc(cartella: str = r"C:\AlisAI", focus: str = "") -> str:
 def modifica_file_pc(percorso: str, vecchio_testo: str, nuovo_testo: str) -> str:
     p = Path(percorso)
     if not p.exists() and not p.is_absolute():
-        p = Path(r"C:\AlisAI") / percorso
+        p = PROGRAMMA / percorso
     if not p.exists() or not p.is_file():
         return f"Il file «{percorso}» non esiste."
     if not _percorso_sicuro(p):

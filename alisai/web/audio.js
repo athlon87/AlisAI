@@ -17,7 +17,7 @@ const AUDIO = {
     const c = this.cfg, a = chiamataMic ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : { echoCancellation: c.eco, noiseSuppression: c.soppressione, autoGainControl: c.agc };
     const dc = chiamataMic && typeof CHDEV !== "undefined" ? CHDEV.attivo.ingresso : "";   // microfono scelto per la chiamata (vale solo finché dura)
     if (dc) a.deviceId = { exact: dc };
-    else if (c.ingresso) a.deviceId = { exact: c.ingresso };
+    else if (c.ingresso) a.deviceId = { ideal: c.ingresso };   // «ideal»: se il microfono scelto non c'è più (id cambiato dopo un riavvio del RODECaster) usa quello predefinito invece di fallire
     return a;
   },
   elabora(stream, ac, an) {   // catena audio opzionale: filtro passa-banda, guadagno e «cancello» che silenzia sotto soglia. Ritorna il flusso da registrare.

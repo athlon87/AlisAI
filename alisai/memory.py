@@ -24,7 +24,7 @@ TIPI_FISSI = {"carattere": "regola", "regola": "regola", "profilo": "utente", "p
 ETICHETTE = {"carattere": "Carattere", "regola": "Regole di comportamento", "profilo": "Chi sei", "persona": "Persone", "preferenza": "Preferenze",
              "obiettivo": "Obiettivi", "fatto": "Altri ricordi"}
 _RX_TIPO = (("regola", r"\b(non (?:deve|devi|dire|fare|chiamar|ripet|usar)|sempre|mai\b|rispond\w+ (?:più|in modo)|vuole che|preferisce che|d'ora in poi|chiamalo|chiamarlo)\b"),
-            ("persona", r"\b(moglie|marito|compagn[ao]|fidanzat[ao]|figli[oa]|madre|padre|mamma|papà|fratell\w+|sorell\w+|nonn[oa]|amic[oa]|collega|cane|gatto|giada)\b"),
+            ("persona", r"\b(moglie|marito|compagn[ao]|fidanzat[ao]|figli[oa]|madre|padre|mamma|papà|fratell\w+|sorell\w+|nonn[oa]|amic[oa]|collega|cane|gatto)\b"),
             ("obiettivo", r"\b(vuole|obiettivo|sta (?:imparando|costruendo|cercando)|progetto|deve (?:finire|consegnare)|sogna)\b"),
             ("preferenza", r"\b(preferisc\w+|gli piace|le piace|ama|adora|odia|non (?:gli|le) piace|colore preferito)\b"),
             ("profilo", r"\b(lavora|lavoro|abita|vive|è nato|è nata|ha \d+ anni|si chiama|fa il|fa la|è un|è una|studia|ha una|ha un)\b"))
@@ -288,22 +288,22 @@ class Memory:
                 "note": self._q("SELECT COUNT(*) c FROM note")[0]["c"], "routine": len(self.routines()), "promemoria": len(self.pending_reminders()), "messaggi": ult}
 
     # --- contesto per il prompt di sistema ------------------------------------
-    def prompt_context(self, query: str = "", chi: str = "", solo_regole: bool = False, escludi: str = "") -> str:
+    def prompt_context(self, query: str = "", chi: str = "", solo_regole: bool = False, escludi: str = "", breve: bool = False) -> str:
         """La «mente» di AlisAI in un prompt compatto: come si comporta, chi è l'utente, cosa deve fare, e solo i ricordi
         PERTINENTI alla domanda (non un elenco a caso). Tutto resta sul computer."""
         adesso = time.time()
-        chiave = ((query or "")[:300], chi, solo_regole, escludi)
+        chiave = ((query or "")[:300], chi, solo_regole, escludi, breve)
         c = self._cache_ctx.get(chiave)
         if c and c[0] == self.versione and adesso - c[1] < 12:   # la stessa domanda nello stesso istante (giri di strumenti): niente riletture né conteggi doppi
             self.usati = list(c[3])
             return c[2]
-        testo = self._prompt_context(query, chi, solo_regole, escludi)
+        testo = self._prompt_context(query, chi, solo_regole, escludi, breve)
         if len(self._cache_ctx) > 40:
             self._cache_ctx.clear()
         self._cache_ctx[chiave] = (self.versione, adesso, testo, list(self.usati))
         return testo
 
-    def _prompt_context(self, query: str, chi: str, solo_regole: bool = False, escludi: str = "") -> str:
+    def _prompt_context(self, query: str, chi: str, solo_regole: bool = False, escludi: str = "", breve: bool = False) -> str:
         parts = []
         marche = ",".join("?" * len(TIPI_FISSI))
         righe = self._q(f"SELECT id, testo, tipo, fonte, peso, usi, ultimo, creato FROM fatti WHERE attivo=1 AND (chi='' OR chi=?) AND tipo IN ({marche})", (chi, *TIPI_FISSI))
@@ -314,9 +314,10 @@ class Memory:
             righe = [r for r in righe if r["tipo"] in ("carattere", "regola") and not (rx and rx.search(r["testo"] or ""))]
         self.usati = []   # ricordi usati per questa risposta: l'app li fa «accendere» nella Sinapsi
         short = lambda t: t if len(t) <= 240 else t[:240].rstrip() + "…"   # noqa: E731
-        gruppi = {"regola": ([], 1100, "COME TI COMPORTI (carattere, tono e regole dell'utente: HANNO LA PRECEDENZA ASSOLUTA su qualunque stile base e vanno applicate in ogni risposta)"),
-                  "utente": ([], 1100, "CHI È L'UTENTE (profilo, persone, preferenze: contesto di sfondo, da nominare SOLO se c'entra con ciò che ti chiede)"),
-                  "obiettivo": ([], 500, "COSA DEVI FARE PER L'UTENTE (obiettivi e cose in corso)")}
+        b = (650, 450, 200) if breve else (1100, 1100, 500)   # a voce: budget piccoli ma per ricordi interi (prima si tagliava a valle e arrivavano solo le regole)
+        gruppi = {"regola": ([], b[0], "COME TI COMPORTI (carattere, tono e regole dell'utente: HANNO LA PRECEDENZA ASSOLUTA su qualunque stile base e vanno applicate in ogni risposta)"),
+                  "utente": ([], b[1], "CHI È L'UTENTE (profilo, persone, preferenze: contesto di sfondo, da nominare SOLO se c'entra con ciò che ti chiede)"),
+                  "obiettivo": ([], b[2], "COSA DEVI FARE PER L'UTENTE (obiettivi e cose in corso)")}
         for r in righe:
             g = TIPI_FISSI.get(r["tipo"])
             if g:
@@ -348,9 +349,9 @@ class Memory:
             eta = (adesso - (r["creato"] or adesso)) / 86400
             return sovrap * 3 + max(0.0, s - 0.3) * 12 + (r["peso"] or 1) + min(1.0, (r["usi"] or 0) * 0.1) + 1 / (1 + eta / 30), sovrap + (1 if s >= 0.42 else 0)
         ordinati = sorted(((punti(r), r) for r in cand), key=lambda x: -x[0][0])
-        scelti = [r for (p, s), r in ordinati if s > 0][:7]
+        scelti = [r for (p, s), r in ordinati if s > 0][:4 if breve else 7]
         # (niente «ultimi ricordi a caso»: se non c'entrano con la domanda, restano fuori; Alisa li ritrova con cerca_ricordi quando servono)
-        out, budget = [], 800
+        out, budget = [], (450 if breve else 800)
         for r in scelti:
             t = short(r["testo"])
             if budget - len(t) < 0:
@@ -372,10 +373,12 @@ class Memory:
         pend = self.pending_reminders()
         if pend:
             parts.append("PROMEMORIA ATTIVI:\n" + "\n".join(
-                f"- [{r['id']}] {datetime.fromtimestamp(r['quando']):%d/%m %H:%M} {r['testo']}" for r in pend[:15]))
+                f"- [{r['id']}] {datetime.fromtimestamp(r['quando']):%d/%m %H:%M} {r['testo']}" for r in pend[:5 if breve else 15]))
         try:   # cartella (istruzioni e note fisse) e riassunto della conversazione in corso: solo per questa persona e questa conversazione
             from alisai import conversazioni
             extra = conversazioni.contesto(self, conversazioni.persona(self, chi))
+            if breve and extra and len(extra) > 600:
+                extra = extra[:600].rsplit(" ", 1)[0] + "…"
             if extra:
                 parts.append(extra)
         except Exception:  # noqa: BLE001

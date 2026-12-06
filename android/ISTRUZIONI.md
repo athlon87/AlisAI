@@ -1,6 +1,6 @@
 ﻿# AlisAI per Android: installazione
 
-Il file è `C:\AlisAI\android\AlisAI.apk`. L'app è un guscio: mostra l'AlisAI di casa (sul server Server) attraverso Tailscale. Nessuna porta aperta sul router, nessun servizio esterno, nessun tracker.
+Il file è `C:\AlisAI\android\AlisAI.apk`. L'app è un guscio: mostra l'AlisAI di casa (sul server) attraverso Tailscale. Nessuna porta aperta sul router, nessun servizio esterno, nessun tracker.
 
 ## Prima cosa da fare, una volta sola, sul server (serve il tuo ok)
 Il microfono sul telefono funziona solo con un indirizzo `https://`. Tailscale lo fornisce gratis.
@@ -31,7 +31,7 @@ Il microfono sul telefono funziona solo con un indirizzo `https://`. Tailscale l
    Se l'app è già dentro AlisAI e vuoi cambiare tutto: Impostazioni Android → App → AlisAI → Archiviazione → **Cancella dati**.
 
 ## Se qualcosa non va
-- «Casa non raggiungibile»: Tailscale è spento sul telefono, o Server è spento.
+- «Casa non raggiungibile»: Tailscale è spento sul telefono, o il server è spento.
 - Il microfono non parte: indirizzo `http://` invece di `https://` (vedi sopra), oppure permesso negato: Impostazioni → App → AlisAI → Autorizzazioni → Microfono.
 - Schermata con errore di certificato: HTTPS non abilitato nella console Tailscale (punto 1).
 

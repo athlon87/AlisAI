@@ -1,7 +1,7 @@
-# Istruzioni Agente — AlisAI 1.5b
+# Istruzioni Agente — AlisAI 1.8b
 
 @[Resoconto Architettura](RESOCONTO_AlisAI_1.5b.md)
-@[Passaggio di Consegne](HANDOFF.md)
+@[Novità tra le versioni](NOVITA.md)
 
 ## Regole Tassative
 - **Monolite HTML:** VIETATO leggere `alisai/web/index.html` (448 KB) per intero. Usa solo `grep` o letture parziali per range di righe.
@@ -13,6 +13,7 @@
 - **Segreti:** Non leggere né stampare `.env`, `dati/token*.txt`, `dati/account.json` e simili. Nei resoconti e nei log niente chiavi, indirizzi privati o nomi di persone.
 
 ## Note di struttura
+- **Codice vergine:** nel repository non entra niente di una casa o di una persona precisa (nomi, soprannomi, indirizzi, entità di Home Assistant, accenti). Quei valori stanno in `dati/` (per esempio `dati/casa_sensi.json`, `dati/config_utente.yaml`, `dati/carattere.txt`) e in `server/locale.ps1`, tutti fuori dal repository.
 - La cartella `skills/` contiene le **skill di runtime di Alisa** (script Python caricati dal programma): non sono istruzioni per gli agenti di sviluppo.
 - La cartella `.claude/` contiene solo i permessi locali di Claude Code: non va copiata in altri strumenti.
 - Il file `index.html` vero è `alisai/web/index.html`; nella radice non deve esistere un `index.html`.
@@ -22,10 +23,10 @@
 - Istanza di prova isolata: `powershell -File server\prova_isolata.ps1` (e `-Azione Ferma` per chiuderla)
 - Indice del monolite HTML: `powershell -File server\indice_html.ps1` → `docs\INDICE_index_html.md`
 - Python di sviluppo: `.venv\Scripts\python.exe` (3.12). Node.js serve solo per `node --check`.
-- **Solo su richiesta esplicita dell'utente:** `server\pubblica.ps1` (pubblica sul server di casa), `server\costruisci_avvio.ps1` (ricostruisce `Installa AlisAI 1.5b.exe`).
+- **Solo su richiesta esplicita dell'utente:** `server\pubblica.ps1` (pubblica sul server di casa), `server\costruisci_avvio.ps1` (ricostruisce `Installa AlisAI 1.8b.exe`).
 
 ## Dove stanno le cose
 - Regole sempre valide anche per Antigravity: `.agents/rules/alisai.md` · procedure ripetibili: `.agents/workflows/`.
-- Architettura e stato: `RESOCONTO_AlisAI_1.5b.md` · cronologia e dettagli di lavoro: `HANDOFF.md` · indice del monolite: `docs/INDICE_index_html.md`.
+- Architettura e stato: `RESOCONTO_AlisAI_1.5b.md` · differenze tra le versioni: `NOVITA.md` · cronologia di lavoro: `HANDOFF.md` (solo sul PC di sviluppo, non nel repository) · indice del monolite: `docs/INDICE_index_html.md`.
 - Codice: `alisai/` (Python), `alisai/web/` (interfaccia), `alisai/tools/` (strumenti di Alisa), `server/` (script di costruzione e deploy), `tests/` (due script di prova Discord).
 - Cartelle enormi da **non indicizzare**: `.venv/`, `strumenti/` (7 GB), `dati/`, `voci/`, `android/app/build/`.

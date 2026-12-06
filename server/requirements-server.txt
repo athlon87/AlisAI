@@ -23,3 +23,4 @@ davey
 discord-ext-voice-recv
 segno
 psutil
+edge-tts

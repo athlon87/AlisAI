@@ -151,10 +151,10 @@ class Gestione:
 
     @staticmethod
     def _migliore(nome: str, candidati: list[tuple[str, object]], pref=None):
-        """Il candidato più simile (1 = i, 0 = o, 3 = e… come Mario_99/Nimriel). A pari merito sceglie quello che `pref(oggetto)` indica.
+        """Il candidato più simile (1 = i, 0 = o, 3 = e… come Mario_99/Mario). A pari merito sceglie quello che `pref(oggetto)` indica.
         Ritorna (oggetto | None, 'ambiguo' | 'nessuno' | '')."""
         leet = str.maketrans("013457", "oieast")
-        n = norma(nome).translate(leet).replace("y", "i")   # y = i: il riconoscimento vocale scrive «Giada» per Giada
+        n = norma(nome).translate(leet).replace("y", "i")   # y = i: il riconoscimento vocale scambia spesso y e i nei nomi
         if not n:
             return None, "nessuno"
         punti = []
@@ -532,7 +532,7 @@ class Gestione:
 
     # ---------------------------------------------------------------- collegare Giada (solo Tommaso)
     def collega(self, username: str, uid_richiedente: int) -> str:
-        """«/giada nomeutente»: cerca per USERNAME (unico su Discord, non il nick che chiunque può copiare) e salva l'ID."""
+        """«/collega nomeutente»: cerca per USERNAME (unico su Discord, non il nick che chiunque può copiare) e salva l'ID."""
         from alisai.discordbot import _cfg_get, _id
         if uid_richiedente != _id(_cfg_get(self.bot.core, "discord.utente_id")):
             return "Solo il proprietario può collegare un'altra persona."

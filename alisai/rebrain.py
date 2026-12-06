@@ -33,7 +33,7 @@ log = logging.getLogger("rebrain")
 
 FILE = DATA / "rebrain.json"
 PRED = {"attivo": True, "max_min": 20, "cronologia_n": 300, "cronologia": True, "archivio": True, "log": True, "nas": True, "dispositivi": True,
-        "telegram": False, "auto": True, "ogni_ore": 24, "alias": "Tommy=Tommaso;Tom=Tommaso;Nome=Tommaso", "autonomia": 1, "modello": "", "ricco": False, "notte": True, "ora_notte": "03:00"}
+        "telegram": False, "auto": True, "ogni_ore": 24, "alias": "", "autonomia": 1, "modello": "", "ricco": False, "notte": True, "ora_notte": "03:00"}
 LIVELLI = {0: "Manuale: decido tutto io", 1: "Prudente: applica da sola solo le proposte 🟢", 2: "Equilibrato: applica 🟢 e 🟡, chiede per le 🔴",
            3: "Autonomo: applica tutto, con avviso (annullabile)"}
 CATEGORIE = {"ricordo": "Ricordo nuovo", "tono": "Tono e stile", "abitudine": "Abitudine", "scorciatoia": "Risposta più veloce",
@@ -239,6 +239,7 @@ class Rebrain:
         except (TypeError, ValueError):
             self.livello = 1
         self.notturna = bool(notturna)
+        self._scadute()
         if not self._c("attivo"):
             return {"ok": False, "errore": "Rebrain è spento nelle impostazioni."}
         with self.lock:
@@ -252,6 +253,20 @@ class Rebrain:
             self.th = threading.Thread(target=self._run, args=(sid, utente), daemon=True, name="rebrain")
             self.th.start()
         return {"ok": True}
+
+    def _scadute(self, giorni: int = 7) -> int:
+        """Le proposte rimaste in attesa più di una settimana si archiviano come scadute: la coda non cresce all'infinito e nessuno deve smaltirla a mano.
+        Restano nell'elenco (stato «rifiutata», segnate scadute) e si possono riprendere."""
+        limite, n = time.time() - giorni * 86400, 0
+        with self.lock:
+            for p in (getattr(self, "d", None) or {}).get("proposte", []):
+                if p.get("stato") == "nuova" and 0 < float(p.get("creata") or 0) < limite:
+                    p.update(stato="rifiutata", quando=time.time(), scaduta=True, motivo_rifiuto=f"scaduta: nessuno l'ha decisa in {giorni} giorni")
+                    n += 1
+        if n:
+            self._salva()
+            log.info("rebrain: %d proposte in attesa da più di %d giorni archiviate come scadute", n, giorni)
+        return n
 
     def ferma(self):
         self.stop_ev.set()
@@ -306,7 +321,7 @@ class Rebrain:
         finally:
             try:   # libera subito il modello dalla memoria del server
                 b = _backend(self.core)
-                if b is not None:
+                if b is not None and self.core.brain._ka(b) not in ("24h", "-1"):   # sulla scheda dedicata il modello resta: è lo stesso che risponde di giorno
                     b.chat({"model": b.model, "stream": False, "keep_alive": 0, "messages": [{"role": "user", "content": "ok"}], "options": {"num_predict": 1}})
             except Exception:  # noqa: BLE001
                 pass
@@ -496,8 +511,10 @@ class Rebrain:
         if b is None:
             raise RuntimeError("modello locale non disponibile")
         with self.core.brain._lease(b.label, b.model, "🌙 Rebrain"):   # la scheda che lavora si vede «per 🌙 Rebrain» nel pannello, nel quadratino e in «In uso»
-            r = b.chat({"model": str(self._c("modello") or "").strip() or b.model, "stream": False, "think": False, "format": "json", "keep_alive": "2m",
-                        "options": {"temperature": 0.2, "num_ctx": 4096},
+            suo = str(self._c("modello") or "").strip()
+            stesso = not suo or suo == b.model   # lo stesso modello che risponde di giorno: stesse opzioni e stessa permanenza, così non viene ricaricato né scaricato
+            r = b.chat({"model": suo or b.model, "stream": False, "think": False, "format": "json", "keep_alive": self.core.brain._ka(b) if stesso else "2m",
+                        "options": {"temperature": 0.2, "num_ctx": b.num_ctx if stesso else 4096, **((self.core.brain.llm_opzioni or {}) if stesso else {})},
                         "messages": [{"role": "system", "content": system}, {"role": "user", "content": utente[:5000]}]})
         grezzo = r.get("message", {}).get("content", "{}")
         try:
@@ -856,12 +873,7 @@ class Rebrain:
 
     def sommario_notte(self) -> dict:
         """Per il rapporto del mattino: cosa ha fatto l'ultima sessione (se di meno di 18 ore fa)."""
-        with self.lock:   # le proposte in attesa da più di 14 giorni scadono da sole (segnate «scaduta», niente si cancella)
-            vecchie = [p for p in self.d["proposte"] if p["stato"] == "nuova" and time.time() - p.get("creata", 0) > 14 * 86400]
-            for p in vecchie:
-                p.update(stato="rifiutata", quando=time.time(), motivo_rifiuto="scaduta: nessuno l'ha decisa in 14 giorni")
-        if vecchie:
-            self._salva()
+        self._scadute()   # le proposte rimaste in attesa troppo a lungo scadono da sole (segnate «scaduta», niente si cancella)
         with self.lock:
             sess = self.d["sessioni"][-1] if self.d["sessioni"] else None
             if not sess or time.time() - sess.get("fine", 0) > 18 * 3600:

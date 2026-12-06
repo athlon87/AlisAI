@@ -88,12 +88,12 @@ def main():
     assert core.inviati == prima, "l'ospite non deve mai arrivare a core.submit"
     # conversazione libera: il giudice, il freno agli interventi
     bot._modello = lambda ruolo="pc": object()
-    bot._chat = lambda b, m, n=4096, t=0.4: "INTERVENTO perché è una domanda"
+    bot._chat = lambda b, m, n=4096, t=0.4, extra=None: "INTERVENTO perché è una domanda"
     assert bot._decidi("Marco", "chi ha vinto i mondiali del duemilasei") == "INTERVENTO"
     assert bot._decidi("Marco", "ok") == "SILENZIO"                       # troppo corta
     assert bot._decidi("Marco", "Alisa che ore sono adesso") == "DIRETTA"  # il nome vale sempre
     bot._ult_gate = 0.0
-    bot._chat = lambda b, m, n=4096, t=0.4: "boh"
+    bot._chat = lambda b, m, n=4096, t=0.4, extra=None: "boh"
     assert bot._decidi("Marco", "stasera andiamo a mangiare la pizza") == "SILENZIO"
     bot._muto, bot._parla_fino = False, 0.0
     # livelli di /umana: 0 spenta, 1 ascolta, 2 reagisce, 3 risponde; compatibile col vecchio booleano; la sessione /ascolta lo limita a 1

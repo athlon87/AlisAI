@@ -5,7 +5,7 @@ from unittest import mock
 from alisai import mikrotik
 
 CFG = {"url": "https://192.168.1.1", "utente": "bot", "password": "x", "impronta": "ab" * 32,
-       "controlli": "Stampante=192.168.20.150; AdGuard=192.168.1.53"}
+       "controlli": "Stampante=192.168.20.150; AdGuard=192.168.1.53", "iot_prefisso": "192.168.20."}
 
 
 def finto(risposte):
@@ -108,11 +108,11 @@ class Messaggi(unittest.TestCase):
         self.assertNotIn("CC:CC", t)
 
     def test_dispositivi_elenco_senza_mac(self):
-        lease = [{"address": "192.168.1.10", "mac-address": "AA:AA", "comment": "PC"}, {"address": "192.168.1.10", "mac-address": "BB:BB", "host-name": "server"}]
+        lease = [{"address": "192.168.1.10", "mac-address": "AA:AA", "comment": "PC"}, {"address": "192.168.1.5", "mac-address": "BB:BB", "host-name": "server"}]
         t, _ = self.prova("dispositivi", {("GET", "ip/dhcp-server/lease"): lease})
         self.assertIn("Dispositivi collegati: 2", t)
         self.assertNotIn("AA:AA", t)
-        self.assertLess(t.index("192.168.1.10 ·"), t.index("192.168.1.10 ·"))   # ordinati per indirizzo
+        self.assertLess(t.index("192.168.1.5 ·"), t.index("192.168.1.10 ·"))   # ordinati per indirizzo
 
     def test_iot_e_dns_dividono_i_controlli(self):
         ping = {("POST", "ping"): [{"sent": "2", "received": "2", "avg-rtt": "1ms"}]}

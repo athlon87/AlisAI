@@ -30,7 +30,7 @@ PROVIDERS: dict[str, dict] = {
     "openrouter": {"nome": "OpenRouter (modelli gratuiti)", "base": "https://openrouter.ai/api/v1", "gratis": True, "env": "OPENROUTER_API_KEY",
                    "preferiti": ["llama-3.3-70b", "llama", "gemini", "qwen"], "solo_gratis": True,
                    "nota": "Elenco di modelli con la sigla :free, con limiti giornalieri bassi finché non ricarichi credito."},
-    "hermes": {"nome": "Hermes Agent (server di casa)", "base": "http://192.168.1.10:8642/v1", "gratis": True, "env": "HERMES_API_KEY",
+    "hermes": {"nome": "Hermes Agent (server di casa)", "base": "http://127.0.0.1:8642/v1", "gratis": True, "env": "HERMES_API_KEY",
                "no_tools": True, "dedicato": True,   # servizio a parte (/hermes, «chiedi a Hermes»): non compare nel menu «Servizio esterno»
                "nota": "Un secondo agente, isolato, che gira sul tuo server Unraid e risponde solo dentro la rete di casa: mai su Internet. "
                        "Non ha accesso a casa, PC o ai dati di Alisa, quindi qui gli arriva solo la domanda, senza strumenti né azioni. "

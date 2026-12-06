@@ -29,7 +29,7 @@ log = logging.getLogger("client")
 
 
 def server_url(cfg) -> str:
-    return cfg.get_path("server.url", "ws://192.168.1.10:8765/ws")
+    return cfg.get_path("server.url", "ws://127.0.0.1:8765/ws")
 
 
 def server_reachable(cfg, timeout=3.0) -> bool:

@@ -10,7 +10,7 @@ Cosa fa:
 Uso (PowerShell, dalla radice del progetto):
   powershell -ExecutionPolicy Bypass -File server\link_impostazioni_telefono.ps1
   powershell -ExecutionPolicy Bypass -File server\link_impostazioni_telefono.ps1 -Prova          (controlla soltanto che i token esistano)
-  powershell -ExecutionPolicy Bypass -File server\link_impostazioni_telefono.ps1 -InviaA telefono-di-casa   (invia il link al telefono con Taildrop)
+  powershell -ExecutionPolicy Bypass -File server\link_impostazioni_telefono.ps1 -InviaA nome-del-telefono   (invia il link al telefono con Taildrop)
 
 Il link contiene i tuoi token: usalo solo sui tuoi dispositivi e non condividerlo. Per togliere un dispositivo: nell'app, "Esci da questo dispositivo".
 #>
@@ -18,11 +18,16 @@ param(
     [switch]$Prova,
     [string]$InviaA = "",
     [switch]$Qr,
-    [string]$Server = "root@192.168.1.10",
-    [string]$Chiave = "$env:USERPROFILE\.ssh\alisai_server",
-    [string]$Indirizzo = "https://server.tua-tailnet.ts.net:8443"
+    [string]$Server = "",
+    [string]$Chiave = "",
+    [string]$Indirizzo = ""
 )
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "_locale.ps1")   # valori di questa installazione: server\locale.ps1
+if (-not $Server) { $Server = "root@$AlisaiServer" }
+if (-not $Chiave) { $Chiave = $AlisaiChiave }
+if (-not $Indirizzo) { $Indirizzo = $AlisaiIndirizzo }
+if (-not $Indirizzo) { Write-Host "Manca l'indirizzo pubblico di AlisAI (AlisaiIndirizzo in server\locale.ps1)." -ForegroundColor Red; exit 1 }
 $OutputEncoding = New-Object System.Text.UTF8Encoding($false)   # senza BOM: lo script remoto parte pulito
 
 if (-not (Test-Path $Chiave)) { Write-Host "Non trovo la chiave SSH: $Chiave" -ForegroundColor Red; exit 1 }

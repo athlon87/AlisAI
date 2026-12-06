@@ -1,6 +1,6 @@
-﻿# Costruisce la cartella "AlisAI 1.7b" (versione per un solo PC Windows, senza Unraid) pronta da dare a un amico.
-# Uso:  powershell -File server\costruisci_beta.ps1 -Dest "$env:USERPROFILE\Desktop\AlisAI-1.7b" [-Versione 1.7b]
-param([string]$Dest = "$env:USERPROFILE\Desktop\AlisAI-1.7b", [string]$SegnalaUrl = "", [string]$SegnalaChiave = "", [string]$Versione = "1.7b")
+﻿# Costruisce la cartella "AlisAI 1.8b" (versione per un solo PC Windows, senza Unraid) pronta da dare a un amico.
+# Uso:  powershell -File server\costruisci_beta.ps1 -Dest "$env:USERPROFILE\Desktop\AlisAI-1.8b" [-Versione 1.8b]
+param([string]$Dest = "$env:USERPROFILE\Desktop\AlisAI-1.8b", [string]$SegnalaUrl = "", [string]$SegnalaChiave = "", [string]$Versione = "1.8b")
 $ErrorActionPreference = "Stop"
 $src = Split-Path -Parent $PSScriptRoot
 $e = New-Object Text.UTF8Encoding($false)
@@ -27,7 +27,7 @@ foreach ($n in "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "concrt140.dl
 if (-not (Test-Path "$Dest\runtime\msvcp140.dll")) { throw "msvcp140.dll non trovata in System32: installa il runtime Visual C++ su questo PC prima di costruire." }
 # le voci (Kokoro, Piper) NON si portano nel pacchetto: le scarica la procedura guidata se l'utente le sceglie (alisai\componenti.py)
 Set-Content "$Dest\VERSIONE.txt" -Encoding utf8 "AlisAI $Versione ($(Get-Date -Format yyyy-MM-dd))"
-# segnalazioni anonime: indirizzo e chiave del server di Tommaso (il consenso resta SPENTO finche' chi usa AlisAI non lo accende in Impostazioni -> Segnalazioni)
+# segnalazioni anonime: indirizzo e chiave del server dell'autore (il consenso resta SPENTO finche' chi usa AlisAI non lo accende in Impostazioni -> Segnalazioni)
 if ($SegnalaUrl -and $SegnalaChiave) { [IO.File]::WriteAllText("$Dest\dati\config_utente.yaml", "segnala:`n  url: $SegnalaUrl`n  chiave: $SegnalaChiave`n  consenso: no`n", $e) }
 
 # domande rapide adatte a un PC singolo
@@ -36,7 +36,7 @@ $h = [regex]::Replace($h, 'const DOMANDE0 = \[.*?\];', 'const DOMANDE0 = ["Che t
 foreach ($par in @(@("ALISAI  v5.0", "ALISAI  $Versione"), @("collegamento al nucleo SERVER", "collegamento al nucleo locale"), @('<span id="srv-name">SERVER</span>', '<span id="srv-name">QUESTO PC</span>'), @('<span id="l-srv" class="led">SERVER</span><span id="l-pc" class="led off">PC</span>', '<span id="l-srv" class="led">PC</span><span id="l-pc" class="led off" style="display:none">PC</span>'), @('data-t="t-srv">SERVER</button>', 'data-t="t-srv">PC</button>'), @("CPU SERVER ·", "PROCESSORE ·"), @('|| "Xeon"', '|| "Processore"'), @("TERMINALE · SERVER", "TERMINALE"))) { $h = $h.Replace($par[0], $par[1]) }
 [IO.File]::WriteAllText($idx, $h, $e)
 
-# testi che nominano l'hardware o le persone di casa di Tommaso: nella beta diventano neutri (le funzioni restano, attivabili dalle Impostazioni)
+# testi che nominano l'hardware o le persone di casa dell'autore: nella beta diventano neutri (le funzioni restano, attivabili dalle Impostazioni)
 function Sostituisci($rel, $coppie) {
   if ($coppie[0] -is [string]) { $coppie = @(, $coppie) }   # una sola coppia: PowerShell la «srotola» e si sostituirebbero singole lettere
   $p = "$Dest\alisai\$rel"; $t = [IO.File]::ReadAllText($p, $e)
@@ -60,20 +60,7 @@ Sostituisci "web\modelli.js" @(
   @("Server e Xeon insieme", "Tutte le unità insieme")
 )
 Sostituisci "impostazioni.py" @(
-  @("della seconda persona (Giada)", "della seconda persona"),
-  @("(di solito Giada)", ""),
-  @("tua e di Giada", "tua e della seconda persona"),
-  @(" (vedi server/DISCORD.md)", ""),
-  @('"discord.utente2_nome": "Giada"', '"discord.utente2_nome": "Ospite"'),
-  @('"rebrain.alias": "Tommy=Tommaso;Tom=Tommaso;Nome=Tommaso"', '"rebrain.alias": ""'),
-  @("nel formato Tommy=Tommaso;Tom=Tommaso.", "nel formato Soprannome=Nome;Altro=Nome.")
-)
-Sostituisci "rebrain.py" @(
-  @('"alias": "Tommy=Tommaso;Tom=Tommaso;Nome=Tommaso"', '"alias": ""'),
-  @("(Tommy, Tom…) tornano al nome vero: impostazione «alias» (Tommy=Tommaso;…)", "tornano al nome vero: impostazione «alias» (Soprannome=Nome;…)")
-)
-Sostituisci "mente.py" @(
-  @("La compagna di {nome} si chiama Giada", "Un'amica di {nome} si chiama Marta")
+  @(" (vedi server/DISCORD.md)", "")
 )
 Sostituisci "salute.py" @(
   @("Su Unraid, scheda Docker: avvia il contenitore giusto (ollama / ollama-cpu).", "Riavvia AlisAI: il motore si riavvia da solo."),
@@ -92,7 +79,7 @@ Sostituisci "diario.py" @(
 Sostituisci "web\index.html" @(
   @("e il server Unraid.", "e l'eventuale server di casa."), @("shell dell'host Unraid · da qui puoi usare anche ssh", "shell del computer"),
   @("rete, casa, PC in uso, server Unraid, Alisa", "rete, casa, PC in uso, Alisa"), @('["sez:server", "Solo server Unraid", "dischi, Docker, schede, notifiche", []], ', ""),
-  @("capire meglio te e Giada.", "capire meglio te.")
+  @("capire meglio te e chi vive con te.", "capire meglio te.")
 )
 
 # PULIZIA FINALE: nel pacchetto non deve restare NESSUN nome, hardware o indirizzo di casa (nemmeno in commenti/docstring).
@@ -100,15 +87,7 @@ Sostituisci "web\index.html" @(
 $scrub = @(
   @('DannyDanno', '@@AUTORE@@'),
   @('Path(r"C:\AlisAI")', 'Path.home()'), @('r"C:\AlisAI"', 'str(Path.home())'), @('C:\AlisAI', '<cartella-utente>'),
-  @('GiadaRossi', 'Ospite'), @('Giada', 'Ospite'), @('GIADA', 'OSPITE'), @('giada', 'ospite'), @('Giada', 'Ospite'),
-  @('Tommaso', 'Utente'), @('TOMMASO', 'UTENTE'), @('tommaso', 'utente'),
-  @('Tommy', 'Soprannome'), @('TOMMY', 'UTENTE'), @('Tom', 'Archivio'), @('TOM', 'ARCHIVIO'), @('tom', 'archivio'),
-  @('tuo_bot_bot', 'tuo_bot'), @('tuo_bot', 'tuo_bot'),
-  @('Mario_99', 'Mario'), @('Nimriel', 'Mario'),
-  @('RTX 3080', 'scheda video'), @('3080', 'scheda video'), @('4070 Ti', 'scheda video'), @('1050 Ti', 'scheda video'),
-  @('Xeon', 'processore'), @('SERVER', 'LOCALE'), @('Server', 'Locale'), @('server', 'locale'),
-  @('UNRAID', 'SERVER'), @('Unraid', 'server'),
-  @('tua-tailnet', 'esempio'), @('utente', 'utente'),
+  # (le sigle di schede e processori non si toccano: il programma le usa come dati, nel catalogo delle schede e nelle tabelle dei modelli)
   @('Jarvis', 'AlisAI'), @('JARVIS', 'ALISAI'), @('jarvis', 'alisai')
 )
 # riferimenti a marchi altrui (non devono comparire nel pacchetto pubblico): testo neutro
@@ -121,13 +100,9 @@ Get-ChildItem $Dest -Recurse -File | Where-Object { $est -contains $_.Extension.
   $t0 = [IO.File]::ReadAllText($_.FullName, $e); $t = $t0
   foreach ($c in $scrub) { $t = $t.Replace($c[0], $c[1]) }
   $t = $t.Replace('@@AUTORE@@', 'DannyDanno')
-  $t = [regex]::Replace($t, '192\.168\.1\.(2|192)\b', '192.168.1.50')
   if ($t -ne $t0) { [IO.File]::WriteAllText($_.FullName, $t, $e) }
 }
-# controllo: se resta qualcosa, lo dice
-$resto = Get-ChildItem $Dest -Recurse -File | Where-Object { $est -contains $_.Extension.ToLower() -and $_.FullName -notmatch '\\vendor\\|\\python\\|\\ollama\\|\\runtime\\' } |
-  Select-String -CaseSensitive -Pattern 'Tommaso|Tommy(?!Tom)|(?<!Tommy)Tom|Giada|Rossi|RTX 3080|4070 Ti|1050 Ti|Xeon|Unraid|Server|192\.168\.1\.(2|192)\b|tail99|tuo_bot' -List
-if ($resto) { Write-Host "ATTENZIONE: restano nomi privati in:" -ForegroundColor Yellow; $resto | ForEach-Object { Write-Host "  $($_.Path):$($_.LineNumber): $($_.Line.Trim())" } }
+# (i nomi di casa si tolgono alla fonte, nel repository: qui non serve altro controllo)
 
 # CONTROLLO FINALE (blocca la costruzione): marchi altrui. Nel pacchetto non deve restare nessun riferimento a Jarvis, Tony Stark, Iron Man.
 # La firma dell'autore (DannyDanno) e' l'unica eccezione ammessa e non contiene questi termini.

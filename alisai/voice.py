@@ -16,6 +16,7 @@ import numpy as np
 from alisai.config import resolve
 
 log = logging.getLogger("voice")
+PRONUNCE: list = []   # (regex, come si dice): nomi che la voce legge male, da voce.pronunce
 RATE = 16000
 FRAME = 1280  # 80 ms, dimensione richiesta da openWakeWord
 # come Whisper può scrivere «Alisa» («Hey Alisa», «Ciao Alisa», «Alissa», «A Lisa», «AlisAI»);
@@ -40,6 +41,8 @@ def _add_cuda_dlls():
 class Voice:
     def __init__(self, cfg, on_level=lambda lvl: None):
         self.cfg = cfg.get("voce", {})
+        PRONUNCE[:] = [(re.compile(r"\b" + re.escape(a.strip()) + r"\b", re.I), b.strip()) for a, _, b in
+                       (x.partition("=") for x in str(self.cfg.get("pronunce", "") or "").split(";")) if a.strip() and b.strip()]
         self.on_level = on_level
         self.q: queue.Queue[np.ndarray] = queue.Queue(maxsize=400)
         self.stream = None
@@ -110,7 +113,8 @@ class Voice:
                         continue
                     self.whisper = w
                     return
-                w = WhisperModel(m, device=dev, compute_type=ctype)
+                w = (WhisperModel(m, device=dev, compute_type=ctype, device_index=int(self.cfg.get("whisper_gpu", 0) or 0)) if dev == "cuda"
+                     else WhisperModel(m, device=dev, compute_type=ctype))   # whisper_gpu: quale scheda (sul server 1 = 1050 Ti: la V100 resta tutta al modello)
                 list(w.transcribe(np.zeros(RATE, dtype=np.float32), language="it")[0])  # verifica DLL
                 self.whisper = w
                 log.info("Whisper %s su %s", m, dev)
@@ -327,20 +331,38 @@ class Voice:
         return np.concatenate(chunks).astype(np.float32) / 32768.0
 
     def _prompt_trascrizione(self) -> str:
-        """Suggerimento a Whisper: le parole di casa (stanze, luci) altrimenti le scambia («studio» -> «hammerina»).
+        """Suggerimento a Whisper: le parole di casa (stanze, luci) altrimenti le scambia (un nome di stanza insolito diventa un'altra parola).
         L'elenco è in `voce.vocabolario` (lista o testo separato da virgole)."""
-        voci = self.cfg.get("vocabolario") or ["studio", "striscia led", "cucina", "soggiorno", "camera da letto", "giardino", "termostato", "tapparella"]
+        voci = self.cfg.get("vocabolario") or ["striscia led", "cucina", "soggiorno", "camera da letto", "giardino", "termostato", "tapparella"]
         if isinstance(voci, str):
             voci = [v.strip() for v in voci.split(",") if v.strip()]
-        return "Alisa, assistente personale. Comandi in italiano per la casa: accendi la luce della studio, spegni la striscia led. " + ", ".join(str(v) for v in voci[:30]) + "."
+        acc = str(self.cfg.get("accento", "") or "").strip()[:30]
+        return "Alisa, assistente personale. Si parla italiano" + (f", spesso con accento {acc}" if acc else "") + ". Comandi in italiano per la casa: accendi la luce della cucina, spegni la striscia led. " + ", ".join(str(v) for v in voci[:30]) + "."
 
     def transcribe(self, audio: np.ndarray) -> str:
         segments, _ = self._big().transcribe(
             audio, language=self.cfg.get("lingua", "it"), beam_size=5, vad_filter=True,
             initial_prompt=self._prompt_trascrizione())
-        text = " ".join(s.text for s in segments).strip()
+        segs = list(segments)
+        ns_max = max((getattr(s, "no_speech_prob", 0) for s in segs), default=0)
+        ha_ns = any(hasattr(s, "no_speech_prob") for s in segs)   # il motore Intel/OpenVINO non la espone
+        # pezzi che Whisper ha quasi certamente «sentito» nel rumore: tanta probabilità di silenzio e poca sicurezza sul testo
+        segs = [s for s in segs if not (getattr(s, "no_speech_prob", 0) > 0.6 and getattr(s, "avg_logprob", 0) < -0.9)]
+        text = " ".join(s.text for s in segs).strip()
         # Whisper a volte "allucina" questi testi sul silenzio
-        if re.fullmatch(r"(?i)[\s.]*(sottotitoli.*|grazie( a tutti)?( per la visione)?[.!]*|amara\.org.*)?", text):
+        if re.fullmatch(r"(?i)[\s.]*(sottotitoli.*|grazie( a tutti)? per la visione[.!]*|amara\.org.*|.*mesmerism\.info.*|.*nostro corso gratuito.*)?", text):
+            return ""
+        if re.fullmatch(r"(?i)[\s.]*grazie( a tutti)?[.!]*", text) and (not ha_ns or ns_max > 0.3):   # «grazie» inventato sul silenzio (un grazie vero ha poca probabilità di silenzio)
+            return ""
+        # ...o ricopia pari pari un pezzo del suggerimento («assistente personale», «Comandi in italiano per la casa»): non l'ha detto nessuno
+        norm = lambda t: re.sub(r"[^\w ]", "", t.lower()).strip()  # noqa: E731
+        intest = norm(self._prompt_trascrizione().split(":", 1)[0])   # l'intestazione del suggerimento, com'è davvero in questa installazione
+        n_t = norm(text)
+        p_t, p_i = n_t.split(), intest.split()
+        dentro = lambda p: bool(p) and any(p_i[i:i + len(p)] == p for i in range(len(p_i) - len(p) + 1))  # noqa: E731
+        copiata = 4 <= len(p_t) <= len(p_i) and dentro(p_t)   # 4+ parole intere di fila dal suggerimento
+        corta = p_t[1:] if p_t[:1] == p_i[:1] else p_t   # «Alisa, assistente personale.»
+        if copiata or (2 <= len(corta) <= 3 and dentro(corta) and (not ha_ns or ns_max > 0.3)):   # la frase È un pezzo del suggerimento (non: lo contiene)
             return ""
         return text
 
@@ -433,6 +455,52 @@ class Voice:
             for o in res.resample(None):
                 parti.append(o.to_ndarray().reshape(-1))
         return np.concatenate(parti).astype(np.int16), 24000
+
+    def edge_flusso(self, text: str):
+        """Edge a pezzi: PCM 48 kHz stereo 16 bit (il formato di Discord) man mano che l'mp3 arriva.
+        La voce può partire dopo ~0,3 s invece di aspettare tutto il file (~1,3 s fissi per risposta)."""
+        import asyncio
+        import queue as _q
+        import threading
+
+        import av
+        import edge_tts
+        voce = self.cfg.get("edge_voce", "it-IT-ElsaNeural")
+        rate = f"{int(round((float(self.cfg.get('velocita', 1.0)) - 1) * 100)):+d}%"
+        testo = _speakable(text)
+        out: _q.Queue = _q.Queue()
+
+        def _pcm(frames, res):
+            for fr in frames:
+                for o in res.resample(fr):
+                    out.put(o.to_ndarray().tobytes())
+
+        def run():
+            async def go():
+                dec = av.CodecContext.create("mp3", "r")
+                res = av.AudioResampler(format="s16", layout="stereo", rate=48000)
+                async for ch in edge_tts.Communicate(testo, voce, rate=rate).stream():
+                    if ch["type"] == "audio" and ch["data"]:
+                        for pk in dec.parse(ch["data"]):
+                            _pcm(dec.decode(pk), res)
+                for pk in dec.parse(None):
+                    _pcm(dec.decode(pk), res)
+                _pcm(dec.decode(None), res)
+                for o in res.resample(None):
+                    out.put(o.to_ndarray().tobytes())
+            try:
+                asyncio.run(go())
+                out.put(None)
+            except Exception as e:  # noqa: BLE001
+                out.put(e)
+        threading.Thread(target=run, daemon=True, name="edge-flusso").start()
+        while True:
+            x = out.get(timeout=20)
+            if x is None:
+                return
+            if isinstance(x, Exception):
+                raise x
+            yield x
 
     def _sapi_wav(self, text: str):
         """Voce di Windows: un motore nuovo per ogni frase (COM vuole lo stesso thread che lo ha creato)."""
@@ -565,6 +633,8 @@ def _speakable(text: str) -> str:
     t = re.sub(r"(?<!\*)\*(?!\*)[^*\n]{2,60}\*(?!\*)", "", t)        # didascalie *sorriso ironico*
     t = re.sub(r"[`*_#>~|]+", "", t)
     t = t.replace("AlisAI", "Alisa").replace("Alisai", "Alisa")
+    for rx, come in PRONUNCE:   # nomi che la voce legge male (Impostazioni → Voce → Come pronunciare certi nomi)
+        t = rx.sub(come, t)
     for a, b in (("°C", " gradi"), ("°", " gradi"), ("%", " per cento"), ("km/h", " chilometri orari"), ("m/s", " metri al secondo"),
                  ("&", " e "), ("•", ". "), ("–", ", "), ("—", ", "), ("…", "."), ("€", " euro"), ("W", " watt "),
                  (" GB", " giga"), (" MB", " mega"), (" TB", " tera"), (" kW", " chilowatt"), ("TV", "tivù"), ("HA ", "Home Assistant "),

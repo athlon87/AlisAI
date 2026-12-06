@@ -156,7 +156,7 @@ def unita(core) -> list[dict]:
     return [
         {"id": "pc", "nome": nome_pc, "url": None, "online": bool(pc), "gpu": gpu, "vram_gb": vram_pc, "banda": _banda(gpu or "4070 ti"), "cpu": False,
          "occupato": bool(o.get("occupato"))},
-        {"id": "server", "nome": core.server_ollama.label or "Server (1050 Ti)", "url": core.server_ollama.url, "online": True, "gpu": str(_cfg(core, "modelli.gpu_server", "") or core.server_ollama.label or "1050 Ti"),
+        {"id": "server", "nome": core.server_ollama.label or "Server", "url": core.server_ollama.url, "online": True, "gpu": str(_cfg(core, "modelli.gpu_server", "") or core.server_ollama.label or "1050 Ti"),
          "vram_gb": vram_server(core.cfg), "banda": _banda(core.server_ollama.label or "1050 ti"), "cpu": False},
         {"id": "cpu", "nome": "Xeon CPU del server", "url": core.cpu_ollama.url, "online": True, "gpu": "", "vram_gb": 0.0,
          "banda": float(_cfg(core, "modelli.banda_cpu", 40)), "cpu": True},
@@ -232,9 +232,9 @@ def ruoli_correnti(core) -> dict:
         "veloce": {"modello": core.server_ollama.model, "unita": "tutte" if core.cpu_ollama.model == core.server_ollama.model else "server"},
         "ragionamento": {"modello": modello_attuale(core, "pc"), "unita": "pc"},
         "visione": {"modello": str(g("cervello.visione_modello", "gemma3:4b")), "unita": u_vis},
-        "mente": {"modello": str(g("modelli.ruoli.mente.modello", "")) or core.cpu_ollama.model, "unita": str(g("modelli.ruoli.mente.unita", "cpu"))},
-        "rebrain": {"modello": str(g("modelli.ruoli.rebrain.modello", "")) or str(g("rebrain.modello", "")) or core.cpu_ollama.model,
-                    "unita": str(g("modelli.ruoli.rebrain.unita", "cpu"))},
+        "mente": {"modello": str(g("modelli.ruoli.mente.modello", "")) or core.server_ollama.model, "unita": str(g("modelli.ruoli.mente.unita", "server"))},
+        "rebrain": {"modello": str(g("modelli.ruoli.rebrain.modello", "")) or str(g("rebrain.modello", "")) or core.server_ollama.model,
+                    "unita": str(g("modelli.ruoli.rebrain.unita", "server"))},
         "discord": {"modello": str(g("modelli.ruoli.discord.modello", "")), "unita": "auto"},
     }
     return out
@@ -417,10 +417,10 @@ def esito_ci_sta(stima: float, vram_gb: float) -> str:
 
 
 def schede_in_arrivo(core) -> list[dict]:
-    """Schede ancora non montate (es. la V100): config modelli.in_arrivo (lista di nomi); si scartano quelle già rilevate."""
+    """Schede ancora non montate: config modelli.in_arrivo (lista di nomi); si scartano quelle già rilevate."""
     visti = " ".join(str(u.get("gpu") or "") for u in unita(core)).lower()
     out = []
-    for nome in (_cfg(core, "modelli.in_arrivo", ["V100"]) or []):
+    for nome in (_cfg(core, "modelli.in_arrivo", []) or []):
         n = str(nome).strip()
         v = vram_da_nome(n)
         if n and v and n.lower() not in visti:
@@ -545,7 +545,7 @@ def applica(core, cur: dict, cambia_modelli: bool = True) -> dict:
         "cervello.ollama_server_contesto": cur["contesto"], "cervello.ollama_pc_contesto": cur["contesto"],
         "cervello.ollama_cpu_contesto": min(cur["contesto"], 8192),
         "cervello.temperatura": cur["temperatura"], "cervello.ragiona_sempre": cur["ragionamento"] == "sempre",
-        "cervello.max_strumenti": cur["max_strumenti"], "cervello.tieni_in_memoria": cur["keep_alive"], "cervello.tieni_in_memoria_server": cur["keep_alive"],
+        "cervello.max_strumenti": cur["max_strumenti"], "cervello.tieni_in_memoria": cur["keep_alive"],
         "accelerazione.llm": cur["accelerazione"], "modelli.cursori": cur,
     }
     if cambia_modelli:
@@ -575,7 +575,7 @@ def applica(core, cur: dict, cambia_modelli: bool = True) -> dict:
     s.num_ctx, c.num_ctx = cur["contesto"], min(cur["contesto"], 8192)
     s.think = v["cervello.ollama_server_ragionamento"]
     b = core.brain
-    b.keep_alive = b.keep_alive_server = cur["keep_alive"]
+    b.keep_alive = cur["keep_alive"]   # vale per le schede dei PC (che servono anche ai giochi); la scheda del server ha la sua impostazione a parte
     b.llm_opzioni = opzioni_accelerazione(cur["accelerazione"])
     try:
         b.on_change()

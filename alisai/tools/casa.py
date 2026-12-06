@@ -51,8 +51,13 @@ def _resolve(target: str, url: str, h: dict) -> list[str]:
     import difflib
     states = requests.get(f"{url}/api/states", headers=h, timeout=10).json()
     ids = {s["entity_id"] for s in states}
+    target = target.strip().strip("`'\"“”‘’ .,;:")   # il modello a volte copia l'id con l'apice (`light.x`): senza pulizia accendeva tutta la stanza
     if target in ids:
         return [target]
+    if "." not in target and "_" in target:   # id senza dominio («gate_light»): se esiste UN solo dispositivo comandabile con quel nome è quello (una stanza, «camera», no)
+        esatti = [i for i in ids if i.split(".", 1)[1] == target.lower() and i.split(".")[0] in CONTROLLABILI]
+        if len(esatti) == 1:
+            return esatti
     want_domain = target.split(".")[0] if "." in target else ""
     name = _norm(target.split(".", 1)[1] if "." in target else target)
     cands = [s for s in states if s["entity_id"].split(".")[0] in CONTROLLABILI
@@ -83,7 +88,7 @@ def _resolve(target: str, url: str, h: dict) -> list[str]:
       frase="Il comando in italiano, es. 'accendi la luce della cucina al 40%', 'spegni tutte le luci', "
             "'quante luci sono accese?'")
 def casa(frase: str) -> str:
-    if alias_casa(frase):   # «accendi la studio»: la luce che hai scelto tu, senza chiedere ad Assist (che accende anche la striscia)
+    if alias_casa(frase):   # «accendi lo studio»: la luce che hai scelto tu, senza chiedere ad Assist (che accende anche la striscia)
         out = veloce(frase)
         if out:
             return out
@@ -104,25 +109,40 @@ def casa_dispositivi(filtro: str = "") -> str:
     if f in ("tutti", "tutto", "*"):
         f = ""
     out = []
-    for s in states:
+    note = ""
+    try:   # le note dell'utente (dati/casa_note.txt) dicono quali sensori sono «del giardino», «della cantina»…: se il filtro compare in una riga, mostro quelle entità per prime
+        import re
+        from alisai.config import DATA
+        note = (DATA / "casa_note.txt").read_text(encoding="utf-8")
+        voluti = {e for riga in note.splitlines() if f and f in riga.lower() for e in re.findall(r"\b[a-z_]+\.[a-z0-9_]+\b", riga)}
+    except OSError:
+        voluti = set()
+    for s in sorted(states, key=lambda x: x["entity_id"] not in voluti):
         name = s["attributes"].get("friendly_name", "")
         if s["entity_id"].split(".")[0] in ("automation", "update", "zone", "person", "sun", "tts", "conversation"):
             continue
-        if not f or f in s["entity_id"].lower() or f in name.lower():
+        if not f or f in s["entity_id"].lower() or f in name.lower() or s["entity_id"] in voluti:
             extra = ""
             for k in ("brightness", "temperature", "current_temperature", "unit_of_measurement"):
                 if k in s["attributes"]:
                     extra += f" {k}={s['attributes'][k]}"
-            out.append(f"{s['entity_id']} «{name}»: {s['state']}{extra}")
+            conv = ""
+            if s["attributes"].get("unit_of_measurement") == "°F":   # i °F li converto io: nessuno vuole sentire «29 gradi» con −1 °C fuori
+                try:
+                    conv = f" (= {(float(s['state']) - 32) / 1.8:.1f} °C)"
+                except ValueError:
+                    pass
+            out.append(f"{s['entity_id']} «{name}»: {s['state']}{conv}{extra}")
     return "\n".join(out[:60]) or "Nessun dispositivo trovato."
 
 
-@tool("Comanda un dispositivo di casa tramite Home Assistant.",
-      entity_id="entity_id esatto (da casa_dispositivi) oppure il nome del dispositivo o della stanza, es. 'cucina'",
+@tool("Comanda un dispositivo di casa tramite Home Assistant. Per TUTTE le luci di una stanza basta UNA chiamata col nome della stanza "
+      "(es. entity_id='studio'): le comanda tutte insieme. Riferisci solo quello che lo strumento restituisce.",
+      entity_id="entity_id esatto (da casa_dispositivi) oppure il nome del dispositivo o della stanza, es. 'cucina' o 'studio'",
       azione="accendi | spegni | commuta | oppure un servizio HA come 'set_temperature', 'open_cover'",
       luminosita="Luminosità 0-100 (solo luci, -1 = non cambiare)",
       temperatura="Temperatura desiderata (solo termostati, 0 = non cambiare)",
-      colore="Nome colore in inglese, es. 'red' (solo luci, vuoto = non cambiare)")
+      colore="Colore (rosso, blu, verde… anche in inglese) oppure bianco freddo / caldo / neutro (solo luci, vuoto = non cambiare)")
 def casa_comando(entity_id: str, azione: str, luminosita: int = -1, temperatura: float = 0,
                  colore: str = "") -> str:
     url, h = _ha()
@@ -137,17 +157,75 @@ def casa_comando(entity_id: str, azione: str, luminosita: int = -1, temperatura:
     if luminosita >= 0:
         data["brightness_pct"] = luminosita
         service = "turn_on"
-    if colore:
-        data["color_name"] = colore
-        service = "turn_on"
     if temperatura:
         data["temperature"] = temperatura
         service = "set_temperature"
+    if colore and domain == "light":   # «freddo/caldo» sono temperature di bianco, i colori vanno in inglese: «cold» Home Assistant lo accettava senza fare niente
+        return _luci_colore(url, h, targets, colore, data.get("brightness_pct"))
     r = requests.post(f"{url}/api/services/{domain}/{service}", headers=h, json=data, timeout=10)
     r.raise_for_status()
-    states = {s["entity_id"]: s["state"] for s in r.json()} if r.text.startswith("[") else {}
-    now = ", ".join(f"{t} = {states.get(t, '?')}" for t in targets)
-    return f"Eseguito {domain}.{service}. Stato attuale: {now}."
+    return f"Eseguito {domain}.{service}. Stato attuale: {_stati(url, h, targets)}."
+
+
+BIANCHI = {"freddo": 6500, "fredda": 6500, "cold": 6500, "cool": 6500, "bianco freddo": 6500, "luce fredda": 6500, "ghiaccio": 6500,
+           "neutro": 4000, "neutra": 4000, "naturale": 4000, "bianco": 4000, "white": 4000, "bianco neutro": 4000,
+           "caldo": 2700, "calda": 2700, "warm": 2700, "bianco caldo": 2700, "luce calda": 2700}
+COLORI = {"rosso": "red", "verde": "green", "blu": "blue", "azzurro": "deepskyblue", "celeste": "lightskyblue", "giallo": "yellow",
+          "arancione": "orange", "arancio": "orange", "viola": "purple", "lilla": "violet", "rosa": "hotpink", "fucsia": "fuchsia",
+          "magenta": "magenta", "ciano": "cyan", "turchese": "turquoise", "oro": "gold", "dorato": "gold", "indaco": "indigo"}
+_RGB = {"rgb", "rgbw", "rgbww", "hs", "xy"}
+
+
+def _stati(url, h, targets) -> str:
+    try:   # lo stato vero dopo il comando (la risposta del servizio è spesso vuota)
+        import time as _t
+        _t.sleep(0.6)
+        st = {s["entity_id"]: s for s in requests.get(f"{url}/api/states", headers=h, timeout=10).json()}
+    except requests.RequestException:
+        return "non verificato"
+    out = []
+    for t in targets:
+        s = st.get(t, {})
+        a = s.get("attributes", {})
+        extra = (f", {a['color_temp_kelvin']} K" if a.get("color_mode") == "color_temp" and a.get("color_temp_kelvin")
+                 else f", colore rgb {a['rgb_color']}" if a.get("rgb_color") and a.get("color_mode") in _RGB else "")
+        out.append(f"{t} = {s.get('state', '?')}{extra}")
+    return "; ".join(out)
+
+
+def _luci_colore(url, h, targets, colore: str, luminosita=None) -> str:
+    c = colore.strip().lower()
+    st = {s["entity_id"]: s for s in requests.get(f"{url}/api/states", headers=h, timeout=10).json()}
+    kelvin = BIANCHI.get(c)
+    nome = None if kelvin else COLORI.get(c, c.replace(" ", ""))
+    fatti, saltati = [], []
+    for t in targets:
+        a = st.get(t, {}).get("attributes", {})
+        modi = set(a.get("supported_color_modes") or [])
+        d = {"entity_id": t}
+        if luminosita is not None:
+            d["brightness_pct"] = luminosita
+        if kelvin:
+            if "color_temp" not in modi and not modi & _RGB:
+                saltati.append(t); continue
+            if "color_temp" in modi:
+                lo, hi = a.get("min_color_temp_kelvin") or 2000, a.get("max_color_temp_kelvin") or 6500
+                d["color_temp_kelvin"] = max(lo, min(hi, kelvin))
+            else:
+                d["rgb_color"] = [255, 255, 255] if kelvin >= 4000 else [255, 180, 110]
+        else:
+            if not modi & _RGB:
+                saltati.append(t); continue
+            d["color_name"] = nome
+        r = requests.post(f"{url}/api/services/light/turn_on", headers=h, json=d, timeout=10)
+        if r.status_code >= 400:
+            saltati.append(f"{t} (errore: {r.text[:80]})")
+        else:
+            fatti.append(t)
+    msg = f"Colore «{colore}» applicato a: {', '.join(fatti) or 'nessuna luce'}."
+    if saltati:
+        msg += f" NON applicato a: {', '.join(saltati)} (" + ("non fanno quel colore: solo bianco caldo/freddo" if not kelvin else "non regolabili") + ")."
+    return msg + f" Stato attuale: {_stati(url, h, targets)}. Riferisci all'utente SOLO questo, luce per luce."
 
 
 @tool("Elenca le stanze/aree della casa con i dispositivi che contengono.")
@@ -158,12 +236,17 @@ def casa_aree() -> str:
 
 
 def mappa_casa_testo(massimo: int = 2200) -> str:
-    """La mappa salvata della casa (stanza → dispositivi con id), per il prompt. Vuota se non è mai stata fatta."""
+    """La mappa salvata della casa (stanza → dispositivi con id) più le note a mano dell'utente (dati/casa_note.txt), per il prompt.
+    Le note non si toccano mai nell'aggiornamento notturno: ci vanno le cose che Home Assistant non sa (es. «il sensore del giardino è …»)."""
     from alisai.config import DATA
-    try:
-        return (DATA / "casa_mappa.txt").read_text(encoding="utf-8").strip()[:massimo]
-    except OSError:
-        return ""
+    def leggi(n):
+        try:
+            return (DATA / n).read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+    note = leggi("casa_note.txt")[:700]
+    mappa = leggi("casa_mappa.txt")[:max(0, massimo - len(note) - 2)]
+    return (mappa + ("\n\nNOTE SULLA CASA (dette dall'utente, valgono più della mappa):\n" + note if note else "")).strip()
 
 
 @tool("Salva in modo permanente la MAPPA della casa letta da Home Assistant (stanze e dispositivi controllabili con il loro id), "
@@ -339,6 +422,17 @@ def notifica_telefono(messaggio: str, titolo: str = "AlisAI") -> str:
     return "Notifica inviata al telefono."
 
 
+def _di_casa() -> bool:
+    """Chi chiede è il proprietario o della famiglia? (gli ospiti di Discord e gli Echo no)"""
+    try:
+        app = REGISTRY.context.get("app")
+        cfg = REGISTRY.context["cfg"]
+        chi = (getattr(app.brain._tl, "chi", "") or "").strip().lower()
+        return app.brain._e_proprietario() or chi in [str(x).lower() for x in (cfg.get("famiglia", []) or [])]
+    except Exception:  # noqa: BLE001
+        return False
+
+
 @tool("Guarda cosa inquadra adesso una telecamera di videosorveglianza e descrivilo (persone, animali, auto, "
       "pacchi, porte aperte...). Usalo per 'chi c'è alla porta?', 'cosa vede la telecamera del giardino?'.",
       telecamera="Nome o entity_id della telecamera (vuoto = tutte)", domanda="Cosa cercare o domandare sull'immagine")
@@ -352,6 +446,24 @@ def guarda_telecamera(telecamera: str = "", domanda: str = "Descrivi cosa si ved
     if telecamera:
         n = _norm(telecamera)
         cams = [s for s in cams if n in _norm(s["entity_id"]) or n in _norm(s["attributes"].get("friendly_name", ""))] or cams
+    if not _di_casa():
+        return "Le telecamere di casa le guardo solo per chi ci abita."
+    from alisai import sensi
+    se = sensi.get()
+    if se is not None:   # prima i suoi occhi: il modello già caricato sul server guarda l'immagine (niente servizi esterni, niente costi)
+        if not telecamera:   # senza nome: solo le telecamere della mappa di casa (non la mappa del robot, non i doppioni dello stesso obiettivo)
+            cams = [s for s in cams if s["entity_id"] in {v.get("camera") for v in se.m["telecamere"].values()}] or cams[:1]
+        out_l = []
+        for s in [c for c in cams if not c["entity_id"].endswith("_map")][:2]:
+            try:
+                img = se.foto(s["entity_id"])
+                d = se.descrivi(img, domanda + " In 1-3 frasi.", f"Immagine della telecamera di casa «{s['attributes'].get('friendly_name')}». ") if img else ""
+            except Exception:  # noqa: BLE001
+                d = ""
+            if d:
+                out_l.append(f"{s['attributes'].get('friendly_name')}: {d}")
+        if out_l:
+            return "\n".join(out_l)
     brain = REGISTRY.context["app"].brain
     if not brain.claude_available:
         return "Per guardare le immagini delle telecamere serve Claude (chiave API mancante)."
@@ -463,6 +575,113 @@ def casa_scena(entity_id: str) -> str:
     return f"Avviato {entity_id}."
 
 
+SINONIMI_STANZE = ({"soggiorno", "sala", "salotto", "salone"}, {"camera da letto", "camera", "camera matrimoniale"})
+
+
+def _robot_stanze(st: list, vac: str) -> dict:
+    """Le stanze che il robot conosce: interruttori «…_selected» con l'attributo room_id (li creano le integrazioni dei robot con la mappa a stanze)."""
+    import os.path
+    import re
+    pf = re.sub(r"_vacuum$", "", vac.split(".", 1)[1])
+    sw = [s for s in st if s["entity_id"].startswith("switch.") and s["entity_id"].endswith("_selected") and "room_id" in s.get("attributes", {})]
+    sw = [s for s in sw if s["entity_id"].startswith(f"switch.{pf}_")] or sw
+    nomi = [str(s["attributes"].get("friendly_name") or s["entity_id"]) for s in sw]
+    comune = os.path.commonprefix(nomi) if len(nomi) > 1 else ""
+    comune = comune[:comune.rfind(" ") + 1]
+    return {_norm(n[len(comune):]): {"id": s["attributes"]["room_id"], "sw": s["entity_id"], "nome": n[len(comune):].strip()} for s, n in zip(sw, nomi)}
+
+
+def _robot_trova(pezzo: str, stanze: dict):
+    import difflib
+    p = _norm(pezzo)
+    p = " ".join(w for w in p.split() if w not in ("il", "lo", "la", "le", "i", "gli", "in", "nel", "nella", "stanza", "del", "della", "di"))
+    if not p:
+        return None
+    if p in stanze:
+        return stanze[p]
+    for gruppo in SINONIMI_STANZE:
+        if p in gruppo:
+            for k in stanze:
+                if k in gruppo:
+                    return stanze[k]
+    vicine = [k for k in stanze if p in k or k in p]
+    if len(vicine) == 1:
+        return stanze[vicine[0]]
+    simili = difflib.get_close_matches(p, list(stanze), n=1, cutoff=0.75)
+    return stanze[simili[0]] if simili else None
+
+
+@tool("Comanda il robot aspirapolvere: lo manda a pulire UNA o più stanze precise («pulisci la cucina», «manda il robot in bagno e in corridoio»), tutta la casa, "
+      "oppure lo ferma o lo rimanda alla base. Per sapere solo come sta (batteria, dov'è) NON serve: è già nello stato della casa. Riferisci solo quello che lo strumento restituisce.",
+      stanze="Stanze da pulire separate da virgola, es. 'cucina' o 'bagno, corridoio'. Vuoto o 'tutta' = tutta la casa.",
+      azione="pulisci (predefinito) | base (torna alla base) | pausa | ferma",
+      modo="Facoltativo: aspira | lava | aspira_e_lava | aspira_poi_lava. Vuoto = come è impostato il robot.")
+def robot_pulisci(stanze: str = "", azione: str = "pulisci", modo: str = "") -> str:
+    import re
+    import time as _t
+    url, h = _ha()
+    st = requests.get(f"{url}/api/states", headers=h, timeout=10).json()
+    vac = next((s for s in sorted(st, key=lambda s: s["entity_id"]) if s["entity_id"].startswith("vacuum.")), None)
+    if vac is None:
+        return "In Home Assistant non c'è nessun robot aspirapolvere. NON dire che è partito."
+    eid, stato = vac["entity_id"], str(vac.get("state", ""))
+    if stato in ("unavailable", "unknown"):
+        return "Il robot non è raggiungibile in questo momento (Home Assistant non lo vede): non è partito."
+
+    def chiama(dominio, servizio, dati):
+        r = requests.post(f"{url}/api/services/{dominio}/{servizio}", headers=h, json=dati, timeout=15)
+        r.raise_for_status()
+
+    def adesso():
+        _t.sleep(2)
+        try:
+            return str(requests.get(f"{url}/api/states/{eid}", headers=h, timeout=10).json().get("state", "?"))
+        except requests.RequestException:
+            return "non verificato"
+
+    az = (azione or "pulisci").strip().lower()
+    semplici = {"base": "return_to_base", "torna": "return_to_base", "rientra": "return_to_base", "pausa": "pause", "ferma": "stop", "stop": "stop", "fermati": "stop"}
+    if az in semplici:
+        chiama("vacuum", semplici[az], {"entity_id": eid})
+        return f"Comando {semplici[az]} mandato al robot. Stato adesso: {adesso()}."
+    if stato == "cleaning":
+        return "Il robot sta già pulendo: non l'ho fatto ripartire. Se vuoi cambiare stanza, prima fermalo (azione 'ferma')."
+    conosciute = _robot_stanze(st, eid)
+    pezzi = [p for p in re.split(r",|;|\+|\be\b|\bed\b", (stanze or "").lower()) if p.strip()]
+    tutta = not pezzi or any(re.search(r"\btutt[aoe]\b|\bcasa\b|ovunque", p) for p in pezzi)
+    if tutta:
+        chiama("vacuum", "start", {"entity_id": eid})
+        return f"Robot avviato per tutta la casa. Stato adesso: {adesso()}."
+    if not conosciute:
+        return "Questo robot in Home Assistant non espone le stanze: posso solo farlo partire per tutta la casa (stanze='tutta'). Non è partito."
+    scelte, ignote = [], []
+    for p in pezzi:
+        s = _robot_trova(p, conosciute)
+        if s is None:
+            ignote.append(p.strip())
+        elif s not in scelte:
+            scelte.append(s)
+    elenco = ", ".join(v["nome"] for v in conosciute.values())
+    if ignote:
+        return f"Non conosco la stanza «{', '.join(ignote)}». Le stanze del robot sono: {elenco}. Non è partito: chiedi quale intende."
+    servizi = requests.get(f"{url}/api/services", headers=h, timeout=10).json()
+    proprio = next((d for d in servizi if "rooms" in ((d.get("services", {}).get("clean_rooms") or {}).get("fields") or {})), None)
+    nomi = ", ".join(s["nome"] for s in scelte)
+    if proprio:
+        campi = proprio["services"]["clean_rooms"]["fields"]
+        dati = {"entity_id": eid, "rooms": [s["id"] for s in scelte]}
+        m = {"aspira": "vacuum", "lava": "mop", "aspira_e_lava": "vacuum_and_mop", "aspira_poi_lava": "vacuum_then_mop"}.get((modo or "").strip().lower().replace(" ", "_"))
+        opz = (((campi.get("mode") or {}).get("selector") or {}).get("select") or {}).get("options") or []
+        if m and m in opz:
+            dati["mode"] = m
+        chiama(proprio["domain"], "clean_rooms", dati)
+        return f"Robot mandato a pulire: {nomi}. Stato adesso: {adesso()}."
+    chiama("switch", "turn_off", {"entity_id": [v["sw"] for v in conosciute.values() if v not in scelte]})
+    chiama("switch", "turn_on", {"entity_id": [s["sw"] for s in scelte]})
+    chiama("vacuum", "start", {"entity_id": eid})
+    return f"Ho selezionato {nomi} e avviato il robot. Stato adesso: {adesso()}. (Questo robot non ha un comando diretto per le stanze: controlla che vada solo lì.)"
+
+
 def alias_casa(text: str):
     """(azione, entity_id) se la frase è «accendi/spegni <nome>» e il nome è un alias scelto in `casa.alias`
     (es. studio: light.studio_studio = la luce principale, non la striscia). Altrimenti None."""
@@ -488,7 +707,7 @@ def alias_casa(text: str):
 
 def veloce(text: str) -> str | None:
     """Accendi/spegni luci e prese senza passare dal modello: capisce frasi come «spegni le luci», «accendi la luce della
-    cucina», «spegni tutte le luci di studio». Se non è sicura di cosa fare restituisce None e decide il modello."""
+    cucina», «spegni tutte le luci dello studio». Se non è sicura di cosa fare restituisce None e decide il modello."""
     import re
     a = alias_casa(text)
     if a:   # nome scelto da te (alias): solo quella luce, mai tutte quelle con lo stesso nome
@@ -528,3 +747,62 @@ def veloce(text: str) -> str | None:
     nomi = {s["entity_id"]: s["attributes"].get("friendly_name", s["entity_id"]) for s in states}
     elenco = ", ".join(nomi.get(x, x) for x in targets[:6]) + (" e altre" if len(targets) > 6 else "")
     return f"Fatto: {'accese' if azione == 'accendi' else 'spente'} {elenco}."
+
+
+@tool("Cosa sta succedendo in casa adesso e cosa è successo nelle ultime ore, dai sensori di Home Assistant: chi è in casa o fuori, "
+      "l'auto a casa o no, chi è passato al citofono o davanti alle telecamere (con la descrizione di cosa hanno visto), "
+      "cancello, frigo aperto, TV e casse accese e cosa trasmettono, condizionatori, robot aspirapolvere, luci, consumi, temperature, internet, abitudini di casa. "
+      "Usalo per «è successo qualcosa?», «chi è passato?», «la macchina è a casa?», «quando è rientrato?», «il frigo è chiuso?».",
+      ore="Quante ore indietro guardare (predefinito 6, massimo 336)",
+      cosa="Facoltativo: una parola per filtrare (citofono, auto, frigo, tv, robot, luci, cancello, il nome di una persona…)")
+def casa_cosa_succede(ore: int = 6, cosa: str = "") -> str:
+    from datetime import datetime
+    from alisai import sensi
+    if not _di_casa():
+        return "Cosa succede in casa lo racconto solo a chi ci abita."
+    se = sensi.get()
+    if se is None or not se.stati or not se.collegato or not se._c("attivo"):
+        return "I sensi di casa sono spenti o non collegati a Home Assistant in questo momento: non ho dati aggiornati."
+    ore = max(1, min(336, int(ore or 6)))
+    ev = se.eventi(ore, cosa, peso_min=0 if cosa else 1, massimo=60)
+    righe = ["DATI VERI DEI SENSORI, letti adesso: rispondi con questi (numeri compresi, così come sono) e non aggiungere fatti che qui non ci sono.", "ADESSO:"] + ["- " + r for r in se.stato_righe()]
+    righe.append(f"ULTIME {ore} ORE" + (f" ({cosa})" if cosa else "") + ":")
+    righe += [f"- {datetime.fromtimestamp(e['t']):%d/%m %H:%M} {e['testo']}" for e in ev] or ["- niente di rilevante"]
+    ab = se.abitudini()
+    if ab:
+        righe.append("ABITUDINI: " + "; ".join(ab))
+    return "\n".join(righe)
+
+
+@tool("Dove si trova ADESSO una persona di casa o l'auto, dal GPS del telefono e dell'auto in Home Assistant: nome del posto, distanza e direzione "
+      "da casa, se si sta muovendo, se l'auto è chiusa. Usalo per «dove sono?», «dove mi trovo?», «cercami», «trovami», «dov'è (nome)?», "
+      "«dov'è la macchina?», «quanto sono lontano da casa?», «è già partito?». Non dire mai che non hai la posizione senza averlo chiamato.",
+      chi="Il nome della persona, «io» per chi sta parlando, «auto» per la macchina, oppure vuoto per tutti")
+def dove_si_trova(chi: str = "") -> str:
+    from alisai import sensi
+    if not _di_casa():
+        return "Dove sono le persone di casa lo dico solo a chi ci abita."
+    se = sensi.get()
+    if se is None or not se.stati or not se.collegato or not se._c("attivo"):
+        return "I sensi di casa sono spenti o non collegati a Home Assistant in questo momento: non ho dati aggiornati."
+    c = (chi or "").strip()
+    if c.lower() in ("io", "me", "mi", "mio", "noi", "utente", "proprietario", "tu"):   # «dove sono?»: è chi sta parlando
+        try:
+            app = REGISTRY.context.get("app")
+            c = (getattr(app.brain._tl, "chi", "") or "").strip() or str(REGISTRY.context["cfg"].get("nome_utente", ""))
+        except Exception:  # noqa: BLE001
+            c = str(REGISTRY.context["cfg"].get("nome_utente", ""))
+    return se.dove(c)
+
+
+@tool("Dice una frase ad alta voce, con la tua voce, dalle casse di casa (Google Cast): una cassa per nome o stanza, oppure tutte. "
+      "Usalo per «dillo in cucina», «avvisa in camera che è pronto», «chiama tutti a tavola», o per farti sentire in casa.",
+      testo="La frase da dire", dove="Il nome della cassa o della stanza, oppure «tutte» (vuoto = la cassa degli avvisi)")
+def parla_in_casa(testo: str, dove: str = "") -> str:
+    from alisai import sensi
+    if not _di_casa():
+        return "Dalle casse di casa parlo solo se me lo chiede chi ci abita."
+    se = sensi.get()
+    if se is None or not se.stati:
+        return "I sensi di casa non sono attivi."
+    return se.parla_casse(testo, dove)

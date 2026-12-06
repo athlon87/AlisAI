@@ -1,12 +1,13 @@
 ﻿# Pubblica AlisAI sul server Unraid. Il codice va SOLO sull'SSD (/mnt/cache/alisai_ssd/app): i dischi dell'array
-# restano liberi di riposare. Si usa SSH (chiave in %USERPROFILE%\.ssh\alisai_server), non la condivisione di rete.
+# restano liberi di riposare. Si usa SSH (indirizzo del server e chiave in server\locale.ps1), non la condivisione di rete.
 #   powershell -ExecutionPolicy Bypass -File .\server\pubblica.ps1            (aggiorna codice e app web)
 #   powershell -ExecutionPolicy Bypass -File .\server\pubblica.ps1 -ConBackupPC   (in più: copia per reinstallare il PC; pesante, scrive sull'array)
 param([switch]$ConBackupPC)
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
-$key = Join-Path $env:USERPROFILE ".ssh\alisai_server"
-$srv = "root@192.168.1.10"
+. (Join-Path $PSScriptRoot "_locale.ps1")
+$key = $AlisaiChiave
+$srv = "root@$AlisaiServer"
 $app = "/mnt/cache/alisai_ssd/app"
 $sshOpt = "-i `"$key`" -o StrictHostKeyChecking=no"
 
@@ -30,9 +31,9 @@ if ($LASTEXITCODE -ne 0) { scp -i $key -o StrictHostKeyChecking=no "$PSScriptRoo
 
 # copia di sicurezza della parte PC (serve a reinstallare il PC): sull'array, quindi solo su richiesta
 if ($ConBackupPC) {
-    $dest = "\\192.168.1.10\Docker\alisai"
+    $dest = "\\$AlisaiServer\Docker\alisai"
     robocopy $root "$dest\pc" /MIR /XD .venv .venv-tts dati __pycache__ server .claude /XF *.wav *.log /NFL /NDL /NJH /NJS /NP | Out-Null
     Copy-Item "$PSScriptRoot\installa_pc.ps1" $dest -Force
-    Copy-Item "$root\alisai\agente_gpu.py" "$dest\agente\agente_gpu.py" -Force   # agente GPU di Giada: lo prende rilanciando installa_agente.ps1
+    Copy-Item "$root\alisai\agente_gpu.py" "$dest\agente\agente_gpu.py" -Force   # agente GPU degli altri PC di casa: lo prende rilanciando installa_agente.ps1
 }
 Write-Host "AlisAI pubblicato sull'SSD del server ($app)" -ForegroundColor Green

@@ -8,6 +8,7 @@ carte, codici, chiavi) non si salvano mai.
 from __future__ import annotations
 
 import json
+import time
 import logging
 import re
 
@@ -63,7 +64,9 @@ def _backend(core, ruolo: str = "mente"):
     """Il motore più libero: la CPU del server, se c'è, per non toccare le schede video.
     Impostazioni → Modelli può scegliere l'unità (cpu / server) per questo ruolo."""
     scelta = str(core.cfg.get_path(f"modelli.ruoli.{ruolo}.unita", "") or "")
-    prima = {"cpu": (core.cpu_ollama, core.server_ollama), "server": (core.server_ollama, core.cpu_ollama)}.get(scelta, (core.cpu_ollama, core.server_ollama))
+    # di serie la V100 (stesso modello delle risposte, già caricato): la CPU del server solo se scelta a mano, perché un modello sulla CPU
+    # satura i 16 GB di RAM e blocca il server (e il DNS di casa)
+    prima = {"cpu": (core.cpu_ollama, core.server_ollama)}.get(scelta, (core.server_ollama,))
     for b in prima:
         try:
             if b.available():
@@ -95,8 +98,89 @@ def estrai(core, testo: str, risposta: str, nome: str = "l'utente") -> list[dict
     return out
 
 
+def in_coda(core, testo: str, risposta: str, chi: str, canale: str) -> None:
+    """Di giorno su Discord non si studia (la V100 serve alle risposte): la frase va nella coda e la studia il sonno notturno."""
+    try:
+        from alisai import privacy
+        from alisai.config import DATA
+        t = (testo or "").strip()
+        if len(t) < 8 or [r for r in privacy.rischio(t) if r != "nome e cognome"] or SENSIBILE.search(t):   # nomi di persone, giochi e luoghi si imparano; il resto (telefono, IBAN, chiavi…) no
+            return
+        with open(DATA / "coda_studio.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": time.time(), "chi": chi, "canale": canale, "testo": t[:500], "risposta": (risposta or "")[:300]}, ensure_ascii=False) + "\n")
+    except Exception:  # noqa: BLE001
+        log.debug("coda di studio", exc_info=True)
+
+
+def studia_coda(core, massimo: int = 80, scadenza: float = 0) -> dict:
+    """Il sonno: rilegge le frasi messe da parte di giorno (Discord) e salva le cose durevoli, come farebbe `impara` sul momento.
+    Ogni frase si studia una volta sola; quelle non studiate (tempo finito) tornano in coda per la notte dopo."""
+    from alisai import guardia
+    from alisai.config import DATA
+    f = DATA / "coda_studio.jsonl"
+    lav = DATA / "coda_studio.lavoro.jsonl"
+    esito = {"studiate": 0, "imparate": [], "scartate": 0, "rimaste": 0}
+    if lav.exists():   # notte precedente interrotta: si riparte da lì
+        vecchie = lav.read_text(encoding="utf-8")
+        with open(f, "a", encoding="utf-8") as fo:
+            fo.write(vecchie)
+        lav.unlink()
+    if not f.exists() or not f.stat().st_size:
+        return esito
+    if core.cfg.get_path("mente.impara_auto", True) not in (True, "true", "True", 1):   # «Impara da sola» spento dopo: la coda resta lì, non si studia
+        return esito
+    f.replace(lav)
+    righe, visti = [], set()
+    for r in lav.read_text(encoding="utf-8").splitlines():
+        try:
+            e = json.loads(r)
+        except ValueError:
+            continue
+        t_norm = re.sub(r"\W+", " ", e.get("testo", "").lower()).strip()
+        k = ((e.get("chi") or "").strip().lower(), t_norm)   # la stessa frase detta da due persone vale per tutte e due
+        if t_norm and k not in visti:
+            visti.add(k)
+            righe.append(e)
+    resto = []
+    for i, e in enumerate(righe):
+        if i >= massimo or (scadenza and time.time() > scadenza) or _backend(core) is None:   # modello non raggiungibile: la frase torna in coda, non va persa
+            resto.append(e)
+            continue
+        esito["studiate"] += 1
+        chi = e.get("chi") or ""
+        try:
+            for v in estrai(core, e.get("testo", ""), e.get("risposta", ""), chi or core.cfg.get("nome_utente", "l'utente")):
+                ok_g, _m = guardia.puo_salvare(v["testo"], v["tipo"], chi, core.cfg.get("nome_utente", ""), core.cfg.get("famiglia", []) or [])
+                if not ok_g:
+                    esito["scartate"] += 1
+                    continue
+                fid = core.memory.add_fact(v["testo"], tipo=v["tipo"], fonte="auto", chi=chi if v["tipo"] in TIPI_OK else "")
+                esito["imparate"].append(v["testo"])
+                log.info("sonno: imparato (%s) %r [id %s]", v["tipo"], v["testo"][:80], fid)
+        except Exception:  # noqa: BLE001
+            log.debug("sonno: frase non studiata", exc_info=True)
+            resto.append(e)
+    if resto:
+        with open(f, "a", encoding="utf-8") as fo:
+            fo.write("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in resto))
+    esito["rimaste"] = len(resto)
+    lav.unlink(missing_ok=True)
+    log.info("sonno: studiate %d frasi, imparate %d cose, %d rimaste per domani", esito["studiate"], len(esito["imparate"]), len(resto))
+    return esito
+
+
 def impara(core, testo: str, risposta: str, c) -> None:
     """Chiamata in background dopo ogni scambio: se c'è qualcosa di durevole lo salva e avvisa."""
+    if getattr(c, "kind", "") == "discord" and core.cfg.get_path("mente.studia_di_notte", True) in (True, "true", "True", 1):
+        try:
+            from alisai import modi
+            if modi.corrente((getattr(c, "user", "") or "").strip(), core.cfg).get("senza_strumenti"):   # chiamata con un'altra IA: non si impara dalla sua voce
+                return
+        except Exception:  # noqa: BLE001
+            pass
+        if core.cfg.get_path("mente.impara_auto", True) and candidato(testo):
+            in_coda(core, testo, risposta, (getattr(c, "user", "") or "").strip(), "discord")
+        return
     try:
         if not core.cfg.get_path("mente.impara_auto", True) or not candidato(testo):
             return

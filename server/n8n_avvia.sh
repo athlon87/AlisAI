@@ -6,7 +6,7 @@
 # Uso (dal server o via ssh):   bash n8n_avvia.sh            avvia, se non c'è già
 #                               bash n8n_avvia.sh --ricrea   rifà il contenitore (i dati restano nel volume)
 set -e
-IP="${N8N_IP:-192.168.1.10}"          # indirizzo LAN di Unraid
+IP="${N8N_IP:-$(ip route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}')}"          # indirizzo LAN di Unraid
 PORTA="${N8N_PORTA:-5678}"
 DATI="${N8N_DATI:-/mnt/cache/appdata/n8n}"
 NOME=n8n

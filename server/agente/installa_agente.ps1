@@ -1,9 +1,9 @@
-# Installa l'agente GPU di AlisAI su un PC di casa (es. quello di Giada con la RTX 3080).
+# Installa l'agente GPU di AlisAI su un PC di casa (un secondo PC con una buona scheda video).
 # L'agente presta la scheda video a AlisAI SOLO quando nessuno la sta usando (giochi, stream, render...).
 # Non dà a AlisAI nessun controllo sul PC: niente programmi, file, microfono o schermo.
 #
 # Esecuzione (PowerShell normale, non serve amministratore):
-#   powershell -ExecutionPolicy Bypass -File \\192.168.1.10\Docker\alisai\agente\installa_agente.ps1
+#   powershell -ExecutionPolicy Bypass -File \\<IP-del-server>\Docker\alisai\agente\installa_agente.ps1
 $ErrorActionPreference = "Stop"
 $src  = Split-Path -Parent $MyInvocation.MyCommand.Path
 $dest = Join-Path $env:LOCALAPPDATA "AlisAIAgente"
@@ -45,12 +45,13 @@ ollama pull qwen3:8b
 Write-Host "5/5  Avvio automatico..." -ForegroundColor Cyan
 Copy-Item (Join-Path $src "agente_gpu.py") $dest -Force
 if (-not (Test-Path (Join-Path $dest "agente.json"))) { Copy-Item (Join-Path $src "agente.json") $dest -Force }
-# niente avvio automatico: l'agente parte solo con la finestra "AlisAI - Giada" e si chiude con lei
+# niente avvio automatico: l'agente parte solo con la finestra "AlisAI - <Nome>" e si chiude con lei
 & $py -m pip install -q --user psutil
 Unregister-ScheduledTask -TaskName "AlisAI Agente GPU" -Confirm:$false -ErrorAction SilentlyContinue
 Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" | Where-Object { $_.CommandLine -like '*agente_gpu.py*' } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-$cmd = Join-Path (Split-Path $src -Parent) "avvio\AlisAI - Giada.cmd"
+$persona = Read-Host "Nome di chi usa questo PC, come nel file di avvio (AlisAI - Nome)"
+$cmd = Join-Path (Split-Path $src -Parent) "avvio\AlisAI - $persona.cmd"
 if (Test-Path $cmd) { Copy-Item $cmd ([Environment]::GetFolderPath("Desktop")) -Force }
 
-Write-Host "`nFatto. Apri «AlisAI - Giada» dal desktop: la 3080 viene prestata solo mentre AlisAI e' aperto." -ForegroundColor Green
+Write-Host "`nFatto. Apri «AlisAI - $persona» dal desktop: la scheda video viene prestata solo mentre AlisAI e' aperto." -ForegroundColor Green

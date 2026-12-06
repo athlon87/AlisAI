@@ -1,5 +1,5 @@
 # ============================================================
-#  AlisAI 1.7b - configurazione (versione per un solo PC)
+#  AlisAI 1.8b - configurazione (versione per un solo PC)
 #  Le scelte della procedura guidata stanno in dati\config_utente.yaml e hanno la precedenza su questo file.
 # ============================================================
 nome_utente: "Amico"

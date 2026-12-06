@@ -1,4 +1,4 @@
-ALISAI 1.7b  (b = beta)
+ALISAI 1.8b  (b = beta)
 =======================
 Sviluppata da DannyDanno - (c) 2026
 Un'assistente personale che gira sul TUO computer: i tuoi dati non escono dal PC.

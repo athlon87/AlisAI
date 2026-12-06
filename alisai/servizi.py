@@ -76,11 +76,12 @@ SERVIZI = {
         "nome": "Router MikroTik (solo lettura)", "icona": "🌐", "per_utente": False,
         "campi": {"url": ("Indirizzo del router, es. https://192.168.1.1", False), "utente": ("Utente creato apposta sul router", False),
                   "password": ("Password di quell'utente", True), "impronta": ("Impronta SHA-256 del certificato del router", False),
-                  "controlli": ("Cosa controllare: nome=indirizzo; …", False)},
+                  "controlli": ("Cosa controllare: nome=indirizzo; …", False),
+                  "iot_prefisso": ("Inizio degli indirizzi della rete IoT, se ne hai una separata (es. 192.168.50.)", False)},
         "aiuto": "Dà al bot Telegram il menu «Rete» (internet, carico, dispositivi, accessi falliti), solo per te e solo in lettura. "
                  "1) Sul router crea un utente in un gruppo senza scrittura né riavvio e attiva l'API web HTTPS solo per il server: i comandi sono in server/ROUTER_MIKROTIK.md. "
                  "2) La password la scrivi tu qui, mai in chat. 3) L'impronta la leggi sul router (/certificate print detail) e deve coincidere con quella del certificato. "
-                 "4) «Cosa controllare»: per esempio Stampante=192.168.20.150; AdGuard=192.168.1.53. Solo rete di casa.",
+                 "4) «Cosa controllare»: per esempio Stampante=192.168.1.50; DNS=192.168.1.3. Solo rete di casa.",
         "link": "",
     },
     "ifttt": {

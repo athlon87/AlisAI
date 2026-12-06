@@ -343,6 +343,37 @@ def _chiedi(core, system: str, testo: str) -> str:
     return out
 
 
+AUTO_MESSAGGI = 40          # compattazione automatica: oltre questi messaggi non ancora compattati...
+AUTO_TOKEN = 6000           # ...o oltre questi token stimati (riassunto + messaggi), si compatta da sola
+_auto_in_corso: set = set()
+
+
+def auto_compatta(core, pers: str | None = None) -> None:
+    """Dopo ogni risposta: se la conversazione corrente è diventata lunga la compatta in sottofondo (modello locale, niente esce)."""
+    if not core.cfg.get_path("conversazioni.auto_compatta", True) in (True, "true", "True", 1):
+        return
+    mem = core.memory
+    pers = persona(mem, pers)
+    cid = corrente(mem, pers)
+    if cid in _auto_in_corso:
+        return
+    st = stima_contesto(mem, pers, cid)
+    if not st.get("compattabile") or (st.get("messaggi", 0) <= AUTO_MESSAGGI and st.get("token", 0) <= AUTO_TOKEN):
+        return
+    _auto_in_corso.add(cid)
+
+    def _vai():
+        try:
+            r = compatta(core, pers, cid)
+            log.info("conversazione %s di %s compattata da sola: %d messaggi, %d token risparmiati", cid, pers, r["messaggi"], r["risparmiati"])
+        except Exception as e:  # noqa: BLE001
+            log.info("compattazione automatica saltata: %s", e)
+        finally:
+            _auto_in_corso.discard(cid)
+    import threading
+    threading.Thread(target=_vai, daemon=True, name="auto-compatta").start()
+
+
 def compatta(core, pers: str, cid: int) -> dict:
     mem = core.memory
     c = _conv(mem, pers, cid)

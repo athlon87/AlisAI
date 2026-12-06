@@ -1,6 +1,6 @@
-﻿# Costruisce il pacchetto Docker universale "AlisAI 1.7b" (per NAS Unraid/Synology, VM Linux, Docker Desktop) pronto da avviare con `docker compose up -d`.
-# Uso:  powershell -ExecutionPolicy Bypass -File server\costruisci_docker.ps1 [-Versione 1.7b]
-param([string]$Dest = "$env:TEMP\alisai_docker_$([guid]::NewGuid().ToString('N').Substring(0,8))\AlisAI-Docker", [string]$Zip = "$env:USERPROFILE\Desktop\AlisAI-1.7b-Docker.zip", [string]$Versione = "1.7b")
+﻿# Costruisce il pacchetto Docker universale "AlisAI 1.8b" (per NAS Unraid/Synology, VM Linux, Docker Desktop) pronto da avviare con `docker compose up -d`.
+# Uso:  powershell -ExecutionPolicy Bypass -File server\costruisci_docker.ps1 [-Versione 1.8b]
+param([string]$Dest = "$env:TEMP\alisai_docker_$([guid]::NewGuid().ToString('N').Substring(0,8))\AlisAI-Docker", [string]$Zip = "$env:USERPROFILE\Desktop\AlisAI-1.8b-Docker.zip", [string]$Versione = "1.8b")
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 $src = Split-Path -Parent $PSScriptRoot

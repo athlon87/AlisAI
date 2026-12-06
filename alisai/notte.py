@@ -109,6 +109,16 @@ def componi(core) -> dict:
         vecchie = reb.get("n_vecchie", 0)
         if vecchie > 20:
             righe.append(f"   🗂 In coda ci sono altre {vecchie} proposte vecchie (oltre 14 giorni): non servono per forza, le ignoro finché non le guardi")
+    sn = _leggi().get("sonno") or {}
+    if sn and time.time() - sn.get("t", 0) < RECENTE and (sn.get("studiate") or sn.get("casa")):
+        novita = True
+        if sn.get("studiate"):
+            righe.append(f"😴 Sonno: ho ripensato a {sn['studiate']} frasi di Discord e ho imparato {sn.get('n_imparate', len(sn.get('imparate') or []))} cose"
+                         + (f" ({sn['rimaste']} le studio domani)" if sn.get("rimaste") else ""))
+            for t in (sn.get("imparate") or [])[:4]:
+                righe.append(f"      • {t[:90]}")
+        if sn.get("casa"):
+            righe.append(f"🏠 Casa ieri: {sn['casa']}")
     wk = [x for x in wiki.elenco() if time.time() - x["agg"] < RECENTE]
     attesa = wiki.stato()["in_attesa"]
     if wk or attesa:
@@ -154,7 +164,7 @@ def invia(core, forza: bool = False) -> str:
         if c["rebrain_annulla"]:
             telegram._scrivi(cid, "↩ Imparate da sola stanotte: tocca quella che NON vuoi e torna come prima.", True,
                              reply_markup={"inline_keyboard": [[{"text": f"↩ {a['testo'][:38]}", "callback_data": f"reb:an:{a['id']}"}] for a in c["rebrain_annulla"]]})
-    _scrivi({"ultimo": datetime.now().strftime("%Y-%m-%d"), "testo": c["testo"], "t": time.time()})
+    _scrivi({**_leggi(), "ultimo": datetime.now().strftime("%Y-%m-%d"), "testo": c["testo"], "t": time.time()})   # unisce: non cancella il sonno già fatto stanotte
     return "Rapporto inviato su Telegram."
 
 
@@ -360,6 +370,7 @@ class Notte:
         while True:
             try:
                 time.sleep(60)
+                self._sonno()
                 if self.core.cfg.get_path("notte.telegram", True) not in (True, "true", "True", 1):
                     continue
                 m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", str(self.core.cfg.get_path("notte.rapporto_ora", "07:30")))
@@ -371,6 +382,45 @@ class Notte:
                     _scrivi({**_leggi(), "ultimo": f"{adesso:%Y-%m-%d}", "esito": esito})   # una sola volta al giorno
             except Exception:  # noqa: BLE001
                 log.debug("notte: rapporto", exc_info=True)
+
+
+    def _sonno(self):
+        """Studio notturno: le frasi di Discord messe da parte di giorno diventano ricordi, e il diario di casa del giorno diventa un riassunto."""
+        adesso = datetime.now()
+        if not (2 * 60 + 30 <= adesso.hour * 60 + adesso.minute < 6 * 60 + 30):
+            return
+        st = _leggi()
+        if st.get("sonno_ultimo") == f"{adesso:%Y-%m-%d}":
+            return
+        dc = getattr(self.core, "discord", None)
+        if dc is not None and getattr(dc, "_vc", None) is not None:   # qualcuno è ancora in stanza con lei: la V100 serve alle risposte
+            return
+        if occupata(self.core):   # palestra, rebrain o wiki stanno usando il modello: si riprova tra un minuto
+            return
+        from alisai import mente
+        esito = {}
+        try:
+            esito = mente.studia_coda(self.core, scadenza=time.time() + 40 * 60)
+        except Exception:  # noqa: BLE001
+            log.warning("sonno: studio non riuscito", exc_info=True)
+        casa = ""
+        try:
+            from alisai import sensi
+            se = sensi.get()
+            if se is not None:
+                ev = se.eventi(24, peso_min=2, massimo=200)
+                conta = {}
+                for e in ev:
+                    conta[e.get("tipo", "")] = conta.get(e.get("tipo", ""), 0) + 1
+                nomi = {"arrivo": "rientri", "uscita": "uscite", "auto": "auto", "cancello": "cancello", "robot": "robot", "frigo": "frigo", "rete": "rete",
+                        **{k: k for k in se.m["telecamere"]}}
+                casa = ", ".join(f"{nomi.get(k, k)} {v}" for k, v in conta.items() if k in nomi)
+                ab = se.abitudini()
+                if ab:
+                    casa += (" · " if casa else "") + "abitudini: " + "; ".join(ab[:3])
+        except Exception:  # noqa: BLE001
+            log.debug("sonno: diario di casa", exc_info=True)
+        _scrivi({**_leggi(), "sonno_ultimo": f"{adesso:%Y-%m-%d}", "sonno": {"t": time.time(), **(esito or {}), "n_imparate": len((esito or {}).get("imparate", [])), "imparate": (esito or {}).get("imparate", [])[:8], "casa": casa}})
 
 
 _N: Notte | None = None

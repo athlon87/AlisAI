@@ -5,10 +5,12 @@ set -e
 cd /app
 export DEBIAN_FRONTEND=noninteractive
 
-if ! command -v nmap >/dev/null 2>&1 || ! command -v catdoc >/dev/null 2>&1; then
-  echo "[alisai] installo gli strumenti di sistema (nmap, ping, catdoc)..."
-  apt-get update -qq
-  apt-get install -y -qq --no-install-recommends nmap iputils-ping util-linux procps catdoc >/dev/null
+# libopus0: senza, la voce su Discord non si sente e non si capisce (OpusNotLoaded). Il container la perde se e' ricreato
+if ! command -v nmap >/dev/null 2>&1 || ! command -v catdoc >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1 || ! ls /usr/lib/x86_64-linux-gnu/libopus.so.0 >/dev/null 2>&1; then
+  echo "[alisai] installo gli strumenti di sistema (nmap, ping, catdoc, curl, libopus0)..."
+  apt-get update -qq || true
+  apt-get install -y -qq --no-install-recommends nmap iputils-ping util-linux procps catdoc curl libopus0 >/dev/null \
+    || echo "[alisai] strumenti di sistema non installati (manca la rete?): parto lo stesso e riprovo al prossimo avvio"
 fi
 
 # le librerie si reinstallano solo se cambia il CONTENUTO dei requisiti (non la data: la pubblicazione la aggiorna sempre) e con «python -m pip»

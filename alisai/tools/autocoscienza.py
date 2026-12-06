@@ -51,10 +51,19 @@ def cosa_ho_imparato(giorni: int = 14) -> str:
     righe = mem._q("SELECT testo, tipo, fonte, creato FROM fatti WHERE attivo=1 AND creato>=? AND (chi='' OR chi=?) ORDER BY creato DESC LIMIT 15", (da, chi))
     s = mem.statistiche(chi)
     origine = {"utente": "me l'hai detto tu", "auto": "l'ho capito dai tuoi discorsi", "rebrain": "approvato da te dopo una mia proposta", "scuola": "imparato a scuola da un'altra IA"}
+    corr = ""
+    try:   # le correzioni ricevute: sono la parte più utile di quello che impara
+        from alisai import lezioni
+        lz = [v for v in lezioni._leggi() if float(v.get("quando", 0)) >= da]
+        if lz:
+            corr = (f"\nCorrezioni ricevute e tenute davanti per non ripetere l'errore: {len(lz)}. Le ultime:\n" +
+                    "\n".join(f"- {_fra(v['quando'])}: «{v['correzione'][:140]}»" for v in lz[-3:]))
+    except Exception:  # noqa: BLE001
+        pass
     if not righe:
-        return f"Negli ultimi {giorni} giorni non ho imparato niente di nuovo. In tutto ho {s['ricordi']} ricordi ({s['appresi_da_sola']} capiti da sola)."
+        return f"Negli ultimi {giorni} giorni non ho salvato ricordi nuovi. In tutto ho {s['ricordi']} ricordi ({s['appresi_da_sola']} capiti da sola)." + corr
     return (f"Ho {s['ricordi']} ricordi in tutto, di cui {s['appresi_da_sola']} capiti da sola. Di recente:\n" +
-            "\n".join(f"- {_fra(r['creato'])}: {r['testo'][:160]} ({origine.get(r['fonte'], r['fonte'])})" for r in righe))
+            "\n".join(f"- {_fra(r['creato'])}: {r['testo'][:160]} ({origine.get(r['fonte'], r['fonte'])})" for r in righe) + corr)
 
 
 @tool("Fa il punto su come sta Alisa adesso: schede e modelli pronti, memoria (quanti ricordi, note, routine, promemoria), proposte di miglioramento in attesa e problemi recenti. "

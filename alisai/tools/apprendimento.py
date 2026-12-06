@@ -102,7 +102,7 @@ def stato_impostazioni_alisa() -> str:
     if not app or not mem or not cfg:
         return "Contesto di AlisAI non disponibile."
     from alisai import modi, rebrain
-    chi = getattr(mem.tl, "persona", "") or cfg.get("nome_utente", "Tommaso")
+    chi = getattr(mem.tl, "persona", "") or cfg.get("nome_utente", "")
     m_attivo = modi.corrente(chi, cfg)
     fatti = mem._q("SELECT tipo, COUNT(*) n FROM fatti WHERE attivo=1 GROUP BY tipo")
     tot_fatti = sum(r["n"] for r in fatti)
@@ -156,7 +156,7 @@ def modifica_impostazioni_alisa(
     if not app or not cfg:
         return "Impossibile modificare le impostazioni in questo momento."
     from alisai import impostazioni, modelli, modi
-    chi = (getattr(mem.tl, "persona", "") if mem else "") or cfg.get("nome_utente", "Tommaso")
+    chi = (getattr(mem.tl, "persona", "") if mem else "") or cfg.get("nome_utente", "")
     cambiamenti = []
     valori_imp = {}
     valori_extra = {}
@@ -240,7 +240,7 @@ def gestisci_miei_ricordi(azione: str = "elenca", id_ricordo: int = 0, testo: st
     if not mem:
         return "Memoria non disponibile."
     az = (azione or "elenca").strip().lower()
-    chi = getattr(mem.tl, "persona", "") or (cfg.get("nome_utente", "Tommaso") if cfg else "Tommaso")
+    chi = getattr(mem.tl, "persona", "") or (cfg.get("nome_utente", "") if cfg else "")
 
     if az == "pulisci_loop":
         rows = mem._q("SELECT id, testo, tipo FROM fatti WHERE attivo=1")
@@ -304,7 +304,7 @@ def avvia_auto_miglioramento(azione: str = "stato") -> str:
     if not app:
         return "Rebrain non disponibile."
     from alisai import rebrain
-    chi = (getattr(mem.tl, "persona", "") if mem else "") or (cfg.get("nome_utente", "Tommaso") if cfg else "Tommaso")
+    chi = (getattr(mem.tl, "persona", "") if mem else "") or (cfg.get("nome_utente", "") if cfg else "")
     rb = rebrain.get(app)
     if (azione or "").strip().lower() in ("avvia", "start", "parti"):
         esito = rb.avvia(chi)

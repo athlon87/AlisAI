@@ -1,7 +1,7 @@
 ﻿# Costruisce il pacchetto portatile per macOS (Apple Silicon M1/M2/M3/M4 e Intel x86_64):
 #   powershell -ExecutionPolicy Bypass -File server\costruisci_mac.ps1
 # Produce C:\AlisAI\AlisAI-Mac-prova.zip (e opzionalmente sul Desktop).
-param([string]$Versione = "1.7b", [string]$Uscita = "")
+param([string]$Versione = "1.8b", [string]$Uscita = "")
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 $src = Split-Path -Parent $PSScriptRoot
@@ -85,7 +85,7 @@ if [ ! -d ".venv" ]; then
   echo "  Preparo l'ambiente Python per `$ARCH (solo la prima volta, qualche minuto)..."
   python3 -m venv .venv || { echo "  ! Non riesco a creare l'ambiente"; read -p "  Invio per chiudere" _; exit 1; }
   ./.venv/bin/python -m pip install --upgrade pip >/dev/null
-  ./.venv/bin/python -m pip install --prefer-binary -r requirements-mac.txt || { echo "  ! Installazione dipendenze fallita: manda la schermata a Tommy"; read -p "  Invio per chiudere" _; exit 1; }
+  ./.venv/bin/python -m pip install --prefer-binary -r requirements-mac.txt || { echo "  ! Installazione dipendenze fallita: manda la schermata all'autore"; read -p "  Invio per chiudere" _; exit 1; }
 fi
 
 # 3) Ollama (nativo: usa Metal su Apple Silicon M1/M2/M3/M4 o CPU/GPU su Intel)

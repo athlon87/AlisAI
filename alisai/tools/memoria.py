@@ -1,6 +1,7 @@
 """Strumenti di memoria: fatti, note, promemoria, timer."""
 from __future__ import annotations
 
+import re
 import time
 from datetime import datetime, timedelta
 
@@ -13,8 +14,9 @@ def _mem():
 
 @tool("Memorizza in modo permanente un'informazione sull'utente o una sua preferenza "
       "(es. 'il suo colore preferito è il blu', 'lavora come sviluppatore'). Usalo ogni volta che "
-      "l'utente ti dice qualcosa di sé che vale la pena ricordare.",
-      fatto="Il fatto, in terza persona",
+      "l'utente ti dice qualcosa di sé che vale la pena ricordare, e ogni volta che ti corregge o ti dice come vuole che ti comporti "
+      "(allora tipo «regola», scritta breve e in prima persona: «Quando mi chiede il meteo, dico anche se serve l'ombrello»).",
+      fatto="Il fatto in terza persona, oppure la regola in prima persona",
       tipo="profilo (chi è), persona (qualcuno che conosce), preferenza, regola (come vuole che ti comporti), obiettivo, fatto (altro). Vuoto = lo capisco io")
 def ricorda(fatto: str, tipo: str = "") -> str:
     app = REGISTRY.context.get("app")
@@ -41,6 +43,21 @@ def controlla_scrittura(fatto: str, tipo: str = "") -> tuple[bool, str]:
     return guardia.puo_salvare(fatto, tipo, chi, cfg.get("nome_utente", "") if cfg else "", (cfg.get("famiglia", []) if cfg else []) or [], senza)
 
 
+RX_REGOLA_CHIESTA = re.compile(r"(?i)\b(ricorda\w*|memorizza\w*|salva\w*|segna(?:telo|lo)?|tieni(?:lo)? a mente|regola|d['’]ora in poi|da (?:adesso|ora) in poi|"
+                               r"la prossima volta|ogni volta che|quando ti (?:chiedo|dico|parlo)|(?:non )?voglio che|vorrei che|mai più)\b")
+
+
+def _regola_chiesta() -> bool:
+    """Il proprietario, nel messaggio a cui sta rispondendo adesso, ha chiesto a parole di ricordare o di comportarsi in un certo modo?
+    Conta solo ciò che ha scritto lui e solo se è breve: un documento incollato non è una richiesta."""
+    brain = getattr(REGISTRY.context.get("app"), "brain", None)
+    try:
+        q = str(getattr(brain._tl, "q", "") or "")
+        return bool(brain._e_proprietario() and 0 < len(q) <= 600 and RX_REGOLA_CHIESTA.search(q))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def salva_con_guardia(fatto: str, tipo: str = "", fonte: str = "utente"):
     """Salva se la guardia lo permette. Ritorna l'id del ricordo, oppure una frase (str) se rifiutato / se la regola attende la conferma."""
     from alisai.memory import classifica
@@ -50,7 +67,9 @@ def salva_con_guardia(fatto: str, tipo: str = "", fonte: str = "utente"):
     mem = _mem()
     chi, _pro = _chi_richiede()
     tp = (tipo or "").strip().lower() or classifica(fatto)
-    if tp == "regola":   # una regola entra nel prompt di ogni richiesta e cambia come si comporta: la conferma deve essere esplicita (il «sì» del proprietario nel messaggio dopo)
+    if tp == "regola" and fonte == "utente" and _regola_chiesta():   # l'ha chiesta il proprietario a parole («ricordalo come regola», «d'ora in poi…»): quella È la conferma
+        return mem.add_fact(fatto, tipo="regola", fonte=fonte, chi=chi)
+    if tp == "regola":   # una regola che decide di salvare lei entra nel prompt di ogni richiesta e cambia come si comporta: serve il «sì» del proprietario nel messaggio dopo
         mem.regola_attesa = {"testo": fatto.strip(), "tipo": "regola", "chi": chi, "fonte": fonte, "t": time.time()}
         return ("Questa è una regola: da adesso cambierebbe il mio modo di rispondere sempre. Non l'ho ancora salvata. "
                 f"Il testo sarebbe: «{fatto.strip()}». Se la vuoi davvero, dimmi «sì, salvala».")
@@ -139,6 +158,8 @@ def _chi_richiede() -> tuple[str, bool]:
     app = REGISTRY.context.get("app")
     c = getattr(getattr(app, "tl", None), "client", None)
     chi = (getattr(c, "user", "") or "").strip()
+    if not c:   # nessun client (es. un Echo): vale chi ha fatto la richiesta al cervello
+        chi = (getattr(getattr(getattr(app, "brain", None), "_tl", None), "chi", "") or "").strip()
     nome = (REGISTRY.context["cfg"].get("nome_utente", "") or "").strip()
     return chi, chi == "" or chi.lower() == nome.lower()
 

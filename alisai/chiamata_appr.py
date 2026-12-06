@@ -118,7 +118,7 @@ RX_PARAMETRI = (
 )
 PARAMETRI = {"chiamata.risposte": ("breve", "normale")}   # whitelist: SOLO parametri innocui (mai permessi, strumenti, cloud, privacy, chiavi)
 RX_SERVIZIO = re.compile(r"(?i)\b(?:che\s+cosa\s+ti\s+serve|di\s+cosa\s+hai\s+bisogno|se\s+hai\s+bisogno|basta\s+chiedere|sono\s+qui\s+per|sono\s+a\s+tua\s+disposizione|come\s+posso\s+(?:aiutarti|esserti\s+utile)|in\s+cosa\s+posso)\b")
-RX_PRIVATO = re.compile(r"(?i)\b(?:disk\d*|parity|array|unraid|server|docker|smart|crc|sata|ssh|server|nas|raid|rebuild|hdd|ssd|porta\s+\d+|ip|dns|token|chiave|password|api)\b|\b(?:\d{1,3}\.){3}\d{1,3}\b|[A-Za-z]:\\\|/(?:mnt|etc|home|var|usr)/")
+RX_PRIVATO = re.compile(r"(?i)\b(?:disk\d*|parity|array|unraid|docker|smart|crc|sata|ssh|server|nas|raid|rebuild|hdd|ssd|porta\s+\d+|ip|dns|token|chiave|password|api)\b|\b(?:\d{1,3}\.){3}\d{1,3}\b|[A-Za-z]:\\\|/(?:mnt|etc|home|var|usr)/")
 
 
 RX_VAGA = re.compile(r"(?i)\b(?:frasi\s+brevi\s+e\s+precise|evita\s+di\s+ripetere|risponde\s+meglio|sii\s+(?:più\s+)?\w+|più\s+(?:chiara|precisa|naturale)|senza\s+spiegare\s+dettagli\s+inutili|in\s+modo\s+(?:chiaro|naturale|migliore))\b")
@@ -174,7 +174,7 @@ def togli_servizio(cfg, testo: str, n: int = 0) -> str:
 
 
 # nomi di componenti e servizi INTERNI della casa: in un posto solo (si aggiungono i propri con `chiamata.componenti_privati`, separati da virgola)
-COMPONENTI_INTERNI = ("Hermes", "Ollama", "Unraid", "Server", "Immich", "Jellyfin", "n8n", "Home Assistant", "HomeAssistant", "Docker", "Portainer", "Tailscale", "WireGuard",
+COMPONENTI_INTERNI = ("Hermes", "Ollama", "Unraid", "Immich", "Jellyfin", "n8n", "Home Assistant", "HomeAssistant", "Docker", "Portainer", "Tailscale", "WireGuard",
                       "Pi-hole", "Tado", "Shelly", "Elgato", "Syncthing", "Kokoro", "Whisper")
 RX_SEGRETO = re.compile(r"(?i)\b(?:token|chiav[ei]\s+(?:api|segreta|privata)|password|credenzial\w+|segreto|api[\s_-]?key)\b")
 RX_PERCORSO = re.compile(r"(?:[A-Za-z]:\\[^\s,;)\"']*|(?<![\w.])/(?:opt|mnt|etc|home|var|usr|root|srv|data|tmp|boot|app|config)(?:/[^\s,;)\"']*)*|~/[^\s,;)\"']*)")
@@ -196,7 +196,7 @@ def oscura_uscita(cfg, testo: str, nomi: list[str] | None = None, n: int = 0) ->
     («un percorso interno», «un servizio di casa»…). Solo i nomi DICHIARATI (nome_utente, soprannomi, famiglia): mai parole qualunque. Se non resta niente, una domanda guida."""
     from alisai import chiamata as _ch
     persone = _ch.nomi_utente(cfg) + [str(x) for x in (cfg.get("famiglia", []) or []) if x] + [str(x) for x in (nomi or []) if x]
-    extra = [x for x in re.split(r"[;,]", str(cfg.get_path("chiamata.componenti_privati", "") or "")) if x.strip()]
+    extra = [x for x in re.split(r"[;,]", str(cfg.get_path("chiamata.componenti_privati", "") or "")) if x.strip()] + [x for x in [str(cfg.get_path("server.nome", "") or "").strip()] if x]   # anche il nome che hai dato al server
     rx_pers = _rx_parole(persone)
     rx_comp = _rx_parole(list(COMPONENTI_INTERNI) + extra)
     out, cambiate = [], 0

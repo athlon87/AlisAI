@@ -21,11 +21,11 @@ def _bello(percorso: str) -> str:
     return percorso.replace("/archivio/", "")
 
 
-@tool("Cerca nei documenti di casa (PDF, Word, testi, ebook, fogli: cartelle TOMMY e documenti di Giada sul "
+@tool("Cerca nei documenti di casa (PDF, Word, testi, ebook, fogli: le cartelle indicizzate sul "
       "server) e negli appunti memorizzati. Trova per SIGNIFICATO, non solo per parole: usalo per domande su "
       "contratti, bollette, fatture, garanzie, manuali, ricette, corsi, documenti personali, 'dove avevo scritto…'. "
       "Cita sempre il file da cui prendi le informazioni.",
-      domanda="Cosa cercare, in linguaggio naturale", cartella="Filtra per parte del percorso, es. 'GIADA' (vuoto = tutto)")
+      domanda="Cosa cercare, in linguaggio naturale", cartella="Filtra per parte del percorso, es. 'Lavoro' (vuoto = tutto)")
 def cerca_documenti(domanda: str, cartella: str = "") -> str:
     hits = _arch().cerca(domanda, k=6, filtro=cartella)
     if not hits:
@@ -110,7 +110,7 @@ def invia_file(percorso: str, originale: bool = False) -> str:
 
 @tool("Salva nel NAS i file che l'utente ti ha appena mandato (foto o documenti nella chat), nella cartella che indica. "
       "Non sovrascrive mai niente e non cancella. Usalo se l'utente dice dove metterli e il sistema non l'ha già fatto da solo.",
-      cartella="Cartella di destinazione: un nome (es. 'Documenti Giada') o un percorso (es. 'TOMMY/Documenti/Lavoro')")
+      cartella="Cartella di destinazione: un nome (es. 'Documenti') o un percorso (es. 'Documenti/Lavoro')")
 def salva_allegato(cartella: str) -> str:
     from alisai import filenas
     nas = _nas()

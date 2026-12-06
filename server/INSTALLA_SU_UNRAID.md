@@ -1,4 +1,4 @@
-# AlisAI sul server Unraid «Server»
+# AlisAI sul server Unraid
 
 Copia i file sul server, per esempio in `/mnt/user/Docker/alisai/`. Dal PC li vedi in `\\192.168.1.10\Docker\alisai`.
 Per aggiornarli dopo una modifica esegui `server\pubblica.ps1`, poi riavvia il container.
@@ -38,7 +38,7 @@ Premi **Apply**. Il **primo avvio richiede 5-10 minuti**, perché scarica circa 
    ```
    tailscale serve --bg 8765
    ```
-3. Sul telefono, con Tailscale attivo, apri `https://server.<nome-della-tua-tailnet>.ts.net`.
+3. Sul telefono, con Tailscale attivo, apri `https://<nome-del-server>.<nome-della-tua-tailnet>.ts.net`.
 4. Inserisci il token: è nel file `\\192.168.1.10\Docker\alisai\dati\token.txt`, lo stesso salvato in `C:\AlisAI\.env`.
 5. Dal menu del browser scegli **Aggiungi a schermata Home**: AlisAI diventa un'app.
 

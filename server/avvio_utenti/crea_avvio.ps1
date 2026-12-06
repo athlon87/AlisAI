@@ -1,17 +1,22 @@
 # Crea i file "AlisAI - <Nome>.cmd": con un doppio clic aprono AlisAI in una finestra tutta sua (Edge in modalità app),
 # già collegata al server e con il microfono abilitato anche sulla rete di casa.
-param([string]$Server = "http://192.168.1.10:8765", [string[]]$Persone = @("Tommaso", "Giada"), [string]$Uscita = $PSScriptRoot)
+param([string]$Server = "", [string[]]$Persone = @(), [string]$Uscita = $PSScriptRoot)
+. (Join-Path $PSScriptRoot "..\_locale.ps1")   # valori di questa installazione: server\locale.ps1
+if (-not $Server) { $Server = "http://$($AlisaiServer):8765" }
+if (-not $Persone) { $Persone = @($AlisaiPersone) }
+if (-not $Persone) { throw "Indica le persone: -Persone Nome1,Nome2 (la prima e' il proprietario) oppure AlisaiPersone in server\locale.ps1." }
+$proprietario = $Persone[0]
 $token = (Get-Content (Join-Path $PSScriptRoot "..\..\dati\token.txt") -Raw -ErrorAction SilentlyContinue)
-if (-not $token) { $token = (Get-Content "\\192.168.1.10\Docker\alisai\dati\token.txt" -Raw) }
+if (-not $token) { $token = (Get-Content "\\$AlisaiServer\Docker\alisai\dati\token.txt" -Raw) }
 $token = $token.Trim()
-# token riservato del terminale: solo nel file di Tommaso
-$admin = (Get-Content "\\192.168.1.10\Docker\alisai\dati\token_admin.txt" -Raw -ErrorAction SilentlyContinue)
+# token riservato del terminale: solo nel file del proprietario (la prima persona)
+$admin = (Get-Content "\\$AlisaiServer\Docker\alisai\dati\token_admin.txt" -Raw -ErrorAction SilentlyContinue)
 $predef = try { (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice").ProgId } catch { "" }   # il file principale usa il browser predefinito di Windows
 foreach ($p in $Persone) {
-    $extra = if ($p -eq "Tommaso" -and $admin) { "&admin=$($admin.Trim())" } else { "" }
-    # sul PC di Tommaso il file avvia anche il client in background (presta la 4070 Ti; una sola copia per volta)
+    $extra = if ($p -eq $proprietario -and $admin) { "&admin=$($admin.Trim())" } else { "" }
+    # sul PC del proprietario il file avvia anche il client in background (presta la scheda video; una sola copia per volta)
     # il programma che presta la GPU parte con la finestra e si chiude quando la finestra si chiude
-    $bg = if ($p -eq "Tommaso") { "if exist C:\AlisAI\.venv\Scripts\pythonw.exe start `"`" /D C:\AlisAI C:\AlisAI\.venv\Scripts\pythonw.exe -m alisai --sfondo --legato Tommaso`r`n" }
+    $bg = if ($p -eq $proprietario) { "if exist C:\AlisAI\.venv\Scripts\pythonw.exe start `"`" /D C:\AlisAI C:\AlisAI\.venv\Scripts\pythonw.exe -m alisai --sfondo --legato $p`r`n" }
           else { "for /f `"delims=`" %%P in ('py -3.12 -c `"import sys,os;print(os.path.join(os.path.dirname(sys.executable),'pythonw.exe'))`"') do if exist `"%LOCALAPPDATA%\AlisAIAgente\agente_gpu.py`" start `"`" `"%%P`" `"%LOCALAPPDATA%\AlisAIAgente\agente_gpu.py`" --legato $p`r`n" }
     $cmd = @"
 @echo off

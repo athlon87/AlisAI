@@ -27,12 +27,15 @@ def esponibili(registry) -> list:
     return [t for t in sorted(registry.tools.values(), key=lambda t: t.name) if not t.source.startswith("mcp:")]
 
 
+RISERVATI_CASA = {"casa_cosa_succede", "dove_si_trova", "guarda_telecamera", "parla_in_casa"}   # diario, posizioni, telecamere e casse: a un client esterno solo se scelti a mano
+
+
 def scelti(registry, cfg: dict | None = None) -> list:
     """Quelli effettivamente offerti: l'elenco scelto, o (se non è stato scelto niente) i gruppi di base senza strumenti pericolosi."""
     s = (cfg or mcp_cfg.leggi())["server"]
     tutti = esponibili(registry)
     if s.get("strumenti") is None:
-        scelta = [t for t in tutti if _modulo(t) in mcp_cfg.GRUPPI_BASE and not t.dangerous]
+        scelta = [t for t in tutti if _modulo(t) in mcp_cfg.GRUPPI_BASE and not t.dangerous and t.name not in RISERVATI_CASA]
     else:
         nomi = set(s["strumenti"]); scelta = [t for t in tutti if t.name in nomi]
     return scelta if s.get("pericolosi") else [t for t in scelta if not t.dangerous]
@@ -67,7 +70,7 @@ def gestisci(msg: dict, registry) -> dict | None:
     if m == "initialize":
         v = p.get("protocolVersion") if p.get("protocolVersion") in VERSIONI else VERSIONI[0]
         return {"jsonrpc": "2.0", "id": i, "result": {"protocolVersion": v, "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": "AlisAI", "version": "1.7b"},
+                "serverInfo": {"name": "AlisAI", "version": "1.8b"},
                 "instructions": "Questi sono gli strumenti dell'assistente domestica AlisAI (casa, rete, Toolkit IT, note…). Chiama tools/list per l'elenco."}}
     if m == "ping":
         return {"jsonrpc": "2.0", "id": i, "result": {}}

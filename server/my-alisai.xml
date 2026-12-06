@@ -22,7 +22,7 @@
   <Requires>Nvidia Driver plugin</Requires>
   <Config Name="Codice" Target="/app" Default="/mnt/cache/alisai_ssd/app/" Mode="rw" Description="Codice e configurazione di AlisAI (SSD)" Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/alisai_ssd/app/</Config>
   <Config Name="Dati" Target="/app/dati" Default="/mnt/cache/alisai_ssd/dati/" Mode="rw" Description="Memoria, archivio, token e voce clonata (SSD)" Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/alisai_ssd/dati/</Config>
-  <Config Name="Archivio documenti" Target="/archivio/Tom" Default="/mnt/user/Documenti/" Mode="ro" Description="Cartelle lette dal secondo cervello e dall'indice dei file (sola lettura)" Type="Path" Display="always" Required="false" Mask="false">/mnt/user/Documenti/</Config>
+  <Config Name="Archivio documenti" Target="/archivio/Documenti" Default="/mnt/user/Documenti/" Mode="ro" Description="Cartelle lette dal secondo cervello e dall'indice dei file (sola lettura)" Type="Path" Display="always" Required="false" Mask="false">/mnt/user/Documenti/</Config>
   <Config Name="NVIDIA_VISIBLE_DEVICES" Target="NVIDIA_VISIBLE_DEVICES" Default="all" Mode="" Description="GPU per Whisper (1050 Ti)" Type="Variable" Display="always" Required="false" Mask="false">all</Config>
   <Config Name="NVIDIA_DRIVER_CAPABILITIES" Target="NVIDIA_DRIVER_CAPABILITIES" Default="all" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">all</Config>
   <Config Name="TZ" Target="TZ" Default="Europe/Rome" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Rome</Config>

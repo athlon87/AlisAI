@@ -30,7 +30,7 @@ FILTRI = {"standard": "Standard (toglie i tic da assistente robotico)", "parlato
 RAGIONA = {"auto": "Quando serve", "sempre": "Sempre", "mai": "Mai"}
 
 # campi di un profilo: nome, icona, desc, istruzioni, modello (elenco in ordine di preferenza: il primo installato sul PC vince),
-# unita ("pc" = prima il PC), ragiona, temperatura (None = quella di Impostazioni → Modelli), gruppi_si (sempre a portata), gruppi_no, filtro
+# unita ("pc" = prima il PC, "server" = prima la scheda grande del server, il PC solo di riserva), ragiona, temperatura (None = quella di Impostazioni → Modelli), gruppi_si (sempre a portata), gruppi_no, filtro
 DEFAULTS: dict[str, dict] = {
     "assistente": {
         "nome": "Assistente", "icona": "✨", "desc": "Il solito: equilibrato, usa lo stile di sempre.",
@@ -39,7 +39,7 @@ DEFAULTS: dict[str, dict] = {
         "nome": "Programmatore", "icona": "💻", "desc": "Codice e risposte tecniche: niente chiacchiere, blocchi di codice, ragiona a fondo.",
         "istruzioni": ("MODO PROGRAMMATORE. Lavori come un collega sviluppatore, non come un'assistente vocale.\n"
                        "- Vai dritto al punto: niente saluti, niente battute, niente frasi di cortesia all'inizio o alla fine.\n"
-                       "- Quando l'utente indica una cartella, un file o del codice sul PC (es. C:\\AlisAI), usa SUBITO `analizza_progetto_pc`, `elenca_cartella_pc`, `leggi_file_pc` o `cerca_nel_codice_pc` per leggere i file reali sul disco: non dire MAI che non sai cosa contiene la cartella e non chiedere all'utente di incollarti i file.\n"
+                       "- Quando l'utente indica una cartella, un file o del codice sul PC, usa SUBITO `analizza_progetto_pc`, `elenca_cartella_pc`, `leggi_file_pc` o `cerca_nel_codice_pc` per leggere i file reali sul disco: non dire MAI che non sai cosa contiene la cartella e non chiedere all'utente di incollarti i file.\n"
                        "- Il codice sta SEMPRE in blocchi ``` con il linguaggio indicato; dai codice completo e funzionante, non frammenti vaghi.\n"
                        "- Usa markdown, titoli e elenchi quando aiutano la lettura (qui sono ammessi). Spiega solo ciò che serve: il perché di una scelta, un rischio, un'alternativa.\n"
                        "- Spiegazioni in italiano; nomi di variabili, funzioni, commenti nel codice e comandi in inglese, come nei progetti veri.\n"
@@ -140,7 +140,7 @@ def _pulisci(p: dict, base: dict | None = None) -> dict:
     out["desc"] = (out["desc"] or "").strip()[:160]
     out["istruzioni"] = (out["istruzioni"] or "").strip()[:3000]
     out["modello"] = [str(m).strip()[:80] for m in out["modello"] if str(m).strip()][:4]
-    out["unita"] = out["unita"] if out["unita"] in ("", "pc") else ""
+    out["unita"] = out["unita"] if out["unita"] in ("", "pc", "server") else ""
     out["ragiona"] = out["ragiona"] if out["ragiona"] in RAGIONA else "auto"
     t = out["temperatura"]
     out["temperatura"] = None if t is None else max(0.0, min(1.5, float(t)))
@@ -455,3 +455,109 @@ def comando(core, chi: str, arg: str) -> str:
     if p.get("modello") and getattr(core, "pc_client", None) and core.pc_client() is None:
         extra = " (il PC non è acceso: uso il modello disponibile)"
     return f"Modo {p['icona']} {p['nome']} attivo. {p['desc']}{extra}"
+
+
+# ---------------------------------------------------------------- scelta automatica del modo (impostazione `modi.auto`)
+CASA_AUTO = re.compile(r"(?i)\b(?:luc[ei]|lampad\w*|striscia|led|cucina|salotto|soggiorno|camera|bagno|termostat\w*|riscaldament\w*|condizionator\w*|clima\w*|"
+                       r"tapparell\w*|aspirapolvere|robot|tv|televisor\w*|la presa|le prese|scena|elgato|hue|philips|ventilator\w*|caldaia|cancell(?:o|etto|ino)|citofon\w*)\b")
+AZIONE_CASA = re.compile(r"(?i)\b(?:accend\w*|spegn\w*|speng\w*|spengi|impost\w*|metti|alz\w*|abbass\w*|apri|chiudi|regol\w*|avvia|ferma|pulisci|aument\w*|diminu\w*|com'è|quant\w+ grad\w*)\b")
+STUDIO_AUTO = re.compile(r"(?i)(?:^\W*perch[ée]\b|\b(?:spiegami|come funziona|che differenza|differenza tra|confronta|approfondisci|ricerca|fonti|storia d[ei]|cos'è|che cos'è|"
+                         r"analizza|riassumi|studia|insegnami|teoria|dimostra|calcola)\b)")
+CODICE_AUTO = re.compile(r"(?i)```|\bdef \w+\(|\bfunction\s*\w*\(|\bclass \w+[:({]|\bimport \w+|=>|#include|Traceback \(most recent|\bSyntaxError\b|"
+                         r"\b(?:python|javascript|typescript|bash|powershell|regex|sql|json|yaml|dockerfile)\b.{0,60}\b(?:scriv|corregg|sistem|errore|funzion|script|codice)|"
+                         r"\b(?:scriv\w*|corregg\w*|sistem\w*)\b.{0,40}\b(?:script|codice|funzione|programma|regex|query)\b")
+AGENDA_AUTO = re.compile(r"(?i)\b(?:promemoria|ricordami|appuntament\w*|agenda|calendari\w*|mail|e-?mail|posta|scadenz\w*|riunion\w*|organizza|domani alle|"
+                         r"alle \d{1,2}(?::\d{2})?|sveglia|impegn\w*)\b")
+CHIACCHIERA_AUTO = re.compile(r"(?i)\b(?:come stai|come va|ti piace|che ne pensi|raccontami|barzellett\w*|battuta|ridere|scherz\w*|annoi\w*|triste|stanc\w*|"
+                              r"ti voglio bene|sei (?:brava|bella|simpatica|stupida|inutile)|chiacchier\w*|buonanotte|buongiorno|ciao)\b")
+VOCE_KIND = {"xiaozhi", "esp32", "satellite"}
+SERIO_AUTO = re.compile(r"(?i)\b(?:(?:è|e') mort[oa]|(?:sono|siamo) in lutto|funerale|in ospedale|pronto soccorso|tumore|ho avuto un incidente|(?:sto|stiamo) male|"
+                        r"mi ha lasciat[oa]|ci siamo lasciati|sono stat[oa] licenziat[oa]|(?:c'è|ce) un incendio|sono depress[oa]|attacchi? di panico|mi sento sol[oa])\b")
+NOTA_SERIA = ("\nADESSO il tono è serio: la persona sta parlando di qualcosa che pesa. Niente battute, niente sarcasmo, niente frecciatine: calda, presente, concreta, poche frasi. Il carattere torna dopo, non ora.")
+
+
+def auto_attivo(cfg) -> bool:
+    try:
+        return cfg.get_path("modi.auto", True) in (True, "true", "True", 1)   # predefinito acceso, come impostazioni.PREDEFINITI
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def parola_di_casa(t: str) -> bool:
+    """La frase contiene uno dei nomi che QUESTA casa dà alle sue cose (dati/casa_sensi.json → «parole»)?"""
+    try:
+        from alisai import sensi
+        se = sensi.get()
+        return bool(se is not None and se.rx_parole is not None and se.rx_parole.search((t or "").lower()))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def scegli_auto(base: dict, testo: str, canale: str = "", vocale: bool = False, ora: int | None = None, cfg=None) -> tuple[dict, str]:
+    """Il modo adatto a QUESTA frase, partendo da quello scelto dalla persona (base). Mai un modello diverso da quello già caricato:
+    cambia solo istruzioni, ragionamento, temperatura, strumenti a portata e filtro. Restituisce (modo, motivo)."""
+    t = (testo or "").strip()
+    bid = base.get("id", PREDEFINITO)
+    if bid in ("dialogo_ia",) or base.get("senza_strumenti"):
+        return base, ""
+    tutti_m = tutti()
+    canale = (canale or "").lower()
+    a_voce = vocale or canale in VOCE_KIND
+    if ora is None:
+        ora = time.localtime().tm_hour
+    scelto, motivo = None, ""
+    if bid not in (PREDEFINITO, "discord") and canale != "discord":   # un modo scelto a mano si rispetta: al massimo il tono serio
+        if not SERIO_AUTO.search(t):
+            return base, ""
+        m = dict(base)
+        m["istruzioni"] = NOTA_SERIA.strip() + "\n" + (m.get("istruzioni") or "")
+        m["temperatura"] = min(float(m.get("temperatura") or 0.5), 0.5)
+        m["auto_da"] = bid
+        return m, "argomento serio"
+    scrive_codice = bool(CODICE_AUTO.search(t) or re.search(r"(?i)\b(?:scriv\w*|script|codice|yaml|automazion\w*|file)\b", t)) and not a_voce
+    casa = bool((CASA_AUTO.search(t) or parola_di_casa(t)) and AZIONE_CASA.search(t)) and not scrive_codice and len(t.split()) <= 16   # un comando è breve; «scrivimi un'automazione yaml…» è codice
+    if bid == "discord" or canale == "discord":
+        # su Discord resta lei col suo carattere da compagnia (istruzioni, strumenti, filtro): per il codice scritto cambia solo il ragionamento
+        if not a_voce and CODICE_AUTO.search(t):
+            m = dict(base)
+            m["ragiona"], m["filtro"], m["auto_da"] = "sempre", "codice", bid
+            return m, "codice scritto su Discord"
+        if not SERIO_AUTO.search(t):
+            return base, ""
+    elif AGENDA_AUTO.search(t) and re.search(r"(?i)\b(?:ricordami|promemoria|appuntament\w*|agenda|calendari\w*|sveglia)\b", t):
+        scelto, motivo = "segretaria", "agenda e promemoria"
+    elif casa:
+        scelto, motivo = "casa", "comando di casa"
+    elif CODICE_AUTO.search(t) and not a_voce:
+        scelto, motivo = "programmatore", "codice o domanda tecnica"
+    elif AGENDA_AUTO.search(t):
+        scelto, motivo = "segretaria", "agenda e promemoria"
+    elif a_voce:
+        scelto, motivo = ("umana", "chiacchiera a voce") if CHIACCHIERA_AUTO.search(t) else ("voce", "risposta a voce")
+    elif STUDIO_AUTO.search(t) and len(t) > 40:
+        scelto, motivo = "studio", "domanda da approfondire"
+    elif CHIACCHIERA_AUTO.search(t) and len(t) < 160:
+        scelto, motivo = "umana", "chiacchiera"
+    elif (ora >= 23 or ora < 7) and len(t) < 80 and bid == PREDEFINITO:
+        scelto, motivo = "notte", "è notte"
+    serio = bool(SERIO_AUTO.search(t))
+    if not scelto or scelto not in tutti_m:
+        scelto = bid
+    if scelto == bid and not serio:
+        return base, ""
+    m = dict(tutti_m.get(scelto) or base)
+    if scelto == bid:
+        m = dict(base)
+    if serio:
+        m["istruzioni"] = NOTA_SERIA.strip() + "\n" + (m.get("istruzioni") or "")   # in testa: a voce il blocco del modo viene tagliato in fondo
+        if m.get("nome") and "serio" not in m["nome"]:
+            m["nome"] = m["nome"] + " (tono serio)"
+        m["temperatura"] = min(float(m.get("temperatura") or 0.5), 0.5)
+        motivo = (motivo + ", " if motivo else "") + "argomento serio"
+    if not (cfg is not None and cfg.get_path("modi.auto_modello", False) in (True, "true", "True", 1)):
+        m["modello"], m["unita"] = list(base.get("modello") or []), base.get("unita", "")   # lo stesso modello del modo di partenza: cambiarlo vorrebbe dire ricaricare la scheda (secondi persi)
+    if a_voce:
+        m["ragiona"] = "mai"   # a voce non si pensa: si risponde
+        m["filtro"] = "parlato"
+    m["auto_da"] = bid
+    return m, motivo

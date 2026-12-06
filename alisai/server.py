@@ -47,7 +47,7 @@ def get_token() -> str:
 
 
 def get_admin_token() -> str:
-    """Token riservato al proprietario (Tommaso): serve solo per il terminale. Il token normale non basta."""
+    """Token riservato al proprietario: serve solo per il terminale. Il token normale non basta."""
     tok = os.environ.get("ALISAI_ADMIN_TOKEN", "").strip()
     if tok:
         return tok
@@ -219,11 +219,31 @@ async def camera(entity_id: str, token: str = "", live: int = 0):
         return JSONResponse({"errore": "non autorizzato"}, 401)
     url, h = _ha()
     if live:
-        r = requests.get(f"{url}/api/camera_proxy_stream/{entity_id}", headers=h, stream=True, timeout=15)
-        return StreamingResponse(r.iter_content(64 * 1024), media_type=r.headers.get("content-type", "multipart/x-mixed-replace"))
+        r = await asyncio.to_thread(requests.get, f"{url}/api/camera_proxy_stream/{entity_id}", headers=h, stream=True, timeout=(8, 40))
+
+        def _flusso():   # se la telecamera si ferma o la pagina si chiude, il video finisce in silenzio (prima: «TimeoutError: timed out» nei log)
+            try:
+                yield from r.iter_content(64 * 1024)
+            except (requests.RequestException, OSError):
+                pass
+            finally:
+                r.close()
+        return StreamingResponse(_flusso(), media_type=r.headers.get("content-type", "multipart/x-mixed-replace"))
     r = await asyncio.to_thread(requests.get, f"{url}/api/camera_proxy/{entity_id}", headers=h, timeout=15)
     return Response(r.content, media_type=r.headers.get("content-type", "image/jpeg"), status_code=r.status_code,
                     headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/voce_casse/{vid}.wav")
+async def voce_casse(vid: str):
+    import time
+    from fastapi.responses import Response
+    from alisai import sensi
+    se = sensi.get()
+    v = se.clip.get(vid) if se is not None and re.fullmatch(r"[0-9a-f]{32}", vid or "") else None
+    if not v or time.time() - v[0] > 300:
+        return JSONResponse({"errore": "scaduto"}, 404)
+    return Response(v[1], media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 
 @app.websocket("/term")
@@ -619,7 +639,7 @@ async def wizard_salva(request: Request):
     if "discord" in ov and bot.get("token"):
         righe = [l for l in righe if not l.startswith("DISCORD_BOT_TOKEN=")] + ["DISCORD_BOT_TOKEN=" + bot["token"]]
     env.write_text("\n".join(righe) + "\n", encoding="utf-8")
-    (DATA / "utente.json").write_text(json.dumps({"nome": nome, "versione": "1.7b"}), encoding="utf-8")
+    (DATA / "utente.json").write_text(json.dumps({"nome": nome, "versione": "1.8b"}), encoding="utf-8")
 
     def scarica_e_prepara():
         if _ol.scarica(modello) and (not visione or _ol.scarica("gemma3:4b")):
@@ -1047,7 +1067,7 @@ async def api_versione(token: str = ""):
 
 @app.get("/api/segnala")
 async def api_segnala(token: str = "", admin: str = "", file: str = ""):
-    """Segnalazioni anonime: impostazioni di invio e (sul server di Tommaso) quelle ricevute. file=<nome> legge una segnalazione."""
+    """Segnalazioni anonime: impostazioni di invio e (sul server dello sviluppatore) quelle ricevute. file=<nome> legge una segnalazione."""
     if not _ok_imp(token, admin):
         raise HTTPException(401)
     from alisai import segnala

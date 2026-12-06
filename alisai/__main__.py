@@ -86,7 +86,7 @@ def icona_vassoio(cfg, app, utente):
             u = urlparse(server_url(cfg))
             base = f"{'https' if u.scheme == 'wss' else 'http'}://{u.netloc}/app"
             tok = os.environ.get("ALISAI_TOKEN", "")
-            browser_locale.apri(f"{base}#utente={quote(utente or 'Tommaso')}" + (f"&token={quote(tok)}" if tok else ""), "predefinito", True)
+            browser_locale.apri(f"{base}#utente={quote(utente or '')}" + (f"&token={quote(tok)}" if tok else ""), "predefinito", True)
 
         def hey():
             app._send({"type": "hey", "on": not getattr(app, "_hey", True)})

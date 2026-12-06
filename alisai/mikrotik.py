@@ -31,7 +31,18 @@ PERMESSI = {("GET", "system/resource"), ("GET", "interface/pppoe-client"), ("GET
 VOCI = [("internet", "🌐 Internet"), ("carico", "⏱ Uptime e carico"), ("traffico", "📈 Traffico"),
         ("dispositivi", "💻 Dispositivi"), ("nuovi", "🆕 Dispositivi nuovi"), ("iot", "🏠 Rete IoT"),
         ("dns", "🛡 AdGuard (DNS)"), ("accessi", "🚫 Accessi falliti")]
-IOT_PREFISSO = "192.168.20."
+def _iot(indirizzo: str) -> bool:
+    """L'indirizzo è nella rete IoT? Il prefisso si sceglie nel servizio MikroTik («iot_prefisso»); senza, nessuno lo è."""
+    p = str(_cfg().get("iot_prefisso", "") or "").strip()
+    if not p:   # oppure in configurazione: rete.iot_prefisso
+        try:
+            from alisai.tools import REGISTRY
+            p = str(REGISTRY.context["cfg"].get_path("rete.iot_prefisso", "") or "").strip()
+        except Exception:  # noqa: BLE001
+            p = ""
+    return bool(p) and str(indirizzo).startswith(p)
+
+
 MAX_RIGHE = 40
 
 
@@ -215,9 +226,9 @@ def voce(chiave: str) -> str:
                  for x in _lease_legati() if str(x.get("dynamic", "")).lower() == "true" and not x.get("comment")]
         return ("🆕 Dispositivi non riconosciuti (senza nome fisso)\n" + _clip(righe)) if righe else "🆕 Nessun dispositivo nuovo: sono tutti noti."
     if chiave == "iot":
-        return _raggiungibili([c for c in _elenco_controlli() if c[1].startswith(IOT_PREFISSO)], "🏠 Rete IoT")
+        return _raggiungibili([c for c in _elenco_controlli() if _iot(c[1])], "🏠 Rete IoT")
     if chiave == "dns":
-        return _raggiungibili([c for c in _elenco_controlli() if not c[1].startswith(IOT_PREFISSO)], "🛡 Servizi")
+        return _raggiungibili([c for c in _elenco_controlli() if not _iot(c[1])], "🛡 Servizi")
     if chiave == "accessi":
         r = _get("log")
         trovati = []

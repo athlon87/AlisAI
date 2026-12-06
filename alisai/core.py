@@ -79,10 +79,11 @@ class Client:
     connected: float = field(default_factory=time.time)
     ai: str = ""                # profilo scelto ESPLICITAMENTE per la chiamata in corso (tasto cornetta AI): vuoto = conversazione normale
     conv: bool = False          # l'ultimo audio veniva dalla conversazione continua dell'interfaccia
+    nick: str = ""              # Discord: il nick di chi sta parlando adesso (lei lo chiama così)
 
 
 class AgentOllama:
-    """Usa l'Ollama di un PC di casa (la tua 4070 Ti, la 3080 di Giada...) attraverso la connessione del suo
+    """Usa l'Ollama di un PC di casa (la tua scheda video, quella di un altro PC...) attraverso la connessione del suo
     client: nessuna porta da aprire sui PC."""
     tier = "grande"
 
@@ -137,7 +138,9 @@ class Core:
                                         b.get("ollama_server_modello", "qwen3:4b"),
                                         bool(b.get("ollama_server_ragionamento", False)),  # 1050 Ti: risposte rapide
                                         num_ctx=int(b.get("ollama_server_contesto", 8192)))
-        self.server_ollama.label = b.get("etichetta_locale", "server (1050 Ti)")
+        self.server_ollama.label = b.get("etichetta_locale", "server")
+        self.server_ollama.opzioni_fisse = lambda: getattr(getattr(self, "brain", None), "llm_opzioni", {}) or {}   # letta a ogni chiamata
+        self.server_ollama.tieni_fisso = lambda: self.brain._ka(self.server_ollama) if getattr(self, "brain", None) is not None else ""
         from alisai import modelli as _mdl
         _t = str(b.get("tier_locale", "auto"))
         self.server_ollama.tier = _t if _t in ("grande", "piccolo") else ("grande" if _mdl.vram_server(cfg) >= 8 else "piccolo")   # auto: dalla VRAM
@@ -205,6 +208,11 @@ class Core:
         notte.get(self)   # un solo rapporto la mattina su Telegram (Palestra + Rebrain + Wiki)
         self.sentinelle = Sentinelle(self)   # meteo, traffico, spedizioni, mail, calendari: controlli periodici con avvisi per gravità
         threading.Thread(target=self.sentinelle.loop, daemon=True, name="sentinelle").start()
+        try:   # i sensi: ascolta Home Assistant (chi entra/esce, citofono, telecamere, frigo, TV, robot, auto…) e tiene il diario di casa
+            from alisai import sensi
+            self.sensi = sensi.avvia(self)
+        except Exception:  # noqa: BLE001
+            log.warning("sensi di casa non avviati", exc_info=True)
         threading.Thread(target=self._reminder_loop, daemon=True, name="promemoria").start()
         threading.Thread(target=self._telemetry_loop, daemon=True, name="telemetria").start()
         threading.Thread(target=self._voice, daemon=True, name="voce").start()  # voce e Whisper pronti subito
@@ -247,7 +255,7 @@ class Core:
             self.stop.wait(20)
 
     def _backends(self):
-        # prima il PC di Tommaso (4070 Ti), poi gli agenti GPU (es. 3080 di Giada), poi il server (1050 Ti):
+        # prima il PC principale, poi gli agenti GPU degli altri PC, poi il server:
         # il Brain riordina in base alla difficoltà della richiesta
         agents = sorted((c for c in self.clients.values() if c.kind in ("pc", "gpu") and c.ollama),
                         key=lambda c: c.kind != "pc")
@@ -404,6 +412,9 @@ class Core:
         m = re.match(r"(?is)^(?:alisa[,:\s]+)?(?:per favore\s+)?(?:(ricorda(?:ti)?|memorizza|tieni a mente|segna(?:ti)?|salva in memoria|annota(?:ti)?|prendi nota)\b[,:\s]*(?:che|di|:)?\s*)(.{6,})$", t)
         if not m or re.search(r"\b(tra|fra|alle|domani|stasera|stamattina|dopodomani|ogni)\b|ricordami", t, re.I):   # con un orario è un promemoria: lo gestisce lo strumento apposta
             return None
+        from alisai.brain import ECHO_CHI
+        if (getattr(self.brain._tl, "chi", "") or "") == ECHO_CHI:   # dall'Echo parla chiunque sia in casa: niente ricordi, note o regole dalla scorciatoia
+            return None
         c = getattr(self.tl, "client", None)
         chi = (getattr(c, "user", "") or "").strip()
         contenuto = m.group(2).strip().rstrip(".")
@@ -429,7 +440,7 @@ class Core:
             return None
         from alisai.tools.casa import alias_casa, assist, veloce
         try:
-            if alias_casa(text):   # nome scelto in `casa.alias`: prima di Assist, che con «studio» accende più luci
+            if alias_casa(text):   # nome scelto in `casa.alias`: prima di Assist, che con il nome di una stanza accende più luci
                 diretto = veloce(text)
                 if diretto:
                     log.info("Casa (alias): %r -> %r", text, diretto)
@@ -599,7 +610,7 @@ class Core:
                 dove = "PC di " + (b.client.user or b.client.name)
             elif getattr(b, "cpu", False):  # Xeon del server (Ollama senza GPU)
                 o = {"caricati": ollama_caricati(b.url), "ok": b.available(), "gpu": "Xeon CPU"}
-                dove = f"server {self.cfg.get_path('server.nome', 'Server')} · solo CPU"
+                dove = f"server {self.cfg.get_path('server.nome', 'di casa')} · solo CPU"
             else:  # 1050 Ti del server o GPU locale: nvidia-smi con cache + Ollama locale
                 if time.time() - getattr(self, "_srv_gpu_ts", 0) > (10 if self.standalone else 4):
                     self._srv_gpu = {}
@@ -625,7 +636,7 @@ class Core:
                                 pass
                     self._srv_gpu_ts = time.time()
                 o = {**getattr(self, "_srv_gpu", {}), "caricati": ollama_caricati(b.url), "ok": b.available()}
-                dove = "Questo computer" if self.standalone else f"server {self.cfg.get_path('server.nome', 'Server')}"
+                dove = "Questo computer" if self.standalone else f"server {self.cfg.get_path('server.nome', 'di casa')}"
             lavori = [a for a in attivi if a["nome"] == b.label]
             uso_gpu = o.get("uso_totale") if o.get("uso_totale") is not None else o.get("uso")
             nodes.append({"nome": b.label, "dove": dove, "gpu": o.get("gpu", ""), "modello": b.model,
@@ -944,7 +955,7 @@ class Core:
         pc_txt = ("Il PC di {nome} è acceso e collegato: puoi usare gli strumenti del PC per controllare app, volume, "
                   "sistema e per ESPLORARE, LEGGERE E ANALIZZARE CARTELLE, FILE E CODICE SUL PC (`analizza_progetto_pc`, "
                   "`elenca_cartella_pc`, `leggi_file_pc`, `cerca_nel_codice_pc`, `cerca_file_pc`, `modifica_file_pc`). "
-                  "Quando l'utente ti chiede di analizzare o migliorare una cartella o del codice sul PC (es. C:\\AlisAI), "
+                  "Quando l'utente ti chiede di analizzare o migliorare una cartella o del codice sul PC, "
                   "chiama SUBITO `analizza_progetto_pc` o `elenca_cartella_pc` / `leggi_file_pc`: NON dire mai che non sai "
                   "cosa contiene una cartella del PC!" if pc_attivo else
                   "Il PC di {nome} è spento o scollegato: i comandi del PC non sono disponibili, ma puoi "
@@ -954,9 +965,9 @@ class Core:
         if self.standalone:
             txt = DOVE_STANDALONE.format(pc=pc_txt, origine=origine)
         else:
-            txt = DOVE_SERVER.format(server=self.cfg.get_path("server.nome", "Server"), pc=pc_txt, origine=origine)
+            txt = DOVE_SERVER.format(server=self.cfg.get_path("server.nome", "casa"), pc=pc_txt, origine=origine)
         nome = self.cfg.get("nome_utente", "")
-        if client and client.kind == "discord" and getattr(self, "discord", None):   # dove si trova davvero e chi c'è: non deve supporre che ci siano Giada o altri di casa
+        if client and client.kind == "discord" and getattr(self, "discord", None):   # dove si trova davvero e chi c'è: non deve supporre che ci siano altre persone di casa
             try:
                 txt += "\n" + self.discord.situazione().replace("{", "{{").replace("}", "}}")
             except Exception:  # noqa: BLE001
@@ -1446,6 +1457,7 @@ class Core:
                 continue
             self.tl.client = c
             self.memory.tl.canale, self.memory.tl.persona = getattr(c, "kind", "") or "", c.user or ""   # anche per le risposte di sistema (file a parole, comandi)
+            self.memory.tl.nick = getattr(c, "nick", "") or ""
             try:
                 for other in list(self.clients.values()):
                     if self._same_user(c, other):
@@ -1512,6 +1524,11 @@ class Core:
                     stats["t"] = round(time.time() - t_ask, 1)
                     self._registra_velocita(stats)
                 da_claude =self.brain.uso_claude.get("richieste", 0) != prima  # per colorare la risposta nell'app
+                try:   # conversazione troppo lunga: si compatta da sola in sottofondo (riassunto col modello locale)
+                    from alisai import conversazioni
+                    conversazioni.auto_compatta(self, c.user or None)
+                except Exception:  # noqa: BLE001
+                    log.debug("compattazione automatica", exc_info=True)
                 try:   # la mente: i ricordi usati si «accendono» nella Sinapsi, e se hai detto qualcosa di durevole la impara (in locale)
                     usati = list(getattr(self.memory, "usati", []))[:40]
                     if usati:

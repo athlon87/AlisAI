@@ -1,4 +1,4 @@
-"""Segnalazioni anonime: dal PC di chi usa AlisAI (beta portable) verso il server di Tommaso, solo con consenso.
+"""Segnalazioni anonime: dal PC di chi usa AlisAI (beta portable) verso il server dello sviluppatore, solo con consenso.
 
 Cosa parte: un pacchetto piccolo fatto di campi scelti uno a uno: versione, sistema operativo, stato dei semafori di salute (senza frasi),
 eventi del diario (≥ attenzione: frase scritta nel programma oppure solo il tipo, punti del codice), diagnostica (RAM, spazio, GPU, conteggi per tipo,
@@ -54,7 +54,7 @@ def versione() -> str:
 
 
 def build() -> str:
-    """Data della build (dal VERSIONE.txt della beta); sul server di Tommaso non c'è."""
+    """Data della build (dal VERSIONE.txt della beta); sul server dello sviluppatore non c'è."""
     import re
     m = re.search(r"\((\d{4}-\d\d-\d\d)\)", versione())
     return m.group(1) if m else ""
@@ -73,7 +73,7 @@ AGG: dict = {"nuova": False}
 
 
 def controlla_aggiornamenti(core) -> dict:
-    """Chiede al server di Tommaso qual è l'ultima versione (una GET, non invia nulla di tuo). Avvisa una volta per versione."""
+    """Chiede al server dello sviluppatore qual è l'ultima versione (una GET, non invia nulla di tuo). Avvisa una volta per versione."""
     url, chiave = str(_cfg(core, "url", "")).rstrip("/"), str(_cfg(core, "chiave", ""))
     mia = build()
     if not mia or not url.startswith(("http://", "https://")) or not chiave or not core.cfg.get_path("segnala.aggiornamenti", True):

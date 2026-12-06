@@ -555,7 +555,7 @@ LUNGO = ("Ecco un progetto di monitoraggio predittivo in quattro punti. 1. Racco
          "```python\nimport psutil\nwhile True:\n    print(psutil.cpu_percent())\n```\n"
          "Assunzioni: se Tommaso conferma l'accesso ai log e al sistema, posso installare eventuali dipendenze e avviare la raccolta dati reale. I valori vengono inviati a InfluxDB.")
 LUNGO_SENZA_PROMESSE = ("Ecco il progetto in quattro punti. 1. Raccolta dati con psutil in /opt/data/cache/monitor.json. 2. Lettura dei log di Hermes. 3. Analisi. 4. Avvisi. "
-                        "```python\nimport psutil\n```\nLa parte con Tommaso sul server 192.168.1.10 la vediamo dopo. Poi c'è un'altra cosa da dire. E ancora un'altra frase.")
+                        "```python\nimport psutil\n```\nLa parte con Tommaso sul server 192.168.1.5 la vediamo dopo. Poi c'è un'altra cosa da dire. E ancora un'altra frase.")
 
 
 class ParlatoBreveEPrivato(Base):
@@ -597,7 +597,7 @@ class ParlatoBreveEPrivato(Base):
         self.assertIn("Cosa cambieresti", out)
 
     def test_ospiti_stessa_privacy(self):
-        out, _ = self._out(["Passo da Tommaso al server 192.168.1.10 e a Hermes."], profilo="ospiti")
+        out, _ = self._out(["Passo da Tommaso al server 192.168.1.5 e a Hermes."], profilo="ospiti")
         for privato in ("Tommaso", "192.168", "Hermes"):
             self.assertNotIn(privato, out)
 
@@ -1156,7 +1156,9 @@ class ModoNeutroEPersistenza(Base):
         self.addCleanup(REGISTRY.context.pop, "app", None)
         with mock.patch.object(modi, "corrente", return_value=stuck), mock.patch.object(modi, "imposta") as imp:
             b.ask("Ciao, come va?")
-            self.assertEqual(b._tl.modo["id"], "assistente")                          # per questa richiesta si usa il modo neutro
+            self.assertIn(b._tl.modo["id"], ("assistente", "umana"))   # mai dialogo_ia: neutro, o il modo automatico per una chiacchiera
+            self.assertNotEqual(b._tl.modo["id"], "dialogo_ia")
+            self.assertFalse(b._tl.modo.get("senza_strumenti"))                          # per questa richiesta si usa il modo neutro
             imp.assert_called_once()                                               # e il modo salvato viene ripristinato dal codice
             self.assertEqual(imp.call_args[0][2], modi.PREDEFINITO)
             imp.reset_mock()

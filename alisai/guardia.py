@@ -83,7 +83,8 @@ def puo_salvare(fatto: str, tipo: str = "", chi: str = "", proprietario_nome: st
     if len(t) > MAX_RICORDO:
         return False, f"È un testo troppo lungo per un ricordo ({len(t)} caratteri, il massimo è {MAX_RICORDO}): dimmelo in una frase."
     if discorso_a_lei(t):
-        return False, "Questo è un discorso rivolto a me, non un fatto da ricordare: non lo salvo."
+        return False, ("Questo è un discorso rivolto a me, non un fatto da ricordare: non lo salvo. "
+                       "Se è una regola per te, riscrivila breve e in prima persona («Quando…, faccio…») e richiama lo strumento.")
     chi_n = (chi or "").strip().lower()
     noti = {str(x).lower() for x in [proprietario_nome, *(famiglia or [])] if x}
     if chi_n and chi_n not in noti:

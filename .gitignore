@@ -38,3 +38,11 @@ local.properties
 *.exe
 *.zip
 desktop.ini
+
+# Valori di questa installazione e diari di lavoro: restano solo sul PC di chi sviluppa
+server/locale.ps1
+HANDOFF.md
+docs/storico/
+docs/PIANO_REPO_PULITO.md
+docs/AUDIT_PUBBLICO.md
+server/passa_ad_alisai.ps1

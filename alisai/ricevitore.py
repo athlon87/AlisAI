@@ -1,4 +1,4 @@
-"""Ricevitore delle segnalazioni anonime (gira sul server di Tommaso, separato dall'app).
+"""Ricevitore delle segnalazioni anonime (gira sul server dello sviluppatore, separato dall'app).
 
 Avvio:  python -m alisai.ricevitore      (porta ALISAI_RICEVITORE_PORT, predefinita 8780)
 Accetta SOLO `POST /api/segnalazioni` con l'intestazione X-AlisAI-Chiave (chiave in dati/chiave_ricevitore.txt, creata al

@@ -1,7 +1,7 @@
 """Alisa e il proprio codice sorgente: leggerlo, cercarci dentro, proporre modifiche e (solo con il tuo sì) applicarle e riavviarsi.
 
 Il problema che risolve: il codice vive in posti diversi a seconda di chi lo guarda (sul NAS è /mnt/cache/alisai_ssd/app, dentro il container è /app,
-sul PC di sviluppo è C:\\AlisAI) e gli strumenti del PC non vedono nessuno dei primi due. Qui ogni percorso di questi viene tradotto da solo nella
+sul PC è la cartella dove l'hai messo) e gli strumenti del PC non vedono nessuno dei primi due. Qui ogni percorso di questi viene tradotto da solo nella
 cartella vera del codice, quindi «/mnt/cache/alisai-ssd/app/brain.py» e «brain.py» sono la stessa cosa.
 
 Sicurezza: si toccano solo file di codice dentro la cartella del programma (mai `.env`, `dati/`, token, `.venv`, `.git`); una modifica è prima una PROPOSTA
@@ -29,7 +29,7 @@ BACKUP = DATA / "backup_codice"
 ESTENSIONI = {".py", ".js", ".html", ".css", ".json", ".md", ".yaml", ".yml", ".txt", ".ps1", ".cmd", ".sh"}
 VIETATE = {".env", "dati", ".venv", ".git", "strumenti", "voci", "__pycache__", "node_modules", "android", "token.txt", "account.json"}
 # prefissi con cui lo stesso codice viene chiamato da chi lo guarda (NAS, container, PC di sviluppo): tutti diventano la radice
-ALIAS = re.compile(r"^(?:/mnt/(?:cache|user|disk\d+)/(?:appdata/)?alisai[-_ ]?(?:ssd)?(?:/app)?|/mnt/user/appdata/alisai(?:/app)?|/app|[a-z]:[\\/]+alisai|~?/?alisai[-_ ]?ssd(?:/app)?|alisai)(?=[\\/]|$)", re.I)
+ALIAS = re.compile(r"^(?:/mnt/(?:cache|user|disk\d+)/(?:appdata/)?alisai[-_ ]?(?:ssd)?(?:/app)?|/mnt/user/appdata/alisai(?:/app)?|/app|~?/?alisai[-_ ]?ssd(?:/app)?)(?=[\\/]|$)", re.I)
 MAX_LETTURA = 14000
 
 
@@ -37,6 +37,9 @@ def _risolvi(p: str) -> Path:
     """Percorso (in qualsiasi forma si chiami) → file dentro la radice del codice. Solleva ValueError se è fuori o vietato."""
     s = (p or "").strip().strip("\"'`").replace("\\", "/")
     s = ALIAS.sub("", s).lstrip("/")
+    m = re.match(r"^[a-zA-Z]:/+[^/]+(?:/|$)(.*)$", s)   # «C:/Cartella/alisai/brain.py»: su Windows il programma sta in una cartella qualunque, conta ciò che viene dopo
+    if m:
+        s = m.group(1)
     f = (RADICE / s).resolve()
     if f != RADICE and RADICE not in f.parents:
         raise ValueError(f"«{p}» è fuori dalla cartella del programma.")
@@ -62,7 +65,7 @@ def _controlla(f: Path, testo: str) -> str:
 
 
 @tool("Dice DOVE sta il codice sorgente di Alisa e come chiamarlo. Il percorso del NAS (/mnt/cache/alisai_ssd/app), quello del container (/app) e quello del PC "
-      "(C:\\AlisAI) sono la STESSA cartella: gli strumenti sorgente_* li traducono da soli. Per il tuo codice usa SEMPRE sorgente_*, mai gli strumenti del PC.")
+      "(la cartella dove sta il programma) sono la STESSA cartella: gli strumenti sorgente_* li traducono da soli. Per il tuo codice usa SEMPRE sorgente_*, mai gli strumenti del PC.")
 def sorgente_percorso() -> str:
     n = sum(1 for x in RADICE.rglob("*.py") if not any(p in VIETATE for p in x.relative_to(RADICE).parts))
     return (f"Il mio codice è in: {RADICE.as_posix()} ({n} file Python). Sul NAS corrisponde a /mnt/cache/alisai_ssd/app, nel container a /app. "

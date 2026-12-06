@@ -1,4 +1,4 @@
-"""File a parole: «mandami il curriculum 2026», «salva questo nella cartella Documenti di Giada».
+"""File a parole: «mandami il curriculum 2026», «salva questo nella cartella Documenti».
 
 Le gestisce il sistema e non il modello: i modelli piccoli sbagliano i percorsi e dicono «fatto» senza fare niente.
 Trovare e mandare un file non cambia mai niente sul NAS. Salvare un file nuovo scrive SOLO file nuovi dentro la cartella del NAS
@@ -29,7 +29,7 @@ VERBI = re.compile(r"\b(mand(?:a|ami|ala|alo|ali|ale|are|armi|aci|ate|eresti|ere
 NOMI = re.compile(r"\b(foto\w*|immagin\w*|document\w*|file|pdf|curricul\w*|cv|contratt\w*|bollett\w*|fattur\w*|ricevut\w*|libretto|video|"
                   r"filmat\w*|audio|music\w*|canzon\w*|bran\w*|mp3|registrazion\w*|podcast|vocal\w*|manual\w*|certificat\w*|polizz\w*|scansion\w*|passaport\w*|patente|screenshot|presentazion\w*|ricett\w*|spartit\w*)\b", re.I)
 ESCLUDI = re.compile(r"internet|\bweb\b|google|youtube|online|wikipedia|meteo|notizie|\b(cosa|che\s+cosa)\s+dice|quanto|quando|scadenz|riassum|"
-                     r"\bleggi\b|analizz|spiega|\bcontien", re.I)
+                     r"\bleggi\b|analizz|spiega|\bcontien|\bcant(?:a|ami|aci|are|armi|ate|i)\b|\binvent(?:a|ami|aci|are|ati)\b|\bcompon(?:i|imi|ici|ete)\b|\bcomporre\b|\bimprovvis\w*", re.I)   # «prova a cantare una canzone» non è una richiesta di file
 GENERICI = re.compile(r"\b(foto\w*|fotograf\w*|immagin\w*|document\w*|file|pdf|video|filmat\w*|audio|music\w*|canzon\w*|bran\w*|mp3|registrazion\w*|screenshot)\b", re.I)
 RIEMPITIVI = re.compile(r"\b(mi|ti|ci|lo|la|le|li|il|i|gli|un|uno|una|mio|mia|miei|mie|tuo|tua|di|del|della|dello|dei|delle|degli|da|dal|dalla|"
                         r"dalle|su|sul|sulla|sui|sulle|in|nel|nella|nei|nelle|per|favore|piacere|puoi|potresti|potrebbe|mandare|chat|telegram|nas|"
@@ -181,8 +181,9 @@ def risolvi_cartella(nas, dest: str):
         return "manca", None
     if "/" in dest or "\\" in dest:   # un percorso: si scende nelle cartelle che esistono, le altre (max 3) si creano
         parti = [p for p in re.split(r"[\\/]+", dest) if p and p != "."]
-        while parti and norm(parti[0]) in ("archivio", "tom", "nas", "unraid", "mnt", "user"):
-            if norm(parti[0]) == "tom" and nas.radici and norm(os.path.basename(nas.radici[0])) == "tom":
+        base = norm(os.path.basename(nas.radici[0])) if nas.radici else ""   # il nome della cartella principale dell'archivio
+        while parti and norm(parti[0]) in ("archivio", base, "nas", "unraid", "mnt", "user"):
+            if base and norm(parti[0]) == base:
                 parti.pop(0)
                 break
             parti.pop(0)
@@ -290,7 +291,7 @@ def salva_in(core, c, rid, domanda: str, files: list, dest: str) -> bool:
                 scelte=[{"i": i, "etichetta": x["relativo"]} for i, x in enumerate(cart)])
         return True
     PEND[utente] = {"files": files, "attesa_dest": True}
-    _chiudi(core, c, rid, domanda, "Non trovo quella cartella. Scrivimi il percorso (es. «TOMMY/Documenti/Lavoro»: se manca la creo) "
+    _chiudi(core, c, rid, domanda, "Non trovo quella cartella. Scrivimi il percorso (es. «Documenti/Lavoro»: se manca la creo) "
             "oppure dimmi un altro nome.")
     return True
 
@@ -327,7 +328,7 @@ def gestisci(core, c, testo: str, rid) -> bool:
         if files:
             if not dest:
                 PEND[utente] = {"files": files, "attesa_dest": True}
-                _chiudi(core, c, rid, testo, "Dove lo salvo? Dimmi la cartella (es. «nella cartella Documenti di Giada» o un percorso come TOMMY/Documenti/Lavoro).")
+                _chiudi(core, c, rid, testo, "Dove lo salvo? Dimmi la cartella (es. «nella cartella Documenti» o un percorso come Documenti/Lavoro).")
                 return True
             return salva_in(core, c, rid, testo, files, dest)
     r = richiesta_file(testo)
@@ -345,6 +346,6 @@ def salva_allegati_ricevuti(core, c, testo: str, rid, files: list) -> bool:
         return False
     if not dest:
         PEND[utente] = {"files": allegati_recenti(utente), "attesa_dest": True}
-        _chiudi(core, c, rid, testo, "Dove lo salvo? Dimmi la cartella (es. «nella cartella Documenti di Giada» o un percorso come TOMMY/Documenti/Lavoro).")
+        _chiudi(core, c, rid, testo, "Dove lo salvo? Dimmi la cartella (es. «nella cartella Documenti» o un percorso come Documenti/Lavoro).")
         return True
     return salva_in(core, c, rid, testo, allegati_recenti(utente), dest)

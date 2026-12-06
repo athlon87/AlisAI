@@ -18,6 +18,10 @@ def _utente() -> str:
     """Chi sta parlando adesso (Tommaso, Giada...): la posta e il calendario sono personali."""
     app = REGISTRY.context.get("app")
     c = getattr(getattr(app, "tl", None), "client", None)
+    if not c:   # nessun client (es. un Echo): vale chi ha fatto la richiesta al cervello, mai il proprietario per forza
+        chi = (getattr(getattr(getattr(app, "brain", None), "_tl", None), "chi", "") or "").strip()
+        if chi:
+            return chi
     return (c.user if c and c.user else "") or REGISTRY.context["cfg"].get("nome_utente", "")
 
 
@@ -146,7 +150,19 @@ def _calendario(utente: str, giorni: int = 1, da_domani: bool = False) -> str:
 @tool("Ordini e consegne in arrivo (Amazon, Deliveroo, Glovo, Just Eat, corrieri) letti dalle email degli ultimi giorni.",
       giorni="Quanti giorni indietro")
 def consegne(giorni: int = 10) -> str:
-    m = _imap()
+    try:
+        m = _imap()
+    except RuntimeError:
+        # la posta non è collegata: se in Home Assistant ci sono sensori di pacchi e consegne si risponde con quelli, invece di fermarsi all'errore
+        try:
+            from alisai import sensi
+            se = sensi.get()
+            pt = se.pertinenti("pacchi consegne ordini in arrivo") if se else ""
+        except Exception:  # noqa: BLE001
+            pt = ""
+        if pt:
+            return pt
+        raise
     try:
         m.select("INBOX", readonly=True)
         dal = (date.today() - timedelta(days=max(1, giorni))).strftime("%d-%b-%Y")
@@ -167,7 +183,7 @@ def _twitch_token(a: dict) -> str:
     return r.json()["access_token"]
 
 
-@tool("Chi è in diretta su Twitch tra i canali seguiti (o quelli indicati). Per 'Giada è in live?'.",
+@tool("Chi è in diretta su Twitch tra i canali seguiti (o quelli indicati). Per '<nome del canale> è in live?'.",
       canali="Canali separati da virgola (vuoto = quelli impostati nell'app)")
 def twitch_live(canali: str = "") -> str:
     a = servizi.get("twitch")
@@ -221,7 +237,7 @@ def invia_messaggio(canale: str, testo: str, destinatario: str = "") -> str:
         if dest.lower() == "tutti":
             return telegram.invia(testo, "")
         import re as _re
-        norm = lambda s: _re.sub(r"[^a-z0-9]", "", (s or "").lower())   # «@GiadaRossi», «giada», «Giada F.» → stessa persona
+        norm = lambda s: _re.sub(r"[^a-z0-9]", "", (s or "").lower())   # «@GiadaRossi», «giada», «Giada R.» → stessa persona
         noti = sorted({u for u in telegram.chats().values()})
         vero = next((u for u in noti if norm(u) == norm(dest)), None) or \
             next((u for u in noti if norm(u) and (norm(u) in norm(dest) or norm(dest) in norm(u))), None)
@@ -312,10 +328,30 @@ def raggiungi_discord(nome: str) -> str:
     return bot.admin.prova(f"raggiungi {nome}", chi[0], chi[1]) or "Non ho capito chi raggiungere."
 
 
+@tool("Gestisce il server Discord per il proprietario: sposta una persona in un'altra stanza, silenzia o riattiva qualcuno, dice chi c'è "
+      "in tutte le stanze del server, scrive in un canale, crea o rinomina stanze. Riscrivi la richiesta come comando breve in italiano, per esempio "
+      "«sposta Mario nella stanza Giochi», «silenzia Luca per 5 minuti», «riattiva Luca», «chi c'è sul server», «scrivi nel canale generale: ciao», "
+      "«crea una stanza vocale Torneo». Usalo SEMPRE per queste richieste su Discord invece di dire che non puoi. Espellere o bannare non si può.",
+      comando="Il comando breve, con i nomi così come li ha detti l'utente")
+def discord_gestisci(comando: str) -> str:
+    app = REGISTRY.context.get("app")
+    bot = getattr(app, "discord", None)
+    if bot is None or bot._client is None:
+        return "Discord non è collegato in questo momento."
+    chi = bot.admin.da_client(getattr(app.tl, "client", None))
+    if chi is None:
+        return "Solo il proprietario e le persone autorizzate possono gestire il server Discord."
+    vocale = bool(getattr(getattr(app.brain, "_tl", None), "vocale", False))
+    r = bot.admin.prova(comando, chi[0], chi[1], vocale=vocale)
+    return r or ("Non ho riconosciuto il comando. Esempi validi: «sposta NOME nella stanza STANZA», «silenzia NOME», «riattiva NOME», "
+                 "«chi c'è sul server», «scrivi nel canale CANALE: testo», «crea una stanza vocale NOME».")
+
+
 @tool("Controlla Alisa nelle stanze vocali di Discord: esci (lascia la stanza e resta fuori), entra (raggiunge chi la chiede), "
-      "NON per raggiungere un'altra persona (per quello c'è raggiungi_discord). muta (si mette in silenzio: non parla e non ascolta gli altri), riprendi (torna attiva) o riconnetti (esce e rientra da zero: rimette a posto l'ascolto se non sente qualcuno). Usalo quando l'utente chiede di "
-      "disconnettersi, uscire, mutarsi, stare zitta o riprendere su Discord.",
-      azione="esci, entra, muta, riprendi oppure riconnetti")
+      "NON per raggiungere un'altra persona (per quello c'è raggiungi_discord). ascolta (sta zitta ma ascolta tutti e impara: per «stai zitta», «ascolta e basta»), "
+      "muta (non parla e non ascolta nessuno: solo se chiede di non ascoltare), riprendi (torna a parlare) o riconnetti (esce e rientra da zero: rimette a posto l'ascolto se non sente qualcuno). Usalo quando l'utente chiede di "
+      "disconnettersi, uscire, mutarsi, stare zitta, ascoltare e basta o riprendere su Discord.",
+      azione="esci, entra, ascolta, muta, riprendi oppure riconnetti")
 def discord_voce(azione: str) -> str:
     bot = getattr(REGISTRY.context.get("app"), "discord", None)
     if bot is None:

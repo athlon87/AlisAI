@@ -1,0 +1,6 @@
+# Copia questo file in server\locale.ps1 e scrivi i valori della TUA installazione.
+# server\locale.ps1 non viene mai pubblicato (e' in .gitignore).
+$AlisaiServer = "192.168.1.10"                                   # indirizzo del server nella rete di casa
+$AlisaiChiave = Join-Path $env:USERPROFILE ".ssh\id_ed25519"     # chiave SSH privata per entrare nel server
+$AlisaiIndirizzo = ""                                            # es. https://server.tua-tailnet.ts.net:8443 (solo se usi AlisAI da fuori casa)
+$AlisaiPersone = @("Nome")                                       # persone di casa per i file di avvio: la prima e' il proprietario
