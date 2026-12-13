@@ -33,7 +33,7 @@ async def main(wav, porta, chiave):
     dec.open()
     async with websockets.connect(f"ws://127.0.0.1:{porta}/xiaozhi/v1/", additional_headers={
             "Authorization": "Bearer " + token, "Protocol-Version": "1", "Device-Id": "aa:bb:cc:dd:ee:ff", "Client-Id": "prova"}) as ws:
-        await ws.send(json.dumps({"type": "hello", "version": 1, "transport": "websocket",
+        await ws.send(json.dumps({"type": "hello", "version": 1, "transport": "websocket", "features": {"mcp": True},
                                   "audio_params": {"format": "opus", "sample_rate": 16000, "channels": 1, "frame_duration": 60}}))
         print("hello server:", await ws.recv())
         await ws.send(json.dumps({"type": "listen", "state": "start", "mode": "auto"}))

@@ -32,7 +32,7 @@ WEB = Path(__file__).parent / "web"
 _lock = threading.Lock()
 
 MIRROR_RADIO = ["https://de1.api.radio-browser.info", "https://nl1.api.radio-browser.info", "https://at1.api.radio-browser.info"]
-UA = {"User-Agent": "AlisAI/1.8b (assistente personale)"}
+UA = {"User-Agent": "AlisAI/1.9b (assistente personale)"}
 MAX_VOCI = 2000
 
 FOTO = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic", ".tif", ".tiff"}

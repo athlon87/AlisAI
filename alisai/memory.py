@@ -48,6 +48,22 @@ def _radici(testo: str) -> set[str]:
     return {w[:5] for w in re.findall(r"[a-z0-9]{4,}", t)}
 
 
+# parole che stanno in quasi ogni frase: non dicono di cosa si parla, quindi non contano per scegliere i ricordi («quando», «cosa», il nome dell'assistente…)
+VUOTE = _radici("quando quanto quale quali cosa cose come dove perché perche anche ancora allora adesso sono siamo siete essere stato stata hanno avere aveva "
+                "questo questa questi queste quello quella quelli quelle della dello delle degli dalla dalle nella nelle sulla sulle alla alle agli "
+                "deve devi devo dobbiamo vuole voglio vuoi vorrei puoi posso può potere fare fatto faccio fammi dire detto dimmi dico sempre "
+                "prima dopo molto poco tutto tutti tutta tutte ogni senza solo anche però invece quindi cioè ecco bene male grazie prego scusa "
+                "alisa alisai assistente utente volta volte ciao senti ascolta guarda sapere sai so")
+
+
+RX_COME_CHIAMARE = re.compile(r"(?i)^\W*chiama(?:lo|la|mi|re)?\b|\bchiamal[oa]\b|\bchiamami\b|\bsi fa chiamare\b")
+
+
+def _chiave(testo: str) -> set[str]:
+    """Le radici che dicono di cosa parla una frase (senza le parole vuote)."""
+    return _radici(testo) - VUOTE
+
+
 class Memory:
     def __init__(self, path):
         self.lock = threading.Lock()
@@ -306,45 +322,83 @@ class Memory:
     def _prompt_context(self, query: str, chi: str, solo_regole: bool = False, escludi: str = "", breve: bool = False) -> str:
         parts = []
         marche = ",".join("?" * len(TIPI_FISSI))
-        righe = self._q(f"SELECT id, testo, tipo, fonte, peso, usi, ultimo, creato FROM fatti WHERE attivo=1 AND (chi='' OR chi=?) AND tipo IN ({marche})", (chi, *TIPI_FISSI))
-        righe += self._q("SELECT id, testo, tipo, fonte, peso, usi, ultimo, creato FROM fatti WHERE attivo=1 AND (chi='' OR chi=?) AND tipo NOT IN (%s) ORDER BY id DESC LIMIT 1500" % marche,
+        righe = self._q(f"SELECT id, testo, tipo, fonte, peso, usi, ultimo, creato, chi FROM fatti WHERE attivo=1 AND (chi='' OR chi=?) AND tipo IN ({marche})", (chi, *TIPI_FISSI))
+        righe += self._q("SELECT id, testo, tipo, fonte, peso, usi, ultimo, creato, chi FROM fatti WHERE attivo=1 AND (chi='' OR chi=?) AND tipo NOT IN (%s) ORDER BY id DESC LIMIT 1500" % marche,
                          (chi, *TIPI_FISSI))
         if solo_regole:   # chiamata con un'altra IA o ospiti: niente ricordi sull'utente (nome, soprannome, preferenze, fatti); restano solo carattere e regole che non lo nominano
             rx = re.compile(escludi, re.I) if escludi else None
             righe = [r for r in righe if r["tipo"] in ("carattere", "regola") and not (rx and rx.search(r["testo"] or ""))]
         self.usati = []   # ricordi usati per questa risposta: l'app li fa «accendere» nella Sinapsi
         short = lambda t: t if len(t) <= 240 else t[:240].rstrip() + "…"   # noqa: E731
-        b = (650, 450, 200) if breve else (1100, 1100, 500)   # a voce: budget piccoli ma per ricordi interi (prima si tagliava a valle e arrivavano solo le regole)
-        gruppi = {"regola": ([], b[0], "COME TI COMPORTI (carattere, tono e regole dell'utente: HANNO LA PRECEDENZA ASSOLUTA su qualunque stile base e vanno applicate in ogni risposta)"),
-                  "utente": ([], b[1], "CHI È L'UTENTE (profilo, persone, preferenze: contesto di sfondo, da nominare SOLO se c'entra con ciò che ti chiede)"),
-                  "obiettivo": ([], b[2], "COSA DEVI FARE PER L'UTENTE (obiettivi e cose in corso)")}
+
+        def riga(r) -> str:
+            """Il ricordo come lo legge il modello. Le cose imparate da sola su chi le sta parlando cominciano col suo nome («Mario vuole che…»):
+            ripetuto dieci volte insegna a chiamarlo così anche quando una sua regola dice di chiamarlo in un altro modo. Il nome si toglie: di chi si parla lo dice il titolo."""
+            t = r["testo"] or ""
+            n = (r["chi"] or "").strip()
+            if n and r["fonte"] != "utente" and t[:len(n) + 1].lower() == n.lower() + " " and len(t) > len(n) + 4:
+                t = t[len(n) + 1:].lstrip()
+                t = t[:1].upper() + t[1:]
+            return short(t)
+
+        canale = (getattr(self.tl, "canale", "") or "").lower()
+        # a voce: budget piccoli ma per ricordi interi (prima si tagliava a valle e arrivavano solo le regole). Lo spazio va soprattutto alle regole,
+        # che decidono come si comporta; il profilo è sfondo. Su Discord le istruzioni hanno un tetto più alto
+        b = ((900, 340, 150) if canale == "discord" else (800, 260, 130)) if breve else (1100, 1100, 500)
+        # a voce anche i titoli sono corti: ogni carattere di titolo è un carattere in meno di ricordi
+        gruppi = {"regola": ([], b[0], "COME TI COMPORTI (regole dell'utente: HANNO LA PRECEDENZA su ogni stile e valgono in ogni risposta)" if breve else
+                             "COME TI COMPORTI (carattere, tono e regole dell'utente: HANNO LA PRECEDENZA ASSOLUTA su qualunque stile base e vanno applicate in ogni risposta)"),
+                  "utente": ([], b[1], "CHI È L'UTENTE (sfondo: da nominare SOLO se c'entra)" if breve else
+                             "CHI È L'UTENTE (profilo, persone, preferenze: contesto di sfondo, da nominare SOLO se c'entra con ciò che ti chiede)"),
+                  "obiettivo": ([], b[2], "COSE IN CORSO PER L'UTENTE" if breve else "COSA DEVI FARE PER L'UTENTE (obiettivi e cose in corso)")}
+
+        def posto(r) -> int:   # una regola che comincia nominando un canale («Su Discord…», «Gli amici su Discord…»): +1 se è quello dove si parla adesso, -1 se è un altro
+            t = (r["testo"] or "")[:40].lower()
+            nominati = [c for c in ("discord", "telegram") if c in t]
+            return 0 if not nominati else (1 if canale in nominati else -1)
         for r in righe:
             g = TIPI_FISSI.get(r["tipo"])
             if g:
                 gruppi[g][0].append(r)
+        domanda = _chiave(query)
+        sim = self.somiglianze(query, [r["id"] for r in righe]) if righe else {}   # per significato, se i vettori sono pronti: serve ai ricordi fissi e a quelli di contorno
+        if self.embedder is not None and len(sim) < len(righe):
+            threading.Thread(target=self.indicizza_vettori, daemon=True, name="ricordi-vettori").start()
+
+        def pertinenza(r) -> float:   # quanto un ricordo c'entra con ciò che le stanno chiedendo adesso (parole in comune e significato)
+            return len(domanda & _chiave(r["testo"])) * 3 + max(0.0, sim.get(r["id"], 0.0) - 0.3) * 12
+
         for g, (rs, budget, titolo) in gruppi.items():
             # prima il carattere, poi le regole dette da te o approvate in Rebrain (pesano più di quelle dedotte da sole), poi i più confermati
             rs.sort(key=lambda r: (r["tipo"] != "carattere", r["fonte"] not in ("utente", "rebrain"), -(r["peso"] or 1), -r["id"]))
+            if sum(len(riga(r)) for r in rs) > budget:
+                # non ci stanno tutti (a voce lo spazio è poco): il carattere e ciò che ha detto l'utente restano comunque (fino a oltre metà dello spazio),
+                # il resto lo decide la domanda — entra ciò che c'entra adesso, non i primi dell'elenco. Senza una domanda vale l'ordine di sempre
+                presi, spazio = set(), budget
+                # prima come chiamare le persone (sbagliare il nome è l'errore che si nota di più), poi le regole fatte per il posto dove si sta parlando
+                for r in sorted(rs, key=lambda r: -(2 * bool(RX_COME_CHIAMARE.search(r["testo"] or "")) + posto(r))):
+                    n = len(riga(r))
+                    if (r["tipo"] == "carattere" or r["fonte"] == "utente") and posto(r) >= 0 and spazio - n >= budget * 0.4:
+                        presi.add(r["id"])
+                        spazio -= n
+                for r in sorted((r for r in rs if r["id"] not in presi), key=lambda r: -(pertinenza(r) + (r["peso"] or 1) + 3 * posto(r))):   # a parità resta l'ordine di sempre
+                    n = len(riga(r))
+                    if spazio - n >= 0:   # uno lungo che non entra non chiude la porta a quelli corti dopo di lui
+                        presi.add(r["id"])
+                        spazio -= n
+                rs = [r for r in rs if r["id"] in presi]
             out = []
             for r in rs:
-                t = short(r["testo"])
-                if budget - len(t) < 0:
-                    break
-                budget -= len(t)
-                out.append(f"- {t}")
+                out.append(f"- {riga(r)}")
                 self.usati.append(r["id"])
             if out:
-                parts.append(titolo + ":\n" + "\n".join(out))
-        # ricordi «di contorno»: solo quelli che c'entrano con la domanda, più i due più recenti
-        domanda = _radici(query)
+                parts.append((g, titolo + ":\n" + "\n".join(out)))
+        # ricordi «di contorno»: solo quelli che c'entrano con la domanda
         cand = sorted((r for r in righe if r["tipo"] == "fatto"), key=lambda r: -r["id"])
         adesso = time.time()
-        sim = self.somiglianze(query, [r["id"] for r in cand]) if cand else {}   # per significato, se i vettori sono pronti
-        if self.embedder is not None and len(sim) < len(cand):
-            threading.Thread(target=self.indicizza_vettori, daemon=True, name="ricordi-vettori").start()
 
         def punti(r):
-            sovrap = len(domanda & _radici(r["testo"]))
+            sovrap = len(domanda & _chiave(r["testo"]))
             s = sim.get(r["id"], 0.0)
             eta = (adesso - (r["creato"] or adesso)) / 86400
             return sovrap * 3 + max(0.0, s - 0.3) * 12 + (r["peso"] or 1) + min(1.0, (r["usi"] or 0) * 0.1) + 1 / (1 + eta / 30), sovrap + (1 if s >= 0.42 else 0)
@@ -360,7 +414,8 @@ class Memory:
             out.append(f"- {t}")
             self.usati.append(r["id"])
         if out:
-            parts.append("RICORDI PERTINENTI (dal tuo database; il resto lo trovi con lo strumento cerca_ricordi: usalo SEMPRE prima di dire «non ricordo» o «non trovo»):\n" + "\n".join(out))
+            parts.append(("fatti", ("RICORDI PERTINENTI (il resto con `cerca_ricordi`: usalo SEMPRE prima di dire «non ricordo»):\n" if breve else
+                                    "RICORDI PERTINENTI (dal tuo database; il resto lo trovi con lo strumento cerca_ricordi: usalo SEMPRE prima di dire «non ricordo» o «non trovo»):\n") + "\n".join(out)))
         if self.usati:
             try:
                 self._q(f"UPDATE fatti SET usi=usi+1, ultimo=? WHERE id IN ({','.join('?' * len(self.usati))})", (adesso, *self.usati), True)
@@ -368,19 +423,33 @@ class Memory:
                 pass
         routines = self.routines()
         if routines:
-            parts.append("ROUTINE INSEGNATE DALL'UTENTE (quando la richiesta corrisponde, esegui le istruzioni):\n" +
-                         "\n".join(f"- «{r['frase']}» → {r['istruzioni']}" for r in routines))
+            parts.append(("routine", "ROUTINE INSEGNATE DALL'UTENTE (quando la richiesta corrisponde, esegui le istruzioni):\n" +
+                         "\n".join(f"- «{r['frase']}» → {r['istruzioni']}" for r in routines)))
         pend = self.pending_reminders()
         if pend:
-            parts.append("PROMEMORIA ATTIVI:\n" + "\n".join(
-                f"- [{r['id']}] {datetime.fromtimestamp(r['quando']):%d/%m %H:%M} {r['testo']}" for r in pend[:5 if breve else 15]))
+            parts.append(("promemoria", "PROMEMORIA ATTIVI:\n" + "\n".join(
+                f"- [{r['id']}] {datetime.fromtimestamp(r['quando']):%d/%m %H:%M} {r['testo']}" for r in pend[:5 if breve else 15])))
         try:   # cartella (istruzioni e note fisse) e riassunto della conversazione in corso: solo per questa persona e questa conversazione
             from alisai import conversazioni
             extra = conversazioni.contesto(self, conversazioni.persona(self, chi))
             if breve and extra and len(extra) > 600:
                 extra = extra[:600].rsplit(" ", 1)[0] + "…"
             if extra:
-                parts.append(extra)
+                parts.append(("filo", extra))
         except Exception:  # noqa: BLE001
             pass
-        return "\n\n".join(parts)
+        if breve:
+            # a voce le istruzioni hanno un tetto, e chi le compone taglierebbe la coda: proprio i ricordi pertinenti e il filo della conversazione.
+            # Si accorcia qui, una riga alla volta e dal meno importante; le regole restano sempre
+            tetto = 2300 if canale == "discord" else 1750
+            for sacrificio in ("obiettivo", "utente", "promemoria", "routine", "filo", "fatti"):
+                while sum(len(t) for _, t in parts) + 2 * (len(parts) - 1) > tetto:
+                    i = next((k for k, (tp, _) in enumerate(parts) if tp == sacrificio), None)
+                    if i is None:
+                        break
+                    rr = parts[i][1].split("\n")
+                    if len(rr) <= 2:
+                        parts.pop(i)
+                    else:
+                        parts[i] = (sacrificio, "\n".join(rr[:-1]))
+        return "\n\n".join(t for _, t in parts)

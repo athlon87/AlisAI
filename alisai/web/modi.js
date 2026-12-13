@@ -44,6 +44,7 @@
   document.head.appendChild(css);
 })();
 
+(function () { const s = document.createElement("script"); s.src = "/senzafiltri.js?v=" + Date.now(); document.body.appendChild(s); })();
 const MO = { st: null, sel: null, nuovo: false, msg: null };
 const moUrl = () => "/api/modi?" + authQ() + "&utente=" + encodeURIComponent(utente || "") + adminQ();
 const moPost = body => fetch(moUrl(), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
@@ -66,7 +67,7 @@ function moPillola() {
   return b;
 }
 
-// fuori dalla Modalità Lab pochi modi chiari; quello attivo si vede sempre, e con /modo nome funzionano tutti
+// con «Sviluppatore» spento pochi modi chiari; quello attivo si vede sempre, e con /modo nome funzionano tutti
 const MO_LAB = ["casa", "segretaria", "voce", "dialogo_ia"];
 const moVisibili = () => MO.st.modi.filter(p => !MO_LAB.includes(p.id) || p.id === MO.st.attivo || (typeof labOn === "function" && labOn()));
 
@@ -81,12 +82,14 @@ function moMenu() {
   if (m.classList.contains("open")) { m.classList.remove("open"); return; }
   m.innerHTML = `<h6>Come deve comportarsi Alisa?</h6>` + moVisibili().map(p =>
     `<button class="mo-i ${p.id === MO.st.attivo ? "sel" : ""}" data-id="${esc(p.id)}"><span class="mi">${esc(p.icona)}</span><b>${esc(p.nome)}</b><span class="ck">${p.id === MO.st.attivo ? "✓" : ""}</span><small>${esc(p.desc || "")}</small></button>`).join("")
+    + `<button class="mo-gest" id="mo-sf">🔓 Senza filtri…</button>`
     + `<button class="mo-gest" id="mo-gest">⚙ Gestisci i modi…</button>`;
   m.classList.add("open");
   const r = b.getBoundingClientRect(), h = m.offsetHeight;
   m.style.left = Math.max(10, Math.min(r.left, innerWidth - m.offsetWidth - 10)) + "px";
   m.style.top = Math.max(10, r.top - h - 8) + "px";
   m.querySelectorAll(".mo-i").forEach(x => x.onclick = () => { m.classList.remove("open"); moImposta(x.dataset.id); });
+  document.getElementById("mo-sf").onclick = () => { m.classList.remove("open"); if (window.sfPannello) window.sfPannello(); };
   document.getElementById("mo-gest").onclick = () => { m.classList.remove("open"); MO.sel = MO.st.attivo; MO.nuovo = false; impApri("Modi"); };
 }
 

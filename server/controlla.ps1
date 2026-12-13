@@ -17,18 +17,21 @@ Get-ChildItem alisai, tests, server -Recurse -Filter *.py -ErrorAction SilentlyC
 }
 Write-Host "  $contaPy file controllati"
 
-Write-Host "== JavaScript (alisai\web\*.js e script dentro le pagine HTML)" -ForegroundColor Cyan
+Write-Host "== JavaScript (alisai\web\*.js, i pezzi in alisai\web\parti e gli script dentro le pagine HTML)" -ForegroundColor Cyan
 $node = Get-Command node -ErrorAction SilentlyContinue
 if (-not $node) { Write-Host "  Node.js non trovato: salto (serve solo per questo controllo)" -ForegroundColor Yellow }
 else {
   $tmp = Join-Path $env:TEMP "alisai_controlla"; New-Item -ItemType Directory -Force $tmp | Out-Null
   $contaJs = 0
-  Get-ChildItem alisai\web -Filter *.js -File | ForEach-Object {
+  @(Get-ChildItem alisai\web -Filter *.js -File) + @(Get-ChildItem alisai\web\parti -Filter *.js -File -ErrorAction SilentlyContinue) | ForEach-Object {
     $contaJs++; & node --check $_.FullName 2>$null
     if ($LASTEXITCODE -ne 0) { $problemi++; Write-Host ("  ERRORE JS: " + $_.Name) -ForegroundColor Red }
   }
   foreach ($h in "index.html", "wizard.html") {
     $t = [IO.File]::ReadAllText((Join-Path $radice "alisai\web\$h"), [Text.Encoding]::UTF8); $n = 0
+    foreach ($m in [regex]::Matches($t, '/\*#parte ([a-z0-9_]+\.(?:js|css))\*/')) {   # ogni segnaposto deve avere il suo pezzo
+      if (-not (Test-Path (Join-Path $radice ("alisai\web\parti\" + $m.Groups[1].Value)))) { $problemi++; Write-Host ("  $h chiede un pezzo che non c'è: " + $m.Groups[1].Value) -ForegroundColor Red }
+    }
     foreach ($m in [regex]::Matches($t, '(?s)<script>(.*?)</script>')) {
       if ($m.Groups[1].Length -lt 2000) { continue }
       $f = Join-Path $tmp ("$h" + $n++ + ".js"); [IO.File]::WriteAllText($f, $m.Groups[1].Value, (New-Object Text.UTF8Encoding($false)))

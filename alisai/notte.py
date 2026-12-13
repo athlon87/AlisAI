@@ -47,6 +47,132 @@ def occupata(core) -> str:
     return ""
 
 
+# ---------------------------------------------------------------- «solo se serve»
+# Misura dell'8-12/12: Palestra ~14 minuti e Rebrain ~9 minuti OGNI notte, quasi sempre con lo stesso risultato. I lavori pesanti
+# si fanno una notte a settimana (di base il mercoledì) e solo se c'è qualcosa di nuovo; lo studio leggero (sonno, wiki) resta di ogni
+# notte perché senza materiale non accende nemmeno il modello. I controlli qui sotto non usano mai il modello.
+FILE_SERVE = DATA / "notte_serve.json"
+FILE_ADESSO, FILE_GIRO = DATA / "notte_adesso.json", DATA / "notte_giro.json"   # il giro fatto partire a mano, e il suo avanzamento
+_G: threading.Thread | None = None
+
+
+def _giro_scrivi(d: dict) -> None:
+    try:
+        tmp = FILE_GIRO.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(FILE_GIRO)
+    except OSError:
+        log.debug("giro: stato non scritto", exc_info=True)
+_lock_serve = threading.Lock()
+GIORNI = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
+
+
+def _serve_leggi() -> dict:
+    try:
+        return json.loads(FILE_SERVE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _serve_scrivi(d: dict):
+    FILE_SERVE.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+
+
+def _firma_palestra(core) -> dict:
+    """Tutto ciò che può cambiare il punteggio: modello, regole (sue e della Palestra), prove, modi, carattere, programma. Solo impronte, niente testi."""
+    import hashlib
+    from pathlib import Path
+    from alisai import palestra
+
+    def impronta(x) -> str:
+        return hashlib.sha1(json.dumps(x, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:12]
+
+    def file(p: Path):
+        try:
+            s = p.stat()
+            return [int(s.st_mtime), s.st_size]
+        except OSError:
+            return None
+
+    regole = [(r["id"], r["testo"]) for r in core.memory._q("SELECT id, testo FROM fatti WHERE attivo=1 AND tipo IN ('regola','carattere') ORDER BY id")]
+    d = palestra.carica(True)
+    return {"modello": str(getattr(getattr(core, "server_ollama", None), "model", "") or ""),
+            "resto": impronta([regole, [(r.get("id"), r.get("testo"), r.get("attiva", True)) for r in d.get("regole", [])], len(palestra.tutti_i_casi()),
+                               file(DATA / "modi.json"), file(DATA / "carattere.txt"), file(Path(__file__).with_name("brain.py"))])}
+
+
+def _novita_rebrain(core) -> tuple[int, int]:
+    """(ricordi nuovi, frasi dette) dall'ultima sessione di Rebrain."""
+    from alisai import rebrain
+    ultima = max([x.get("inizio", 0) for x in rebrain.get(core).d["sessioni"]] or [0])
+    m = core.memory
+    return (int(m._q("SELECT COUNT(*) c FROM fatti WHERE attivo=1 AND creato > ?", (ultima,))[0]["c"]),
+            int(m._q("SELECT COUNT(*) c FROM cronologia WHERE ruolo='utente' AND quando > ?", (ultima,))[0]["c"]))
+
+
+def serve(core, lavoro: str, adesso: datetime | None = None) -> tuple[bool, str]:
+    """(si fa stanotte?, perché). `lavoro`: «palestra» o «rebrain». Se non si fa, il motivo finisce nel rapporto del mattino.
+    Con `notte.solo_se_serve: false` tutto torna come prima (ogni notte)."""
+    if core.cfg.get_path("notte.solo_se_serve", True) in (False, "false", "False", 0):
+        return True, ""
+    adesso = adesso or datetime.now()
+    try:
+        g = int(core.cfg.get_path("notte.giorno_pesante", 2))   # 0 = lunedì … 6 = domenica; -1 = ogni notte (ma sempre solo se serve)
+    except (TypeError, ValueError):
+        g = 2
+    notte_giusta = g < 0 or adesso.weekday() == g % 7
+    aspetto = f"aspetto la notte di {GIORNI[g % 7]}"
+    si, motivo = True, ""
+    try:
+        if lavoro == "palestra":
+            f, prima = _firma_palestra(core), (_serve_leggi().get("palestra") or {})
+            if f == {k: prima.get(k) for k in ("modello", "resto")}:
+                si, motivo = False, "niente è cambiato dall'ultima prova (stesso modello, stesse regole)"
+            elif prima.get("modello") and f["modello"] != prima["modello"]:
+                si = True   # modello nuovo: si misura subito, non si aspetta
+            elif not notte_giusta:
+                si, motivo = False, f"qualcosa è cambiato, {aspetto}"
+        elif lavoro == "rebrain":
+            nuovi, frasi = _novita_rebrain(core)
+            if nuovi >= int(core.cfg.get_path("notte.rebrain_subito", 25)):
+                si = True   # si è accumulato molto: si riordina stanotte
+            elif nuovi < 5 and frasi < 200:
+                si, motivo = False, f"poco di nuovo da riordinare ({nuovi} ricordi, {frasi} frasi)"
+            elif not notte_giusta:
+                si, motivo = False, f"{nuovi} ricordi e {frasi} frasi nuove, {aspetto}"
+    except Exception:  # noqa: BLE001
+        log.warning("notte: controllo «serve» non riuscito per %s, il lavoro si fa", lavoro, exc_info=True)
+        return True, ""
+    oggi = f"{adesso:%Y-%m-%d}"
+    with _lock_serve:
+        d = _serve_leggi()
+        if si:
+            if (d.get("saltati") or {}).pop(lavoro, None) is not None:
+                _serve_scrivi(d)
+        elif ((d.get("saltati") or {}).get(lavoro) or {}).get("giorno") != oggi:   # una volta per notte, non a ogni minuto
+            d.setdefault("saltati", {})[lavoro] = {"giorno": oggi, "t": time.time(), "motivo": motivo}
+            _serve_scrivi(d)
+            log.info("notte: %s saltato, %s", lavoro, motivo)
+    return si, motivo
+
+
+def fatto(core, lavoro: str):
+    """Il lavoro parte adesso: per la Palestra si ricorda con che cosa è stata misurata."""
+    try:
+        if lavoro == "palestra":
+            f = _firma_palestra(core)
+            with _lock_serve:
+                _serve_scrivi({**_serve_leggi(), "palestra": {**f, "t": time.time()}})
+    except Exception:  # noqa: BLE001
+        log.debug("notte: firma non salvata", exc_info=True)
+
+
+def saltati() -> list[str]:
+    """Per il rapporto del mattino: i lavori che stanotte non servivano."""
+    nomi = {"palestra": "Palestra", "rebrain": "Rebrain"}
+    return [f"{nomi.get(k, k)}: {v.get('motivo', '')}" for k, v in (_serve_leggi().get("saltati") or {}).items() if time.time() - v.get("t", 0) < RECENTE]
+
+
 def attivita(core) -> dict | None:
     """Il lavoro notturno in corso, per la home: {nome, fase, da, giro, giri} oppure None. Non fa niente di pesante."""
     try:
@@ -90,6 +216,12 @@ def componi(core) -> dict:
     if appresi_nuovi:
         novita = True
         righe.append(f"📝 {len(appresi_nuovi)} nuova/e prova/e nate dagli errori che hai corretto: non devono più tornare.")
+    try:   # cosa è cambiato in casa stanotte (solo se c'è qualcosa da dire)
+        from alisai.config import DATA
+        f = DATA / "casa_novita.txt"
+        casa = f.read_text(encoding="utf-8").strip() if f.exists() and time.time() - f.stat().st_mtime < 18 * 3600 else ""
+    except OSError:
+        casa = ""
     reb = rebrain.get(core).sommario_notte()
     if reb:
         novita = True
@@ -109,9 +241,30 @@ def componi(core) -> dict:
         vecchie = reb.get("n_vecchie", 0)
         if vecchie > 20:
             righe.append(f"   🗂 In coda ci sono altre {vecchie} proposte vecchie (oltre 14 giorni): non servono per forza, le ignoro finché non le guardi")
-    sn = _leggi().get("sonno") or {}
-    if sn and time.time() - sn.get("t", 0) < RECENTE and (sn.get("studiate") or sn.get("casa")):
+    if casa and not casa.startswith("nessuna novità"):
         novita = True
+        righe.append(f"🏠 Casa: {casa}")
+    sn = _leggi().get("sonno") or {}
+    cv = sn.get("conv") or {}
+    lz = (sn.get("lezioni") or {}).get("regole") or []
+    if sn and time.time() - sn.get("t", 0) < RECENTE and lz:
+        novita = True
+        righe.append(f"🎯 Dalle tue correzioni ho ricavato {len(lz)} regola/e che restano (se una non va, cancellala in Impostazioni → Memoria):")
+        for t in lz[:3]:
+            righe.append(f"      • {t[:120]}")
+    if sn and time.time() - sn.get("t", 0) < RECENTE and (sn.get("lezioni") or {}).get("false"):
+        righe.append(f"🧹 {sn['lezioni']['false']} frasi che avevo preso per correzioni non lo erano (dette ad altri o capite male): tolte dagli errori da ricordare.")
+    if sn and time.time() - sn.get("t", 0) < RECENTE:
+        from alisai import mente
+        bt = mente.bilancio_testo(sn.get("bilancio") or {})
+        if bt:   # da solo non fa partire il messaggio
+            righe.append("📈 Bilancio: " + bt.replace("ti hanno corretta", "mi hai corretta").replace("hai imparato", "ho imparato").replace("sbagli", "sbaglio"))
+    if sn and time.time() - sn.get("t", 0) < RECENTE and (sn.get("studiate") or sn.get("casa") or cv.get("n")):
+        novita = True
+        if cv.get("n"):
+            righe.append(f"😴 Sonno: ho riletto {cv['n']} conversazioni e ho imparato {cv.get('n_imparate', 0)} cose")
+            for t in (cv.get("imparate") or [])[:4]:
+                righe.append(f"      • {t[:90]}")
         if sn.get("studiate"):
             righe.append(f"😴 Sonno: ho ripensato a {sn['studiate']} frasi di Discord e ho imparato {sn.get('n_imparate', len(sn.get('imparate') or []))} cose"
                          + (f" ({sn['rimaste']} le studio domani)" if sn.get("rimaste") else ""))
@@ -124,6 +277,8 @@ def componi(core) -> dict:
     if wk or attesa:
         novita = True
         righe.append(f"📚 Wiki: {len(wk)} pagine nuove o aggiornate" + (f", {attesa} appunti ancora in attesa" if attesa else ""))
+    for s in saltati():   # non è un guasto: è una scelta, e si dice (da sola non fa partire il messaggio)
+        righe.append(f"💤 Saltato perché non serviva · {s}")
     if prop or (reb and reb["da_decidere"]):
         righe.append("\n👇 Solo queste aspettano il tuo parere; il resto è già a posto.")
     elif novita:
@@ -370,6 +525,8 @@ class Notte:
         while True:
             try:
                 time.sleep(60)
+                self._a_comando()
+                self._veglia()
                 self._sonno()
                 if self.core.cfg.get_path("notte.telegram", True) not in (True, "true", "True", 1):
                     continue
@@ -384,6 +541,87 @@ class Notte:
                 log.debug("notte: rapporto", exc_info=True)
 
 
+    def _ferma_da_min(self) -> float:
+        try:
+            r = self.core.memory._q("SELECT MAX(quando) AS m FROM cronologia")
+            q = float(r[0]["m"] or 0) if r else 0.0
+        except Exception:  # noqa: BLE001
+            q = 0.0
+        return (time.time() - q) / 60 if q else 9999.0
+
+    def _in_voce(self) -> bool:
+        dc = getattr(self.core, "discord", None)
+        return dc is not None and getattr(dc, "_vc", None) is not None
+
+    def _veglia(self):
+        """Di giorno, quando nessuno le parla da qualche minuto: controlla se le frasi annotate come correzioni lo erano davvero.
+        Quelle false (dette ad altri, capite male) escono subito dal prompt invece di restarci fino a notte."""
+        try:
+            from alisai import lezioni, mente
+            chi = (self.core.cfg.get("nome_utente", "") or "").strip()
+            if not (lezioni.da_verificare(chi) or lezioni.da_verificare("")) or self._ferma_da_min() < 3 or occupata(self.core) or (_G and _G.is_alive()):
+                return
+            mente.consolida_lezioni(self.core, scadenza=time.time() + 45, solo_controllo=True)
+        except Exception:  # noqa: BLE001
+            log.debug("veglia: correzioni non controllate", exc_info=True)
+
+    def _a_comando(self):
+        """Il giro notturno fatto partire a mano: chi amministra il server scrive `notte_adesso.json` nella cartella dei dati
+        (per esempio {"lavori": ["sonno", "palestra", "rebrain"]}) e il giro parte appena Alisa è libera, a qualunque ora.
+        L'avanzamento sta in `notte_giro.json`. La richiesta scade dopo tre ore."""
+        global _G
+        if not FILE_ADESSO.exists() or (_G and _G.is_alive()):
+            return
+        try:
+            d = json.loads(FILE_ADESSO.read_text(encoding="utf-8-sig") or "{}")
+        except (OSError, ValueError):
+            d = {}
+        d = d if isinstance(d, dict) else {}
+        if time.time() - FILE_ADESSO.stat().st_mtime > 3 * 3600:
+            FILE_ADESSO.unlink(missing_ok=True)
+            _giro_scrivi({"stato": "scaduta", "t": time.time()})
+            return
+        attesa = occupata(self.core) or ("voce" if self._in_voce() and not d.get("anche_in_voce") else "")
+        if attesa:
+            _giro_scrivi({"stato": "in attesa", "motivo": attesa, "t": time.time()})
+            return
+        FILE_ADESSO.unlink(missing_ok=True)
+        lavori = [x for x in (d.get("lavori") or ["sonno", "palestra", "rebrain"]) if x in ("sonno", "palestra", "rebrain")]
+        _G = threading.Thread(target=self._giro, args=(lavori,), daemon=True, name="notte-giro")
+        _G.start()
+
+    def _giro(self, lavori: list):
+        st = {"stato": "in corso", "inizio": time.time(), "lavori": lavori, "esiti": {}}
+        log.info("giro a comando: parte (%s)", ", ".join(lavori))
+        for nome in lavori:
+            st["passo"], t0 = nome, time.time()
+            _giro_scrivi(st)
+            try:
+                if nome == "sonno":
+                    self._studia(datetime.now())
+                    so = _leggi().get("sonno", {})
+                    esito = {"imparate": so.get("n_imparate", 0), "conversazioni": so.get("conv", {}).get("n", 0), "da_conversazioni": so.get("conv", {}).get("n_imparate", 0),
+                             "correzioni_viste": so.get("lezioni", {}).get("viste", 0), "regole": len(so.get("lezioni", {}).get("regole", []))}
+                else:
+                    from alisai import palestra, rebrain
+                    ogg = palestra.get(self.core) if nome == "palestra" else rebrain.get(self.core)
+                    r = ogg.avvia(False) if nome == "palestra" else ogg.avvia(str(self.core.cfg.get("nome_utente") or "l'utente"), notturna=True)
+                    esito = {"ok": bool(r.get("ok")), "errore": str(r.get("errore", ""))[:80]}
+                    if r.get("ok"):
+                        fine = time.time() + 90 * 60
+                        time.sleep(3)
+                        while ogg.th and ogg.th.is_alive() and time.time() < fine:
+                            time.sleep(5)
+                        fatto(self.core, nome)
+                esito["minuti"] = round((time.time() - t0) / 60, 1)
+            except Exception as e:  # noqa: BLE001
+                log.warning("giro a comando: %s non riuscito", nome, exc_info=True)
+                esito = {"ok": False, "errore": type(e).__name__}
+            st["esiti"][nome] = esito
+            log.info("giro a comando: %s finito %s", nome, esito)
+        st.update(stato="finito", fine=time.time(), passo="")
+        _giro_scrivi(st)
+
     def _sonno(self):
         """Studio notturno: le frasi di Discord messe da parte di giorno diventano ricordi, e il diario di casa del giorno diventa un riassunto."""
         adesso = datetime.now()
@@ -397,12 +635,30 @@ class Notte:
             return
         if occupata(self.core):   # palestra, rebrain o wiki stanno usando il modello: si riprova tra un minuto
             return
+        self._studia(adesso)
+
+    def _studia(self, adesso):
+        """Lo studio vero e proprio (di notte, o subito nel giro a comando)."""
         from alisai import mente
         esito = {}
         try:
             esito = mente.studia_coda(self.core, scadenza=time.time() + 40 * 60)
         except Exception:  # noqa: BLE001
             log.warning("sonno: studio non riuscito", exc_info=True)
+        conv = {}
+        try:   # poi le conversazioni intere di chi è di casa (app, telefono, dispositivi)
+            conv = mente.studia_conversazioni(self.core, scadenza=time.time() + 30 * 60)
+        except Exception:  # noqa: BLE001
+            log.warning("sonno: conversazioni non rilette", exc_info=True)
+        lez, bil = {}, {}
+        try:   # le correzioni ricevute diventano regole che restano (poche, e si vedono nel rapporto)
+            lez = mente.consolida_lezioni(self.core, scadenza=time.time() + 10 * 60)
+        except Exception:  # noqa: BLE001
+            log.warning("sonno: correzioni non riviste", exc_info=True)
+        try:   # il bilancio: quanto sbaglia e quanto impara, questa settimana e quella prima (solo conteggi)
+            bil = mente.bilancio(self.core)
+        except Exception:  # noqa: BLE001
+            log.warning("sonno: bilancio non fatto", exc_info=True)
         casa = ""
         try:
             from alisai import sensi
@@ -420,7 +676,9 @@ class Notte:
                     casa += (" · " if casa else "") + "abitudini: " + "; ".join(ab[:3])
         except Exception:  # noqa: BLE001
             log.debug("sonno: diario di casa", exc_info=True)
-        _scrivi({**_leggi(), "sonno_ultimo": f"{adesso:%Y-%m-%d}", "sonno": {"t": time.time(), **(esito or {}), "n_imparate": len((esito or {}).get("imparate", [])), "imparate": (esito or {}).get("imparate", [])[:8], "casa": casa}})
+        _scrivi({**_leggi(), "sonno_ultimo": f"{adesso:%Y-%m-%d}", "sonno": {"t": time.time(), **(esito or {}), "n_imparate": len((esito or {}).get("imparate", [])), "imparate": (esito or {}).get("imparate", [])[:8], "casa": casa,
+                                                                        "lezioni": {"viste": lez.get("viste", 0), "false": lez.get("false", 0), "regole": lez.get("regole", [])[:5]}, "bilancio": bil,
+                                                                        "conv": {"n": conv.get("conversazioni", 0), "n_imparate": len(conv.get("imparate", [])), "imparate": conv.get("imparate", [])[:8]}}})
 
 
 _N: Notte | None = None

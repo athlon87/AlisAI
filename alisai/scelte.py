@@ -319,7 +319,7 @@ def _cambia_modello(core, q: str) -> str:
 # ---------------------------------------------------------------- 2) cambio della voce
 _LOCALI = ("kokoro", "piper", "sapi", "clone")
 _VOCI = {"if_sara": "Sara", "im_nicola": "Nicola", "voci/it_IT-paola-medium.onnx": "Paola", "voci/it_IT-riccardo-x_low.onnx": "Riccardo"}
-_NOME_MOTORE = {"kokoro": "Kokoro", "piper": "Piper", "sapi": "la voce di Windows", "edge": "Edge (Microsoft, online)", "clone": "la tua voce clonata"}
+_NOME_MOTORE = {"kokoro": "Kokoro", "piper": "Piper", "sapi": "la voce di Windows", "edge": "Edge (Microsoft, online)", "polly": "Amazon Polly (online)", "clone": "la tua voce clonata"}
 
 
 def motore_installato(m: str) -> bool:
@@ -331,6 +331,9 @@ def motore_installato(m: str) -> bool:
         return sys.platform == "win32" and importlib.util.find_spec("pyttsx3") is not None
     if m == "edge":
         return importlib.util.find_spec("edge_tts") is not None
+    if m == "polly":
+        from alisai import polly
+        return polly.pronta()
     if m == "clone":   # Voice Studio: serve il motore e il campione della tua voce
         from alisai import voice
         return voice.clone_pronto()

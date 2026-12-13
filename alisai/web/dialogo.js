@@ -252,7 +252,7 @@ async function impParlaPag(c) {
     <div class="dg-sec">${att ? `<div class="dg-esito ok">📞 Chiamata in corso: Alisa ascolta e risponde da sola. Tutto compare anche nella chat.</div><div class="dg-az"><button class="no" id="pa-fine">■ Termina la chiamata</button></div>`
       : `<div class="dg-az"><button class="dg-go" id="pa-via">📞 Avvia la conversazione con un'altra IA</button></div><div class="dg-msg" id="pa-msg"></div>`}
       <label style="display:block;margin-top:12px">Con chi parlo in questa chiamata: <select id="pa-con">${Object.entries(nomi).map(([k, n]) => `<option value="${k}" ${k === prof ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
-      <p class="dg-hint">Le altre scelte (ragionamento, lunghezza delle risposte, strumenti, apprendimento, auto-modifica) sono in Voce → Chiamata, al livello Esperto. Per l'audio pulito con cavo virtuale usa Scuola → Audio-chiamata.</p></div>`;
+      <p class="dg-hint">Le altre scelte (ragionamento, lunghezza delle risposte, strumenti, apprendimento, auto-modifica) sono in Voce → Chiamata, con «Sviluppatore» acceso. Per l'audio pulito con cavo virtuale usa Scuola → Audio-chiamata.</p></div>`;
   chDevPannello($("pa-dev"), true);
   const pz = $("pa-pausa"); if (pz) pz.oninput = () => { AUDIO.cfg.pausaChiamata = +pz.value; AUDIO.salva(); $("pa-pausa-v").textContent = (+pz.value).toFixed(1) + " s"; };
   for (const [id, k] of [["pa-ob", "chiamata.obiettivo"], ["pa-appr", "chiamata.apprendimento"]]) { const e = $(id); if (e) e.onchange = async () => { try { await CH_POST({ [k]: e.value }); if (IMP.dati && IMP.dati.valori) IMP.dati.valori[k] = e.value; } catch (_) {} }; }

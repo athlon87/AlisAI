@@ -1,6 +1,6 @@
-# Guida: installare e avviare AlisAI 1.8b
+# Guida: installare e avviare AlisAI 1.9b
 
-Questa guida vale per la versione **1.8b**. AlisAI è una beta: se un passo non funziona, guarda [Se qualcosa non va](#se-qualcosa-non-va).
+Questa guida vale per la versione **1.9b**. AlisAI è una beta: se un passo non funziona, guarda [Se qualcosa non va](#se-qualcosa-non-va).
 
 Scegli la tua strada:
 
@@ -25,7 +25,7 @@ Scegli la tua strada:
    ```
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File server\costruisci_beta.ps1 -Dest "$env:USERPROFILE\Desktop\AlisAI" -Versione 1.8b
+   powershell -ExecutionPolicy Bypass -File server\costruisci_beta.ps1 -Dest "$env:USERPROFILE\Desktop\AlisAI" -Versione 1.9b
    ```
 
    Sul Desktop compare la cartella `AlisAI`. Attenzione: se sul Desktop c'è già una cartella con quel nome, lo script ne cancella il contenuto. Usa un nome nuovo.
@@ -50,7 +50,7 @@ Adatta a Unraid, a un NAS o a un computer Linux con Docker.
    ```
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File server\costruisci_docker.ps1 -Versione 1.8b -Zip "$env:USERPROFILE\Desktop\AlisAI-Docker.zip"
+   powershell -ExecutionPolicy Bypass -File server\costruisci_docker.ps1 -Versione 1.9b -Zip "$env:USERPROFILE\Desktop\AlisAI-Docker.zip"
    ```
 
    Sul Desktop compare `AlisAI-Docker.zip`.

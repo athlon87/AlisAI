@@ -31,8 +31,8 @@ SERVIZI_ESTERNI = _servizi_esterni()
 
 # (chiave, sezione, etichetta, tipo, opzioni/min-max, spiegazione, riavvio)
 VOCI = [
-    ("interfaccia.minimal", "Modalità Lab", "Livello Essenziale", "bool", None, "Poche impostazioni, compatte: solo quelle per cominciare. Si cambia al volo anche dal selettore Essenziale · Standard · Esperto in fondo al menu delle impostazioni. Le scelte nascoste restano valide.", False),
-    ("interfaccia.lab", "Modalità Lab", "🧪 Livello Esperto", "bool", None, "Livello Esperto. Spento (Standard) Alisa è semplice, con le scelte importanti già fatte per te. Acceso vedi tutto: ogni impostazione, tutti i modi, Palestra, Rebrain e gli strumenti tecnici, con più scelta e moduli sperimentali, a tuo rischio. Cambia ciò che vedi, non ciò che Alisa fa: le scelte già fatte restano valide anche se torni indietro. Per avere meno impostazioni scegli Essenziale.", False),
+    ("interfaccia.lab", "Modalità Lab", "🛠 Modalità sviluppatore", "bool", None, "Spenta, Alisa è semplice: le scelte importanti sono già fatte per te. Accesa vedi tutto: ogni impostazione, tutti i modi, Palestra, Rebrain e Wiki uno per uno, gli strumenti tecnici e i moduli sperimentali, a tuo rischio. Cambia ciò che vedi, non ciò che Alisa fa: le scelte già fatte restano valide anche se la spegni. Si accende anche dal tasto «Sviluppatore» in fondo al menu delle impostazioni.", False),
+    ("interfaccia.minimal", "Modalità Lab", "Solo l'essenziale", "bool", None, "Ancora meno impostazioni, compatte: solo quelle per cominciare. Le scelte nascoste restano valide. Con la modalità sviluppatore accesa non ha effetto.", False),
     # ---- Generali
     ("nome_utente", "Generali", "Il tuo nome", "testo", None, "Come ti chiama Alisa.", False),
     ("citta", "Generali", "Città (meteo)", "testo", None, "Usata per meteo e previsioni.", False),
@@ -135,13 +135,21 @@ VOCI = [
     ("voce.whisper_modello", "Accelerazione", "Modello di riconoscimento", "scelta", [["tiny", "tiny (velocissimo, impreciso)"], ["base", "base"], ["small", "small (equilibrato)"],
      ["medium", "medium"], ["large-v3-turbo", "large-v3-turbo (il migliore, pesante)"]], "Più grande capisce meglio ma pesa di più.", True),
     # ---- Voce
-    ("voce.tts", "Voce", "Motore della voce", "scelta", [["kokoro", "Kokoro (neurale, locale)"], ["piper", "Piper (leggero, locale)"], ["edge", "Edge (neurale, online gratuito)"],
+    ("voce.tts", "Voce", "Motore della voce", "scelta", [["kokoro", "Kokoro (neurale, locale)"], ["piper", "Piper (leggero, locale)"], ["edge", "Edge (neurale, online gratuito)"], ["polly", "Amazon Polly (online, a pagamento)"],
      ["sapi", "Voce di Windows"], ["clone", "La mia voce (clonata)"]], "Qualità, peso e se serve internet.", True),
     ("voce.kokoro_voce", "Voce", "Voce Kokoro", "scelta", [["if_sara", "Sara (femminile)"], ["im_nicola", "Nicola (maschile)"]], "", True),
     ("voce.piper_voce", "Voce", "Voce Piper", "scelta", [["voci/it_IT-paola-medium.onnx", "Paola"], ["voci/it_IT-riccardo-x_low.onnx", "Riccardo (maschile, leggerissima)"]], "", True),
     ("voce.edge_voce", "Voce", "Voce Edge", "scelta", [["it-IT-ElsaNeural", "Elsa"], ["it-IT-IsabellaNeural", "Isabella"], ["it-IT-DiegoNeural", "Diego (maschile)"]],
      "Voci neurali di Microsoft: molto naturali, richiedono internet.", True),
+    ("voce.polly_voce", "Voce", "Voce Polly", "scelta", [["Beatrice", "Beatrice (solo motore generativo)"], ["Bianca", "Bianca"], ["Adriano", "Adriano (maschile)"]],
+     "Amazon Polly: servono AWS_ACCESS_KEY_ID e AWS_SECRET_ACCESS_KEY nel .env. Se non risponde si usa Edge.", True),
+    ("voce.polly_motore", "Voce", "Motore Polly", "scelta", [["neural", "Neurale"], ["generative", "Generativo (più naturale, costa di più)"]], "", True),
+    ("voce.polly_alza", "Voce", "Polly: voce più chiara", "numero", [1.0, 1.25, 0.01], "Alza il tono senza cambiare il ritmo. 1 = originale, 1.13 = più chiara.", True),
+    ("voce.polly_volume", "Voce", "Polly: volume", "numero", [0.5, 3.0, 0.1], "Polly esce più bassa di Edge: 1.6 la porta allo stesso livello.", True),
+    ("@AWS_ACCESS_KEY_ID", "Voce", "Polly: ID chiave di accesso AWS", "segreto", None, "Dell'utente IAM con il solo permesso di Polly. Resta nel file .env del server.", True),
+    ("@AWS_SECRET_ACCESS_KEY", "Voce", "Polly: chiave segreta AWS", "segreto", None, "Si vede una sola volta quando la crei su AWS. Resta nel file .env del server.", True),
     ("voce.velocita", "Voce", "Velocità", "numero", [0.7, 1.5, 0.05], "1 = normale.", False),
+    ("voce.tono_auto", "Voce", "Tono secondo la risposta", "bool", None, "Con la voce Edge: più vivace se scherza o punzecchia, un po' più lenta se consola o ringrazia, calma se informa. Il tono si sceglie sul server, dal testo della risposta.", False),
     ("voce.accento", "Voce", "Accento o dialetto di casa", "testo", None, "Facoltativo, una parola: per esempio romano, veneto, napoletano. Aiuta Alisa a capire la voce trascritta e, su Discord, a rispondere con un leggero accento. Vuoto = italiano neutro.", False),
     ("voce.modi_di_dire", "Voce", "Modi di dire di casa", "testo", None, "Facoltativo: parole di casa e cosa vogliono dire, nel formato parola = significato, separate da virgola. Alisa le capisce quando le sente.", False),
     ("voce.intercalari", "Voce", "Intercalari che Alisa può usare", "testo", None, "Facoltativo: qualche parola tipica, separata da virgola, che Alisa usa ogni tanto su Discord quando hai scelto un accento.", False),
@@ -176,6 +184,11 @@ VOCI = [
     ("sensi.iniziativa", "Casa", "Parla da sola quando serve", "bool", None, "Avvisa da sola: suonano al citofono, frigo aperto da più di 3 minuti, auto aperta di notte, cancello aperto con la casa vuota, robot aspirapolvere in errore. Nella stanza Discord se c'è, nell'app e su Telegram se sei fuori casa.", False),
     ("sensi.casse", "Casa", "Avvisi anche dalle casse di casa", "bool", None, "Gli avvisi importanti (citofono, frigo aperto…) li dice anche dalla cassa scelta, solo di giorno (8-23) e solo se in casa c'è qualcuno.", False),
     ("sensi.cassa", "Casa", "Cassa per gli avvisi", "testo", None, "Da quale cassa parla quando avvisa da sola: il nome della cassa o della stanza come in Home Assistant, oppure «tutte». Vuoto = la prima cassa trovata (o quella indicata in dati/casa_sensi.json).", False),
+    ("sensi.citofono_tv", "Casa", "Schermi per il citofono", "testo", None, "Su quali televisori o casse annuncia il citofono: uno o più nomi separati da virgola, come in Home Assistant (per esempio i televisori di due stanze). Vuoto = la cassa degli avvisi.", False),
+    ("sensi.citofono_suono", "Casa", "Suono di campanello prima dell'annuncio", "bool", None, "Quando suonano al citofono, prima della voce si sente un din-don.", False),
+    ("sensi.citofono_foto", "Casa", "Fotografia del citofono sugli schermi", "bool", None, "Insieme alla voce manda ai televisori la fotografia della telecamera del citofono e la scritta di ciò che dice. La mostrano i televisori che lo sanno fare (per esempio quelli con Chromecast).", False),
+    ("sensi.citofono_spegni", "Casa", "Dopo l'annuncio spegne i televisori che ha acceso", "bool", None, "Finito l'annuncio spegne solo i televisori che erano spenti prima che suonassero. Uno già acceso, o su cui nel frattempo hai messo altro, resta com'è.", False),
+    ("sensi.citofono_torna", "Casa", "Dopo l'annuncio rimette il televisore dov'era", "bool", None, "Se stavi guardando il televisore quando suonano, finito l'annuncio lo rimette sull'ingresso di prima (per esempio HDMI o un'app), quando Home Assistant lo sa dire. Non lo spegne.", False),
     ("sensi.luogo", "Casa", "Nome del posto quando siete fuori casa", "bool", None, "Quando chiedi «dove sono?» o «dov'è la macchina?» Alisa legge il GPS da Home Assistant e chiede a OpenStreetMap il nome del posto. Esce solo la posizione arrotondata a circa 1 km, mai quella esatta. Spento: dice solo distanza e direzione da casa.", False),
     ("sensi.echo", "Casa", "Ascolta e risponde dagli Echo", "bool", None, "Con «Alexa Media Player» in Home Assistant: dici «Alexa, chiedi ad Alisa…» oppure «Alexa, Alisa…», lei legge la frase capita da Alexa e risponde dallo stesso Echo. Chi parla all'Echo è trattato come uno di casa qualunque: le azioni delicate chiedono conferma.", False),
     ("home_assistant.assist_veloce", "Casa", "Comandi rapidi di casa", "bool", None, "I comandi brevi li esegue direttamente Home Assistant (meno di un secondo).", False),
@@ -229,9 +242,11 @@ VOCI = [
     ("notte.telegram", "Palestra", "Rapporto della mattina su Telegram", "bool", None, "UN solo messaggio con Palestra, Rebrain e Wiki della notte, e i pulsanti solo dove serve il tuo parere. Se non tocchi niente restano applicate solo le cose sicure o già provate.", False),
     ("notte.rapporto_ora", "Palestra", "A che ora arriva il rapporto", "testo", None, "Formato 07:30.", False),
     ("notte.solo_server", "Palestra", "Di notte lavora solo il server", "bool", None, "Le prove della Palestra (e la notte di lavoro) usano le schede del server e non la scheda del tuo PC, anche se è acceso: niente peso sulla 4070 Ti e punteggi confrontabili da una notte all'altra. Spegnilo per provare anche il modello del PC.", False),
+    ("notte.solo_se_serve", "Palestra", "Lavori notturni solo se servono", "bool", None, "Palestra e Rebrain partono una notte a settimana (il mercoledì) e solo se c'è qualcosa di nuovo: regole o modello cambiati, ricordi da riordinare. Se si accumula molto partono la notte stessa. Lo studio delle conversazioni resta di ogni notte, ma solo quando c'è materiale. Nel rapporto del mattino leggi cosa è stato saltato e perché. Spento: tutto ogni notte, come prima.", False),
     ("notte.giri", "Palestra", "Notte di lavoro: quanti giri", "numero", [1, 8, 1], "Un giro = Palestra, poi Rebrain, poi Wiki. Alla fine c'è una misura finale per vedere se il punteggio è migliorato. Il tasto «Lascia lavorare Alisa» sta in Impostazioni → Palestra.", False),
     ("notte.ore_max", "Palestra", "Notte di lavoro: durata massima (ore)", "numero", [1, 12, 1], "Si ferma da sola anche se i giri non sono finiti.", False),
-    ("rebrain.notte", "Palestra", "Rebrain lavora anche di notte", "bool", None, "Di notte (dalle 03:00, se nessuno usa Alisa) Rebrain mette in ordine i ricordi da solo: unisce i doppioni, corregge i ricordi smentiti dai fatti e prova le regole di tono con la Palestra. Applica da sola solo fin dove permette «Quanto decide da solo»; il resto lo chiede nel rapporto. Tutto annullabile.", False),
+    ("rebrain.notte", "Palestra", "Rebrain lavora anche di notte", "bool", None, "Di notte (dall'ora scelta qui sotto, se nessuno usa Alisa) Rebrain mette in ordine i ricordi da solo: unisce i doppioni, corregge i ricordi smentiti dai fatti e prova le regole di tono con la Palestra. Applica da sola solo fin dove permette «Quanto decide da solo»; il resto lo chiede nel rapporto. Tutto annullabile.", False),
+    ("rebrain.ora_notte", "Palestra", "Ora del Rebrain notturno", "testo", None, "Ora (HH:MM) da cui il Rebrain può partire di notte, nelle tre ore successive. Subito prima si rilegge Home Assistant.", False),
     ("palestra.ora", "Palestra", "A che ora parte", "testo", None, "Formato 02:30. È il primo lavoro della notte (poi Rebrain, poi la Wiki). Parte solo se nessuno ha usato Alisa nell'ultima mezz'ora e finisce entro il tempo massimo.", False),
     ("palestra.max_min", "Palestra", "Tempo massimo (minuti)", "numero", [10, 240, 5], "Dopo questo tempo la sessione si ferma da sola e il punteggio è parziale.", False),
     ("palestra.telegram", "Palestra", "Rapporto su Telegram", "bool", None, "La mattina ricevi il punteggio e, per ogni regola proposta, i pulsanti Approva / Rifiuta.", False),
@@ -267,7 +282,7 @@ VOCI = [
     ("discord.segui_auto", "Discord", "Ti segue da sola nelle stanze vocali", "bool", None, "Spento di default: AlisAI entra in una stanza vocale solo se glielo chiedi («Alisa, entra», /entra, «raggiungi…»). Se lo accendi, entra da sola ogni volta che entri tu in una stanza.", False),
     ("discord.impara_voce", "Discord", "Impara dalla tua voce", "bool", None, "Dalle tue frasi a voce impara ricordi (stesso filtro sui dati sensibili) e il tuo stile: ritmo, volume e tono medio. Dell'audio restano solo le medie, mai la registrazione.", False),
     ("discord.solo_se_chiamata", "Discord", "Risponde solo se la chiami", "bool", None, "Risponde solo se nella frase dici «Alisa»; le altre le ascolta per imparare, senza rispondere.", False),
-    ("discord.persone", "Discord", "Quaderno delle persone", "bool", None, "Per ogni persona che parla nella stanza tiene sul disco di casa (dati/persone.json) le ultime frasi e un breve profilo: com'è, come trattarla. Serve a ricordarsi degli amici tra una sera e l'altra. Spento: degli altri resta solo ciò che è in memoria RAM per 15 minuti.", False),
+    ("discord.persone", "Discord", "Quaderno delle persone", "bool", None, "Per ogni persona che parla nella stanza tiene sul disco di casa (dati/persone.json) le ultime frasi, un breve profilo e le cose che ha detto di sé; in dati/serate.json un diario di cosa si è fatto in ogni stanza. Serve a ricordarsi degli amici tra una sera e l'altra. Chi non vuole dice «Alisa, dimenticami». Spento: degli altri resta solo ciò che è in memoria RAM per 15 minuti.", False),
     ("discord.ascolta_altri", "Discord", "Ascolta anche gli altri nella stanza", "bool", None, "Trascrive in locale anche chi parla con te e tiene il testo solo in memoria RAM (15 minuti, mai nel database; le frasi degli ospiti non vanno ai servizi di IA esterni, solo ai modelli di casa). Gli altri non comandano mai AlisAI. Avvisa chi è nella stanza. Chiedi «Alisa, riassumi cosa si è detto». Se nella stanza ci sono altre persone risponde a te solo se nella frase dici «Alisa»; se sei solo risponde sempre.", False),
     ("discord.ospiti", "Discord", "Risponde anche agli altri (modalità ospite blindata)", "bool", None, "Se un altro dice «Alisa» risponde a voce, ma solo a domande generali: con un modello locale senza strumenti, senza memoria di casa, senza file né dati. Casa, file, dati personali e azioni sono rifiutati con una frase fissa. Di ogni ospite ricorda solo le cose generali che dice (dati/ospiti.json, senza dati riservati).", False),
     ("discord.usa_scheda_pc", "Discord", "Su Discord usa la scheda del PC anche mentre giochi", "bool", None, "Le richieste da Discord (voce) vanno alla scheda video del tuo PC anche se il PC è «in gioco»: risposte molto più veloci, ma il gioco può rallentare un attimo. La trascrizione della voce gira sulla stessa scheda.", False),
@@ -293,6 +308,9 @@ VOCI = [
      [["0", "0 · Spenta: risponde solo se la chiami"], ["1", "1 · Ascolta: sente tutto (solo in RAM), non interviene"],
       ["2", "2 · Reagisce: interviene raramente"], ["3", "3 · Risponde: conversa libera, anche senza «Alisa»"]],
      "Su Discord ascolta e può rispondere anche senza dire «Alisa»: un piccolo giudice decide se ti sta parlando, se vale la pena intervenire o se tacere. Livello 2: al massimo un intervento ogni 75 secondi e cinque ogni 10 minuti. Non usa mai ricordi o dati di casa. Impara solo lo stile e le abitudini del proprietario; sugli altri nascono solo proposte Rebrain dalla sessione /ascolta. Comando: /umana on|off|0-3.", False),
+    ("discord.interrompi", "Discord", "Cosa la ferma mentre parla", "scelta",
+     [["nome", "Il suo nome o «basta», «stop», «aspetta»"], ["voce", "Chiunque parli per un secondo e mezzo"], ["mai", "Niente: finisce sempre la frase"]],
+     "Su Discord in stanza vocale. Con «il suo nome» risate e chiacchiere non la tagliano: per capirlo trascrive in memoria quei pochi secondi e poi li butta.", False),
     ("discord.canale_id", "Discord", "ID del canale (facoltativo)", "testo", None, "Se vuoi parlargli anche in un canale del server: tasto destro sul canale → Copia ID canale. Vuoto = solo messaggi privati.", False),
     # ---- Telegram
     ("telegram.attivo", "Telegram", "Bot Telegram attivo", "bool", None, "Se spento, AlisAI non riceve né invia messaggi su Telegram anche se il token è collegato.", False),
@@ -308,19 +326,19 @@ VOCI = [
 ]
 
 # valori usati quando nessuno ha ancora scelto (devono coincidere con quelli di alisai/sentinelle.py)
-PREDEFINITI = {"modi.auto": True, "sensi.attivo": True, "sensi.vista": True, "sensi.iniziativa": True, "sensi.casse": True, "sensi.cassa": "", "sensi.echo": True, "sensi.luogo": True, "chiamata.attiva": True, "chiamata.con": "io", "chiamata.tasto": "altra_ia", "chiamata.obiettivo": "rispondere_meglio", "costi.attivo": True, "costi.cambio": 0.92, "sentinelle.attive": True, "sentinelle.silenzio_da": "22:30", "sentinelle.silenzio_a": "07:30", "sentinelle.riepilogo_ora": "08:00",
+PREDEFINITI = {"notte.solo_se_serve": True, "modi.auto": True, "sensi.attivo": True, "sensi.vista": True, "sensi.iniziativa": True, "sensi.casse": True, "sensi.cassa": "", "sensi.citofono_tv": "", "sensi.citofono_suono": True, "sensi.citofono_foto": True, "sensi.citofono_spegni": True, "sensi.citofono_torna": True, "sensi.echo": True, "sensi.luogo": True, "chiamata.attiva": True, "chiamata.con": "io", "chiamata.tasto": "altra_ia", "chiamata.obiettivo": "rispondere_meglio", "costi.attivo": True, "costi.cambio": 0.92, "sentinelle.attive": True, "sentinelle.silenzio_da": "22:30", "sentinelle.silenzio_a": "07:30", "sentinelle.riepilogo_ora": "08:00",
                "sentinelle.meteo.attiva": True, "sentinelle.meteo.ogni_min": 60, "sentinelle.traffico.attiva": False, "sentinelle.traffico.ogni_min": 15,
                "sentinelle.traffico.fasce": "06:30-09:30,16:30-19:30", "sentinelle.consegne.attiva": True, "sentinelle.consegne.ogni_min": 30,
                "sentinelle.mail.attiva": True, "sentinelle.mail.ogni_min": 10, "sentinelle.calendari.attiva": True, "sentinelle.calendari.anticipo_min": 60,
                "sentinelle.monitor.attiva": True,
-               "cervello.post_filtro": True, "rebrain.ricco": False, "rebrain.attivo": True, "rebrain.autonomia": "1", "rebrain.auto": True, "rebrain.ogni_ore": 24, "rebrain.max_min": 20, "rebrain.alias": "", "rebrain.cronologia_n": 300, "rebrain.cronologia": True,
+               "cervello.post_filtro": True, "rebrain.ricco": False, "rebrain.attivo": True, "rebrain.autonomia": "1", "rebrain.auto": True, "rebrain.ogni_ore": 24, "rebrain.max_min": 20, "rebrain.alias": "", "rebrain.ora_notte": "03:00", "rebrain.cronologia_n": 300, "rebrain.cronologia": True,
                "rebrain.archivio": True, "rebrain.log": True, "rebrain.nas": True, "rebrain.dispositivi": True, "rebrain.telegram": False,
                "discord.attivo": False, "discord.utente_id": "", "discord.canale_id": "", "discord.voce": True, "discord.segui_auto": False,
                "discord.impara_voce": True, "discord.solo_se_chiamata": False, "discord.ascolta_altri": True, "discord.persone": True, "discord.ospiti": True, "discord.usa_scheda_pc": True, "discord.preferisci_server": True,
-               "discord.utente2_id": "", "discord.utente2_nome": "", "voce.accento": "", "voce.modi_di_dire": "", "voce.intercalari": "", "voce.pronunce": "", "discord.admin": True,
+               "discord.utente2_id": "", "discord.utente2_nome": "", "voce.accento": "", "voce.modi_di_dire": "", "voce.intercalari": "", "voce.pronunce": "", "voce.tono_auto": False, "discord.admin": True,
                "discord.perm_info": True, "discord.perm_raggiungi": True, "discord.perm_sposta": True, "discord.perm_silenzia": True,
                "discord.perm_scrivi": True, "discord.perm_pulisci": True, "discord.perm_canali": True, "discord.perm_file": True, "discord.dm_attivo": False, "discord.dm_link": True, "discord.dm_limite_ora": 6,
-               "discord.perm_casa": True, "discord.perm_pc": True, "discord.conferma_sempre": False,
+               "discord.perm_casa": True, "discord.perm_pc": True, "discord.conferma_sempre": False, "discord.interrompi": "nome",
                "telegram.attivo": True, "telegram.voce": True, "telegram.avvisi": True,
                "telegram.perm_file": True, "telegram.perm_casa": True, "telegram.perm_pc": True,
                "governor.scheda_pc_sempre": True, "voce.hey_alisa": True, "discord.umana": "0", "wiki.attiva": True, "wiki.ora": "04:30", "wiki.inbox": "", "wiki.riepilogo": True, "notte.telegram": True, "notte.rapporto_ora": "07:30", "notte.solo_server": True, "notte.giri": 3, "notte.ore_max": 7, "rebrain.notte": True, "palestra.attiva": True, "palestra.ora": "02:30", "palestra.max_min": 90, "palestra.telegram": True, "palestra.maestro_esterno": False, "palestra.raccogli": False, "interfaccia.lab": False, "interfaccia.minimal": False}
@@ -386,7 +404,7 @@ SPOSTA = {
 }
 SOTTO = {
     "Generali": "Profilo", "Avvio": "Avvio del programma", "Cervello": "Modello e memoria della conversazione",
-    "Accelerazione": "Accelerazione hardware", "Modalità Lab": "Livello dell'interfaccia", "Servizio esterno": "Servizio esterno (Claude, ChatGPT, Gemini)", "Budget e costi": "Budget e costi (tetti, prezzi, cambio)", "Chiamata": "Chiamata (conversazione a voce, altra IA, ospiti)", "Voce": "Voce di AlisAI",
+    "Accelerazione": "Accelerazione hardware", "Modalità Lab": "Semplice o sviluppatore", "Servizio esterno": "Servizio esterno (Claude, ChatGPT, Gemini)", "Budget e costi": "Budget e costi (tetti, prezzi, cambio)", "Chiamata": "Chiamata (conversazione a voce, altra IA, ospiti)", "Voce": "Voce di AlisAI",
     "Documenti": "Documenti e archivio", "Rebrain (opzioni)": "Rebrain (auto-miglioramento)", "Palestra": "Palestra (allenamento notturno)", "Second brain (wiki)": "Second brain (wiki di appunti)", "Casa": "Home Assistant",
     "Discord": "Discord — Connessione e stanze vocali", "Discord · Diritti e permessi": "Discord — Diritti e permessi sul server",
     "Telegram": "Telegram — Bot e messaggi", "Telegram · Diritti e permessi": "Telegram — Diritti e permessi",
@@ -588,4 +606,8 @@ def cadenza(cfg, prima: str = " con ") -> str:
     if not a:
         return ""
     i = [x.strip() for x in _voce(cfg, "intercalari").split(",") if x.strip()][:5]
-    return prima + f"un leggero accento {a}" + (" (ogni tanto " + ", ".join(f"«{x}»" for x in i) + ")" if i else "")
+    # senza questi paletti il modello infila le parole tipiche in ogni frase, anche dove non hanno senso, e sbaglia l'italiano
+    rare = (" Le parole tipiche (" + ", ".join(f"«{x}»" for x in i) + ") usale di rado: al massimo una, in una risposta su tre, "
+            "solo con il suo significato, mai appiccicata in fondo alla frase." if i else "")
+    return prima + (f"un leggero accento {a} (la grammatica viene prima dell'accento: frasi semplici e complete, nessuna parola inventata."
+                    + rare + " Varia l'inizio delle risposte)")

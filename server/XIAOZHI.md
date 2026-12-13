@@ -10,6 +10,13 @@ Solo rete di casa (richieste da tunnel o indirizzi pubblici vengono rifiutate). 
 3. Il faccino prende l'espressione dall'emoji nella risposta o dal tono del testo (nomi usati: neutral, happy, laughing, sad, angry, surprised, thinking, winking, cool, embarrassed, sleepy, confused, loving, funny: la lista del firmware va verificata sul dispositivo).
 Prova senza dispositivo: istanza isolata + `tests\prova_xiaozhi_dispositivo.py frase.wav`.
 
+## Voce, volume e batteria
+Opzioni sotto `xiaozhi:` (valori di serie): `volume: 85`, `equalizzatore: true`, `luminosita: 70`, `luminosita_minima: 5`, `attenua_dopo_s: 30`.
+L'attenuazione vale finché il dispositivo è collegato; in Standby ci pensa il firmware (solo a batteria).
+`risveglio_vocale: true` = «Hey Alisa»/«OK Alisa» riconosciuti dal server, solo mentre il dispositivo è già in ascolto.
+Copia di sicurezza della memoria originale: fuori dal progetto (contiene la password del Wi-Fi); si rimette con
+`esptool --port <porta> write-flash 0 <file.bin>`.
+
 ## Collegare il dispositivo (SOLO dopo ok dell'utente)
 Il firmware ufficiale ha un campo «Custom OTA URL» nella pagina di configurazione Wi-Fi (rete aperta `Xiaozhi-XXXX`, indirizzo 192.168.4.1, sezione avanzata). Si scrive lì `http://<ip-server>:<porta>/xiaozhi/ota/`. Non serve riflashare, ma la doc non dice come far rientrare nella configurazione un dispositivo già collegato al Wi-Fi: da verificare (tasti del modello o cancellazione Wi-Fi).
 

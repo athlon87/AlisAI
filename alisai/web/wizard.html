@@ -55,7 +55,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>AlisAI <small>assistente personale con intelligenza artificiale · 1.8b · CONFIGURAZIONE INIZIALE</small></h1>
+  <h1>AlisAI <small>assistente personale con intelligenza artificiale · 1.9b · CONFIGURAZIONE INIZIALE</small></h1>
   <div class="steps" id="steps"></div>
 
   <section class="step on" data-s="0">
@@ -98,7 +98,7 @@
       <div id="nodo-s" class="note" style="display:none"></div>
     </div>
     <div class="note">È una versione <b>beta</b>: se qualcosa non va, dillo a chi te l'ha data. Puoi cambiare tutto più tardi (tasti PERSONALIZZA e AVATAR nell'app, oppure <i>RIFAI_CONFIGURAZIONE.cmd</i>).</div>
-    <p style="text-align:center;opacity:.6;font-size:12px;margin:18px 0 0">AlisAI 1.8b (beta) · sviluppata da <b>DannyDanno</b> · © 2026 · <a href="https://github.com/athlon87/AlisAI/issues" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">segnalazioni su GitHub</a></p>
+    <p style="text-align:center;opacity:.6;font-size:12px;margin:18px 0 0">AlisAI 1.9b (beta) · sviluppata da <b>DannyDanno</b> · © 2026 · <a href="https://github.com/athlon87/AlisAI/issues" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">segnalazioni su GitHub</a></p>
   </section>
 
   <section class="step" data-s="1">
@@ -289,7 +289,7 @@ function apriColl(c) {
   $("cm-t").textContent = c.icona + " " + c.nome;
   $("cm-g").innerHTML = c.aiuto.split(/\s(?=\d\)\s)/).map(p => `<li>${p.replace(/^\d\)\s*/, "")}</li>`).join("");
   $("cm-l").style.display = c.link ? "inline" : "none"; $("cm-l").href = c.link || "#"; $("cm-l").textContent = c.link ? "Apri la pagina utile ↗" : "";
-  $("cm-c").innerHTML = c.campi.map(f => `<label>${f.etichetta.toUpperCase()}</label><input type="${f.segreto ? "password" : "text"}" data-f="${f.id}" autocomplete="off" value="${(vals[f.id] || "").replace(/"/g, "&quot;")}">`).join("");
+  $("cm-c").innerHTML = c.campi.map(f => `<label>${f.etichetta.toUpperCase()}</label><input type="${f.segreto ? "password" : "text"}" data-f="${f.id}" autocomplete="${f.segreto ? "new-password" : "off"}" value="${(vals[f.id] || "").replace(/"/g, "&quot;")}">`).join("");
   $("cm-ok").style.display = c.campi.length ? "" : "none"; $("cm-no").textContent = c.campi.length ? "Non lo voglio" : "Chiudi";
   $("cm-ok").onclick = () => { const v = {}; $("cm-c").querySelectorAll("input").forEach(i => { if (i.value.trim()) v[i.dataset.f] = i.value.trim(); });
     if (Object.keys(v).length) S.collegamenti[c.id] = v; else delete S.collegamenti[c.id]; m.style.display = "none"; caricaColl(); };

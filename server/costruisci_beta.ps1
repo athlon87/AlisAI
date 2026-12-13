@@ -1,13 +1,13 @@
-﻿# Costruisce la cartella "AlisAI 1.8b" (versione per un solo PC Windows, senza Unraid) pronta da dare a un amico.
-# Uso:  powershell -File server\costruisci_beta.ps1 -Dest "$env:USERPROFILE\Desktop\AlisAI-1.8b" [-Versione 1.8b]
-param([string]$Dest = "$env:USERPROFILE\Desktop\AlisAI-1.8b", [string]$SegnalaUrl = "", [string]$SegnalaChiave = "", [string]$Versione = "1.8b")
+﻿# Costruisce la cartella "AlisAI 1.9b" (versione per un solo PC Windows, senza Unraid) pronta da dare a un amico.
+# Uso:  powershell -File server\costruisci_beta.ps1 -Dest "$env:USERPROFILE\Desktop\AlisAI-1.9b" [-Versione 1.9b]
+param([string]$Dest = "$env:USERPROFILE\Desktop\AlisAI-1.9b", [string]$SegnalaUrl = "", [string]$SegnalaChiave = "", [string]$Versione = "1.9b")
 $ErrorActionPreference = "Stop"
 $src = Split-Path -Parent $PSScriptRoot
 $e = New-Object Text.UTF8Encoding($false)
 if (Test-Path $Dest) { Get-ChildItem $Dest -Force | Where-Object { $_.Name -ne ".venv" } | Remove-Item -Recurse -Force }
 New-Item -ItemType Directory -Force $Dest, "$Dest\skills", "$Dest\voci", "$Dest\dati\kokoro" | Out-Null
 
-# codice (senza cache, senza programmi che servono solo alla casa di Tommaso)
+# codice (senza cache, senza programmi che servono solo alla casa dell'autore)
 robocopy "$src\alisai" "$Dest\alisai" /E /XD __pycache__ /XF *.pyc /NFL /NDL /NJH /NJS | Out-Null
 foreach ($f in "client.py", "app.py", "ui.py", "ricevitore.py") { Remove-Item "$Dest\alisai\$f" -Force -ErrorAction SilentlyContinue }
 Remove-Item "$Dest\alisai\web\avatar\video" -Recurse -Force -ErrorAction SilentlyContinue
@@ -31,17 +31,30 @@ Set-Content "$Dest\VERSIONE.txt" -Encoding utf8 "AlisAI $Versione ($(Get-Date -F
 if ($SegnalaUrl -and $SegnalaChiave) { [IO.File]::WriteAllText("$Dest\dati\config_utente.yaml", "segnala:`n  url: $SegnalaUrl`n  chiave: $SegnalaChiave`n  consenso: no`n", $e) }
 
 # domande rapide adatte a un PC singolo
-$idx = "$Dest\alisai\web\index.html"; $h = [IO.File]::ReadAllText($idx, $e)
-$h = [regex]::Replace($h, 'const DOMANDE0 = \[.*?\];', 'const DOMANDE0 = ["Che tempo fa domani?", "Che ore sono?", "Raccontami una battuta", "Ricordami di bere tra un''ora", "Cerca le ultime notizie", "Spiegami una curiosità"];', 'Singleline')
-foreach ($par in @(@("ALISAI  v5.0", "ALISAI  $Versione"), @("collegamento al nucleo SERVER", "collegamento al nucleo locale"), @('<span id="srv-name">SERVER</span>', '<span id="srv-name">QUESTO PC</span>'), @('<span id="l-srv" class="led">SERVER</span><span id="l-pc" class="led off">PC</span>', '<span id="l-srv" class="led">PC</span><span id="l-pc" class="led off" style="display:none">PC</span>'), @('data-t="t-srv">SERVER</button>', 'data-t="t-srv">PC</button>'), @("CPU SERVER ·", "PROCESSORE ·"), @('|| "Xeon"', '|| "Processore"'), @("TERMINALE · SERVER", "TERMINALE"))) { $h = $h.Replace($par[0], $par[1]) }
-[IO.File]::WriteAllText($idx, $h, $e)
+# la pagina è index.html più i pezzi in web\parti (il server li ricuce): i testi si cercano in tutti
+$pagina = @("$Dest\alisai\web\index.html") + @(Get-ChildItem "$Dest\alisai\web\parti" -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+$coppiePagina = @(@("ALISAI  v5.0", "ALISAI  $Versione"), @("collegamento al nucleo SERVER", "collegamento al nucleo locale"), @('<span id="srv-name">SERVER</span>', '<span id="srv-name">QUESTO PC</span>'), @('<span id="l-srv" class="led">SERVER</span><span id="l-pc" class="led off">PC</span>', '<span id="l-srv" class="led">PC</span><span id="l-pc" class="led off" style="display:none">PC</span>'), @('data-t="t-srv">SERVER</button>', 'data-t="t-srv">PC</button>'), @("CPU SERVER ·", "PROCESSORE ·"), @("TERMINALE · SERVER", "TERMINALE"))
+$viste = @{}
+foreach ($idx in $pagina) {
+  $h = [IO.File]::ReadAllText($idx, $e)
+  $h = [regex]::Replace($h, 'const DOMANDE0 = \[.*?\];', 'const DOMANDE0 = ["Che tempo fa domani?", "Che ore sono?", "Raccontami una battuta", "Ricordami di bere tra un''ora", "Cerca le ultime notizie", "Spiegami una curiosità"];', 'Singleline')
+  foreach ($par in $coppiePagina) { if ($h.Contains($par[0])) { $viste[$par[0]] = $true; $h = $h.Replace($par[0], $par[1]) } }
+  [IO.File]::WriteAllText($idx, $h, $e)
+}
+foreach ($par in $coppiePagina) { if (-not $viste[$par[0]]) { Write-Host "ATTENZIONE: in web\index.html non trovo: $($par[0])" -ForegroundColor Yellow } }
 
 # testi che nominano l'hardware o le persone di casa dell'autore: nella beta diventano neutri (le funzioni restano, attivabili dalle Impostazioni)
 function Sostituisci($rel, $coppie) {
   if ($coppie[0] -is [string]) { $coppie = @(, $coppie) }   # una sola coppia: PowerShell la «srotola» e si sostituirebbero singole lettere
-  $p = "$Dest\alisai\$rel"; $t = [IO.File]::ReadAllText($p, $e)
-  foreach ($c in $coppie) { if (-not $t.Contains($c[0])) { Write-Host "ATTENZIONE: in $rel non trovo: $($c[0])" -ForegroundColor Yellow } else { $t = $t.Replace($c[0], $c[1]) } }
-  [IO.File]::WriteAllText($p, $t, $e)
+  $elenco = @("$Dest\alisai\$rel")
+  if ($rel -eq "web\index.html" -and (Test-Path "$Dest\alisai\web\parti")) { $elenco += @(Get-ChildItem "$Dest\alisai\web\parti" -File | ForEach-Object { $_.FullName }) }   # la pagina è fatta anche dei pezzi in web\parti
+  $testi = @{}; foreach ($p in $elenco) { $testi[$p] = [IO.File]::ReadAllText($p, $e) }
+  foreach ($c in $coppie) {
+    $trovata = $false
+    foreach ($p in $elenco) { if ($testi[$p].Contains($c[0])) { $testi[$p] = $testi[$p].Replace($c[0], $c[1]); $trovata = $true } }
+    if (-not $trovata) { Write-Host "ATTENZIONE: in $rel non trovo: $($c[0])" -ForegroundColor Yellow }
+  }
+  foreach ($p in $elenco) { [IO.File]::WriteAllText($p, $testi[$p], $e) }
 }
 Sostituisci "modelli.py" @(
   @("Ideale per la 1050 Ti e per lo Xeon.", "Ideale per schede video piccole (4-6 GB) o per il solo processore."),
@@ -49,7 +62,6 @@ Sostituisci "modelli.py" @(
   @("La scelta migliore per la 4070 Ti (12 GB)", "La scelta migliore per una scheda da 12 GB"),
   @(" (già in uso sullo Xeon)", ""),
   @("per la 4070 Ti.", "per una scheda da 12 GB."),
-  @("Server (1050 Ti)", "Scheda secondaria"),
   @("Xeon CPU del server", "Processore"),
   @("non è sullo Xeon:", "non è sul processore:"),
   @("Xeon: {m}", "Processore: {m}")

@@ -1,426 +1,484 @@
 # Indice di alisai/web/index.html
 
-File generato da `server/indice_html.ps1` il 2026-11-05 06:36. **Totale righe: 4999** (~576 KB). I numeri di riga si spostano a ogni modifica: rigenera con lo script.
+File generato da `server/indice_html.ps1` il 2026-12-12 03:42. **Totale righe: 810** (~82 KB). I numeri di riga si spostano a ogni modifica: rigenera con lo script.
 Regola: **non leggere il file per intero**; cerca con Grep o leggi un intervallo di righe.
 
-## Sezioni dello stile (CSS)
-- riga 78 — layout
-- riga 202 — layout "Sinapsi" (dashboard seria) e "Chat": avatar piccolo in un angolo, situazione e conversazione ben visibili
-- riga 247 — layout CLASSICO (SCENA / HUD): avatar o cervello nel palco superiore, chat ordinata in basso senza sovrapposizioni
-- riga 268 — layout SINAPSI: il cervello di Alisa come rete di nodi
-- riga 369 — teardown di un sito
-- riga 378 — impostazioni avanzate
-- riga 411 — avatar: finestra di scelta, avatar personali, orbe, solo chat
-- riga 532 — schede (tab) dei pannelli
-- riga 539 — matrice neurale
-- riga 578 — sezione TECNICO
-- riga 593 — ricerca web: l'IA lavora sulla pagina
-- riga 601 — pannello sinistro a pagine: IN USO / SCHEDE / SERVIZI / SERVER
-- riga 667 — videosorveglianza
-- riga 683 — finestre WEB e TERMINALE
-- riga 723 — centro
-- riga 806 — traccia ragionamenti in tempo reale (sotto la richiesta + pannello laterale Dx/Sx)
-- riga 861 — personalizzazione
-- riga 878 — versione MINI: avatar piccolo, sottotitoli e solo i tasti essenziali
-- riga 914 — dock
-- riga 952 — overlay
-- riga 981 — mobile
-- riga 2284 — traccia ragionamenti in tempo reale (triangolino ▸ sotto la richiesta + pannello laterale Dx/Sx)
-- riga 2703 — WEB
-- riga 2756 — ACCOUNT
-- riga 2779 — TERMINALE (solo con token riservato)
-- riga 3246 — domande rapide: scorrevoli, modificabili, con il tasto +
-- riga 3442 — filtri per tipo (chip), forma del cervello umano (lobi anatomici), impulsi del pensiero
-- riga 3601 — cervello di Alisa come sfondo: stessa sagoma e stile Aurora della Sinapsi (CERVELLO, RICORDI, SECOND BRAIN, MEMORIA & DB), 3D, gira lentamente e si agita quando lei ragiona o risponde
-- riga 4413 — REBRAIN: sessione di auto-miglioramento (modello locale), proposte da approvare
-- riga 4692 — personalizzazione: colori, dimensioni, posizioni
-- riga 4711 — stili dell'interfaccia: Basico (ufficio), Medio, Completo (tutto sbloccato). Tutti permettono tutti i 4 layout e mantengono le sezioni visibili
-- riga 4814 — impostazioni rapide (⚙ accanto alla barra di scrittura, come nei principali chatbot)
-- riga 4858 — tasti dell'intestazione riordinabili uno per uno: apri il lucchetto DISPOSIZIONE, trascina un tasto e lascialo prima o dopo un altro; l'ordine resta salvato
-- riga 4896 — nome dell'utente sotto data e ora: clic = menu unico (profilo + tasti non fissati in barra). Con 📌 un tasto si fissa in barra o torna nel menu; finché è attivo resta comunque visibile
-- riga 4949 — modalità mini
+## Pezzi spostati in alisai/web/parti (segnaposto `/*#parte nome*/` in index.html)
+- `parti/avatar.js` — 603 righe
+- `parti/barra.js` — 142 righe
+- `parti/chat.js` — 291 righe
+- `parti/conversazioni.js` — 153 righe
+- `parti/impostazioni.js` — 165 righe
+- `parti/layout.js` — 184 righe
+- `parti/microfono.js` — 146 righe
+- `parti/rebrain.js` — 219 righe
+- `parti/sinapsi.js` — 921 righe
+- `parti/stile_centro.css` — 155 righe
+- `parti/stile_layout.css` — 310 righe
+- `parti/stile_pannelli.css` — 374 righe
+- `parti/stile_telefono.css` — 305 righe
+- `parti/tecnico.js` — 87 righe
+- `parti/telemetria.js` — 369 righe
 
-## Elementi principali della pagina (id, prime 1300 righe)
-- riga 1214 — `#boot`
-- riga 1215 — `#drop`
-- riga 1216 — `#sbar`
-- riga 1225 — `#hud`
-- riga 1226 — `#claude-banner`
-- riga 1228 — `#app`
-- riga 1230 — `#brand`
-- riga 1232 — `#leds`
-- riga 1233 — `#claude-sw`
-- riga 1236 — `#who`
-- riga 1252 — `#clock`
-- riga 1253 — `#mini-ctrl`
-- riga 1258 — `#kpi`
-- riga 1259 — `#p-sys`
-- riga 1260 — `#sys-tabs`
-- riga 1261 — `#t-uso`
-- riga 1262 — `#t-ia`
-- riga 1264 — `#nodes`
-- riga 1266 — `#t-svc`
-- riga 1267 — `#t-srv`
-- riga 1273 — `#srv-hw`
-- riga 1281 — `#aura`
-- riga 1282 — `#mtabs`
-- riga 1288 — `#ava-tools`
-- riga 1289 — `#engine`
-- riga 1290 — `#sub`
-- riga 1291 — `#pending`
-- riga 1292 — `#cv-bar`
-- riga 1293 — `#log`
-- riga 1294 — `#dock`
-- riga 1295 — `#attach-row`
-- riga 1297 — `#reactor-wrap`
+## Sezioni dello stile (CSS)
+- riga 102 — versione MINI: avatar piccolo, sottotitoli e solo i tasti essenziali
+- riga 138 — dock
+- riga 176 — overlay
+- riga 743 — modalità mini
+- riga parti/barra.js 1 — impostazioni rapide (⚙ accanto alla barra di scrittura, come nei principali chatbot)
+- riga parti/barra.js 45 — tasti dell'intestazione riordinabili uno per uno: apri il lucchetto DISPOSIZIONE, trascina un tasto e lascialo prima o dopo un altro; l'ordine resta salvato
+- riga parti/barra.js 83 — nome dell'utente sotto data e ora: clic = menu unico (profilo + tasti non fissati in barra). Con 📌 un tasto si fissa in barra o torna nel menu; finché è attivo resta comunque visibile
+- riga parti/chat.js 57 — traccia ragionamenti in tempo reale (triangolino ▸ sotto la richiesta + pannello laterale Dx/Sx)
+- riga parti/layout.js 63 — personalizzazione: colori, dimensioni, posizioni
+- riga parti/layout.js 82 — stili dell'interfaccia: Basico (ufficio), Medio, Completo (tutto sbloccato). Tutti permettono tutti i 4 layout e mantengono le sezioni visibili
+- riga parti/microfono.js 121 — domande rapide: scorrevoli, modificabili, con il tasto +
+- riga parti/rebrain.js 1 — REBRAIN: sessione di auto-miglioramento (modello locale), proposte da approvare
+- riga parti/sinapsi.js 174 — filtri per tipo (chip), forma del cervello umano (lobi anatomici), impulsi del pensiero
+- riga parti/sinapsi.js 333 — cervello di Alisa come sfondo: stessa sagoma e stile Aurora della Sinapsi (CERVELLO, RICORDI, SECOND BRAIN, MEMORIA & DB), 3D, gira lentamente e si agita quando lei ragiona o risponde
+- riga parti/stile_centro.css 1 — centro
+- riga parti/stile_centro.css 84 — traccia ragionamenti in tempo reale (sotto la richiesta + pannello laterale Dx/Sx)
+- riga parti/stile_centro.css 139 — personalizzazione
+- riga parti/stile_layout.css 1 — layout
+- riga parti/stile_layout.css 144 — layout "Sinapsi" (dashboard seria) e "Chat": avatar piccolo in un angolo, situazione e conversazione ben visibili
+- riga parti/stile_layout.css 189 — layout CLASSICO (SCENA / HUD): avatar o cervello nel palco superiore, chat ordinata in basso senza sovrapposizioni
+- riga parti/stile_layout.css 210 — layout SINAPSI: il cervello di Alisa come rete di nodi
+- riga parti/stile_pannelli.css 1 — teardown di un sito
+- riga parti/stile_pannelli.css 10 — impostazioni avanzate
+- riga parti/stile_pannelli.css 43 — avatar: finestra di scelta, avatar personali, orbe, solo chat
+- riga parti/stile_pannelli.css 185 — schede (tab) dei pannelli
+- riga parti/stile_pannelli.css 192 — matrice neurale
+- riga parti/stile_pannelli.css 231 — sezione TECNICO
+- riga parti/stile_pannelli.css 246 — ricerca web: l'IA lavora sulla pagina
+- riga parti/stile_pannelli.css 254 — pannello sinistro a pagine: IN USO / SCHEDE / SERVIZI / SERVER
+- riga parti/stile_pannelli.css 320 — videosorveglianza
+- riga parti/stile_pannelli.css 336 — finestre WEB e TERMINALE
+- riga parti/stile_telefono.css 1 — mobile
+- riga parti/telemetria.js 197 — WEB
+- riga parti/telemetria.js 250 — ACCOUNT
+- riga parti/telemetria.js 273 — TERMINALE (solo con token riservato)
+
+## Elementi principali della pagina (id, nel corpo della pagina)
+- riga 210 — `#boot`
+- riga 211 — `#drop`
+- riga 212 — `#sbar`
+- riga 221 — `#hud`
+- riga 222 — `#claude-banner`
+- riga 224 — `#app`
+- riga 226 — `#brand`
+- riga 228 — `#leds`
+- riga 229 — `#claude-sw`
+- riga 232 — `#who`
+- riga 249 — `#clock`
+- riga 250 — `#mini-ctrl`
+- riga 255 — `#kpi`
+- riga 256 — `#p-sys`
+- riga 257 — `#sys-tabs`
+- riga 258 — `#t-uso`
+- riga 259 — `#t-ia`
+- riga 261 — `#nodes`
+- riga 263 — `#t-svc`
+- riga 264 — `#t-srv`
+- riga 270 — `#srv-hw`
+- riga 278 — `#aura`
+- riga 279 — `#mtabs`
+- riga 285 — `#ava-tools`
+- riga 286 — `#engine`
+- riga 287 — `#sub`
+- riga 288 — `#pending`
+- riga 289 — `#cv-bar`
+- riga 290 — `#log`
+- riga 291 — `#dock`
+- riga 292 — `#attach-row`
+- riga 294 — `#reactor-wrap`
+- riga 306 — `#chips`
+- riga 311 — `#sg-left`
+- riga 315 — `#sg-right`
+- riga 318 — `#p-home`
+- riga 320 — `#t-video`
+- riga 322 — `#cams`
+- riga 325 — `#t-casa`
+- riga 330 — `#s-energia`
+- riga 331 — `#s-temps`
+- riga 332 — `#s-novita`
+- riga 338 — `#web-win`
+- riga 343 — `#acc-win`
+- riga 345 — `#acc-list`
+- riga 347 — `#cfg-win`
+- riga 349 — `#cfg-body`
+- riga 350 — `#it-win`
+- riga 351 — `#it-body`
+- riga 352 — `#fl-win`
+- riga 354 — `#td-win`
+- riga 355 — `#td-corpo`
+- riga 356 — `#imp-win`
+- riga 358 — `#ava-win`
+- riga 360 — `#term-win`
+- riga 362 — `#term-box`
+- riga 364 — `#viewer`
+- riga 365 — `#confirm`
+- riga 367 — `#login`
 
 ## Funzioni JavaScript
-- riga 1575 — `loadScript()`
-- riga 1587 — `avatar()`
-- riga 1646 — `placeAvatar()`
-- riga 1674 — `posCiondolo()`
-- riga 1688 — `videoAvatar()`
-- riga 1709 — `voiceLevel()`
-- riga 1716 — `faceLoop()`
-- riga 1784 — `parla()`
-- riga 1787 — `nascondiAvatar()`
-- riga 1793 — `mostraSinapsi()`
-- riga 1878 — `mostraGeom()`
-- riga 1911 — `mostraOrbe()`
-- riga 1934 — `avatarCustom()`
-- riga 1942 — `caricaAvatarPersonali()`
-- riga 1946 — `usaAvatar()`
-- riga 1980 — `disegnaAvatar()`
-- riga 2011 — `avaElenco()`
-- riga 2012 — `avaEtichetta()`
-- riga 2016 — `ritocca()`
-- riga 2161 — `snore()`
-- riga 2170 — `setSonno()`
-- riga 2184 — `sonnoPos()`
-- riga 2193 — `setMuto()`
-- riga 2199 — `setHey()`
-- riga 2205 — `clock()`
-- riga 2212 — `initAudio()`
-- riga 2216 — `ctx()`
-- riga 2217 — `chime()`
-- riga 2223 — `blip()`
-- riga 2229 — `ricco()`
-- riga 2240 — `sbarAgg()`
-- riga 2247 — `add()`
-- riga 2286 — `ragLatoDefault()`
-- riga 2292 — `ragAssicuraSide()`
-- riga 2301 — `ragChiudiLato()`
-- riga 2306 — `ragApriLato()`
-- riga 2318 — `ragCicla()`
-- riga 2334 — `ragCrea()`
-- riga 2349 — `ragPasso()`
-- riga 2366 — `ragStato()`
-- riga 2372 — `ragFine()`
-- riga 2386 — `ragHtmlContenuto()`
-- riga 2394 — `ragRender()`
-- riga 2411 — `hudPos()`
-- riga 2456 — `hudAgg()`
-- riga 2472 — `ttLocaleSet()`
-- riga 2474 — `setState()`
-- riga 2476 — `penInd()`
-- riga 2485 — `renderPending()`
-- riga 2494 — `notify()`
-- riga 2498 — `chatVisibile()`
-- riga 2501 — `subtitle()`
-- riga 2504 — `stopVoice()`
-- riga 2507 — `playChunk()`
-- riga 2508 — `nextChunk()`
-- riga 2517 — `play()`
-- riga 2522 — `gauge()`
-- riga 2523 — `weatherIcon()`
-- riga 2536 — `telemetry()`
-- riga 2571 — `ring()`
-- riga 2582 — `renderIA()`
-- riga 2680 — `renderCams()`
-- riga 2692 — `refreshCams()`
-- riga 2704 — `webSend()`
-- riga 2705 — `openWeb()`
-- riga 2706 — `webSearch()`
-- riga 2708 — `renderWeb()`
-- riga 2725 — `webAI()`
-- riga 2732 — `renderRead()`
-- riga 2760 — `renderAccount()`
-- riga 2782 — `openTerm()`
-- riga 2806 — `termFit()`
-- riga 2815 — `ultraBoot()`
-- riga 2816 — `claudeSw()`
-- riga 2819 — `freeVedi()`
-- riga 2831 — `freeLista()`
-- riga 2837 — `freeScelto()`
-- riga 2840 — `claudeStato()`
-- riga 2847 — `esc()`
-- riga 2857 — `cvApi()`
-- riga 2864 — `cvToast()`
-- riga 2870 — `cvBarra()`
-- riga 2879 — `cvAgg()`
-- riga 2882 — `cvApri()`
-- riga 2897 — `cvNuova()`
-- riga 2902 — `cvAz()`
-- riga 2903 — `cvRinomina()`
-- riga 2904 — `cvElimina()`
-- riga 2911 — `cvCompatta()`
-- riga 2919 — `cvVoce()`
-- riga 2941 — `cvFormCartella()`
-- riga 2954 — `cvDisegna()`
-- riga 2973 — `cvRicerca()`
-- riga 2980 — `cvInit()`
-- riga 3002 — `cvAvvia()`
-- riga 3009 — `connect()`
-- riga 3075 — `sendText()`
-- riga 3078 — `send()`
-- riga 3090 — `readB64()`
-- riga 3091 — `shrinkImage()`
-- riga 3101 — `addFiles()`
-- riga 3113 — `renderAttach()`
-- riga 3131 — `toggleMic()`
-- riga 3166 — `cmdLoad()`
-- riga 3168 — `cmdHide()`
-- riga 3169 — `cmdPick()`
-- riga 3171 — `cmdUpdate()`
-- riga 3194 — `convRiascolta()`
-- riga 3250 — `salvaDomande()`
-- riga 3251 — `disegnaDomande()`
-- riga 3258 — `modificaDomanda()`
-- riga 3284 — `sgCarica()`
-- riga 3313 — `sgVista()`
-- riga 3323 — `sgPannelli()`
-- riga 3333 — `sgAdatta()`
-- riga 3347 — `sgSeleziona()`
-- riga 3353 — `sgPercorso()`
-- riga 3358 — `sgIspettore()`
-- riga 3396 — `sgEditor()`
-- riga 3404 — `sgNuovo()`
-- riga 3411 — `sgTick()`
-- riga 3432 — `sgSprite()`
-- riga 3438 — `sgRuota()`
-- riga 3489 — `sgSoloCarica()`
-- riga 3500 — `sgSbRighe()`
-- riga 3506 — `sgFiltraSB()`
-- riga 3517 — `sgChipsSB()`
-- riga 3523 — `sgFiltra()`
-- riga 3533 — `sgSub2Righe()`
-- riga 3541 — `sgSub2Applica()`
-- riga 3549 — `sgChips()`
-- riga 3563 — `sgProfilo()`
-- riga 3569 — `sgDentroPoly()`
-- riga 3570 — `sgDistPoly()`
-- riga 3571 — `sgRuore()`
-- riga 3576 — `sgGriglia()`
-- riga 3577 — `sgContorni()`
-- riga 3585 — `sgFormaGeom()`
-- riga 3604 — `cbCol()`
-- riga 3605 — `cbInit()`
-- riga 3624 — `cbSprite()`
-- riga 3626 — `cbOn()`
-- riga 3627 — `cbFrame()`
-- riga 3677 — `sgForma()`
-- riga 3717 — `sgStile()`
-- riga 3719 — `sgSoft()`
-- riga 3721 — `sgCorpo()`
-- riga 3748 — `sgAlisa()`
-- riga 3779 — `sgSagoma()`
-- riga 3798 — `sgArchi()`
-- riga 3808 — `sgVia()`
-- riga 3813 — `sgPulsa()`
-- riga 3817 — `sgPt()`
-- riga 3821 — `sgRnd()`
-- riga 3822 — `sgTerminali()`
-- riga 3836 — `sgFasci()`
-- riga 3848 — `sgFulmine()`
-- riga 3851 — `sgFulmini()`
-- riga 3860 — `sgRicordo()`
-- riga 3864 — `sgOnda()`
-- riga 3865 — `sgCatena()`
-- riga 3866 — `sgPasso()`
-- riga 3870 — `sgPensa()`
-- riga 3875 — `sgRisposta()`
-- riga 3882 — `sgImpulsi()`
-- riga 3898 — `sgSfondo()`
-- riga 3911 — `sgDisegnaForma()`
-- riga 3942 — `sgScena()`
-- riga 4007 — `sgProietta()`
-- riga 4011 — `sgPush()`
-- riga 4012 — `sgIndietro()`
-- riga 4013 — `sgDentro()`
-- riga 4019 — `sgDisegna3()`
-- riga 4036 — `sgDisegna()`
-- riga 4052 — `sgNodoSotto()`
-- riga 4112 — `sgAvatar()`
-- riga 4146 — `sgBolla()`
-- riga 4149 — `sgUso()`
-- riga 4159 — `sgDest()`
-- riga 4166 — `sgDbTarget()`
-- riga 4171 — `sgVai()`
-- riga 4202 — `itDisegnaNav()`
-- riga 4214 — `itEsegui()`
-- riga 4221 — `itSezione()`
-- riga 4226 — `itFine()`
-- riga 4235 — `itOut()`
-- riga 4243 — `flCarica()`
-- riga 4264 — `tdApri()`
-- riga 4265 — `tdPassi()`
-- riga 4266 — `tdAvvia()`
-- riga 4267 — `tdFine()`
-- riga 4275 — `tdMd()`
-- riga 4289 — `impApri()`
-- riga 4299 — `impDisegna()`
-- riga 4309 — `impConsTxt()`
-- riga 4310 — `impRiga()`
-- riga 4320 — `impCorpo()`
-- riga 4347 — `impAutoconf()`
-- riga 4367 — `impModelli()`
-- riga 4371 — `impRiavvia()`
-- riga 4376 — `impMente()`
-- riga 4415 — `impRebrain()`
-- riga 4458 — `impSpeciale()`
-- riga 4482 — `impProgetto()`
-- riga 4504 — `impVoce()`
-- riga 4546 — `impPrestazioni()`
-- riga 4566 — `misuraFps()`
-- riga 4568 — `perfAuto()`
-- riga 4583 — `impStrumenti()`
-- riga 4605 — `impDiagnostica()`
-- riga 4632 — `aggiornaBtnLayout()`
-- riga 4645 — `ordineLayoutLogico()`
-- riga 4649 — `cambiaLayout()`
-- riga 4666 — `renderKpi()`
-- riga 4723 — `setStile()`
-- riga 4733 — `htmlStili()`
-- riga 4737 — `bindStili()`
-- riga 4738 — `applicaTema()`
-- riga 4794 — `disegnaConfig()`
-- riga 4811 — `renderModelli()`
-- riga 4816 — `rapideBtn()`
-- riga 4824 — `rapideCarica()`
-- riga 4827 — `rapideApplica()`
-- riga 4831 — `rapideToast()`
-- riga 4832 — `rapideMenu()`
-- riga 4839 — `rapideDisegna()`
-- riga 4940 — `apriPlayer()`
-- riga 4952 — `finestra()`
-- riga 4953 — `applicaModo()`
-- riga 4954 — `setModo()`
-- riga 4968 — `notteSpia()`
-- riga 4971 — `appliciFinestra()`
+- riga 552 — `setSonno()`
+- riga 566 — `sonnoPos()`
+- riga 575 — `setMuto()`
+- riga 581 — `setHey()`
+- riga 587 — `clock()`
+- riga 594 — `initAudio()`
+- riga 598 — `ctx()`
+- riga 599 — `chime()`
+- riga 605 — `blip()`
+- riga 614 — `connect()`
+- riga 681 — `sendText()`
+- riga 684 — `send()`
+- riga 696 — `readB64()`
+- riga 697 — `shrinkImage()`
+- riga 707 — `addFiles()`
+- riga 719 — `renderAttach()`
+- riga 746 — `finestra()`
+- riga 747 — `applicaModo()`
+- riga 748 — `setModo()`
+- riga 763 — `notteSpia()`
+- riga 766 — `appliciFinestra()`
+- riga parti/avatar.js 14 — `loadScript()`
+- riga parti/avatar.js 26 — `avatar()`
+- riga parti/avatar.js 85 — `placeAvatar()`
+- riga parti/avatar.js 114 — `posCiondolo()`
+- riga parti/avatar.js 127 — `videoAvatar()`
+- riga parti/avatar.js 148 — `voiceLevel()`
+- riga parti/avatar.js 155 — `faceLoop()`
+- riga parti/avatar.js 232 — `parla()`
+- riga parti/avatar.js 235 — `nascondiAvatar()`
+- riga parti/avatar.js 241 — `mostraSinapsi()`
+- riga parti/avatar.js 326 — `mostraGeom()`
+- riga parti/avatar.js 359 — `mostraOrbe()`
+- riga parti/avatar.js 382 — `avatarCustom()`
+- riga parti/avatar.js 390 — `caricaAvatarPersonali()`
+- riga parti/avatar.js 394 — `usaAvatar()`
+- riga parti/avatar.js 433 — `disegnaAvatar()`
+- riga parti/avatar.js 466 — `avaElenco()`
+- riga parti/avatar.js 467 — `avaEtichetta()`
+- riga parti/avatar.js 471 — `ritocca()`
+- riga parti/barra.js 3 — `rapideBtn()`
+- riga parti/barra.js 11 — `rapideCarica()`
+- riga parti/barra.js 14 — `rapideApplica()`
+- riga parti/barra.js 18 — `rapideToast()`
+- riga parti/barra.js 19 — `rapideMenu()`
+- riga parti/barra.js 26 — `rapideDisegna()`
+- riga parti/barra.js 133 — `apriPlayer()`
+- riga parti/chat.js 2 — `ricco()`
+- riga parti/chat.js 13 — `sbarAgg()`
+- riga parti/chat.js 20 — `add()`
+- riga parti/chat.js 59 — `ragLatoDefault()`
+- riga parti/chat.js 65 — `ragAssicuraSide()`
+- riga parti/chat.js 74 — `ragChiudiLato()`
+- riga parti/chat.js 79 — `ragApriLato()`
+- riga parti/chat.js 91 — `ragCicla()`
+- riga parti/chat.js 107 — `ragCrea()`
+- riga parti/chat.js 122 — `ragPasso()`
+- riga parti/chat.js 139 — `ragStato()`
+- riga parti/chat.js 145 — `ragFine()`
+- riga parti/chat.js 159 — `ragHtmlContenuto()`
+- riga parti/chat.js 167 — `ragRender()`
+- riga parti/chat.js 184 — `hudPos()`
+- riga parti/chat.js 229 — `hudAgg()`
+- riga parti/chat.js 246 — `ttLocaleSet()`
+- riga parti/chat.js 248 — `setState()`
+- riga parti/chat.js 250 — `penInd()`
+- riga parti/chat.js 259 — `renderPending()`
+- riga parti/chat.js 268 — `notify()`
+- riga parti/chat.js 272 — `chatVisibile()`
+- riga parti/chat.js 275 — `subtitle()`
+- riga parti/chat.js 278 — `stopVoice()`
+- riga parti/chat.js 281 — `playChunk()`
+- riga parti/chat.js 282 — `nextChunk()`
+- riga parti/chat.js 291 — `play()`
+- riga parti/conversazioni.js 4 — `cvApi()`
+- riga parti/conversazioni.js 11 — `cvToast()`
+- riga parti/conversazioni.js 17 — `cvBarra()`
+- riga parti/conversazioni.js 26 — `cvAgg()`
+- riga parti/conversazioni.js 29 — `cvApri()`
+- riga parti/conversazioni.js 44 — `cvNuova()`
+- riga parti/conversazioni.js 49 — `cvAz()`
+- riga parti/conversazioni.js 50 — `cvRinomina()`
+- riga parti/conversazioni.js 51 — `cvElimina()`
+- riga parti/conversazioni.js 58 — `cvCompatta()`
+- riga parti/conversazioni.js 66 — `cvVoce()`
+- riga parti/conversazioni.js 88 — `cvFormCartella()`
+- riga parti/conversazioni.js 101 — `cvDisegna()`
+- riga parti/conversazioni.js 120 — `cvRicerca()`
+- riga parti/conversazioni.js 127 — `cvInit()`
+- riga parti/conversazioni.js 149 — `cvAvvia()`
+- riga parti/impostazioni.js 5 — `adminBox()`
+- riga parti/impostazioni.js 19 — `labOn()`
+- riga parti/impostazioni.js 20 — `minOn()`
+- riga parti/impostazioni.js 21 — `livelloSet()`
+- riga parti/impostazioni.js 22 — `livelloCambia()`
+- riga parti/impostazioni.js 27 — `labSet()`
+- riga parti/impostazioni.js 33 — `impApri()`
+- riga parti/impostazioni.js 43 — `impDisegna()`
+- riga parti/impostazioni.js 55 — `impConsTxt()`
+- riga parti/impostazioni.js 56 — `impRiga()`
+- riga parti/impostazioni.js 66 — `impCorpo()`
+- riga parti/impostazioni.js 95 — `labCambia()`
+- riga parti/impostazioni.js 100 — `impAutoconf()`
+- riga parti/impostazioni.js 120 — `impModelli()`
+- riga parti/impostazioni.js 124 — `impRiavvia()`
+- riga parti/impostazioni.js 129 — `impMente()`
+- riga parti/layout.js 3 — `aggiornaBtnLayout()`
+- riga parti/layout.js 16 — `ordineLayoutLogico()`
+- riga parti/layout.js 20 — `cambiaLayout()`
+- riga parti/layout.js 37 — `renderKpi()`
+- riga parti/layout.js 94 — `setStile()`
+- riga parti/layout.js 104 — `htmlStili()`
+- riga parti/layout.js 108 — `bindStili()`
+- riga parti/layout.js 109 — `applicaTema()`
+- riga parti/layout.js 165 — `disegnaConfig()`
+- riga parti/layout.js 182 — `renderModelli()`
+- riga parti/microfono.js 2 — `toggleMic()`
+- riga parti/microfono.js 41 — `cmdLoad()`
+- riga parti/microfono.js 43 — `cmdHide()`
+- riga parti/microfono.js 44 — `cmdPick()`
+- riga parti/microfono.js 46 — `cmdUpdate()`
+- riga parti/microfono.js 69 — `convRiascolta()`
+- riga parti/microfono.js 125 — `salvaDomande()`
+- riga parti/microfono.js 126 — `disegnaDomande()`
+- riga parti/microfono.js 133 — `modificaDomanda()`
+- riga parti/rebrain.js 3 — `impRebrain()`
+- riga parti/rebrain.js 46 — `impSpeciale()`
+- riga parti/rebrain.js 72 — `impProgetto()`
+- riga parti/rebrain.js 94 — `impVoce()`
+- riga parti/rebrain.js 136 — `impPrestazioni()`
+- riga parti/rebrain.js 156 — `misuraFps()`
+- riga parti/rebrain.js 158 — `perfAuto()`
+- riga parti/rebrain.js 173 — `impStrumenti()`
+- riga parti/rebrain.js 195 — `impDiagnostica()`
+- riga parti/sinapsi.js 13 — `sgCarica()`
+- riga parti/sinapsi.js 44 — `sgVista()`
+- riga parti/sinapsi.js 55 — `sgPannelli()`
+- riga parti/sinapsi.js 65 — `sgAdatta()`
+- riga parti/sinapsi.js 79 — `sgSeleziona()`
+- riga parti/sinapsi.js 85 — `sgPercorso()`
+- riga parti/sinapsi.js 90 — `sgIspettore()`
+- riga parti/sinapsi.js 128 — `sgEditor()`
+- riga parti/sinapsi.js 136 — `sgNuovo()`
+- riga parti/sinapsi.js 143 — `sgTick()`
+- riga parti/sinapsi.js 164 — `sgSprite()`
+- riga parti/sinapsi.js 170 — `sgRuota()`
+- riga parti/sinapsi.js 221 — `sgSoloCarica()`
+- riga parti/sinapsi.js 232 — `sgSbRighe()`
+- riga parti/sinapsi.js 238 — `sgFiltraSB()`
+- riga parti/sinapsi.js 249 — `sgChipsSB()`
+- riga parti/sinapsi.js 255 — `sgFiltra()`
+- riga parti/sinapsi.js 265 — `sgSub2Righe()`
+- riga parti/sinapsi.js 273 — `sgSub2Applica()`
+- riga parti/sinapsi.js 281 — `sgChips()`
+- riga parti/sinapsi.js 295 — `sgProfilo()`
+- riga parti/sinapsi.js 301 — `sgDentroPoly()`
+- riga parti/sinapsi.js 302 — `sgDistPoly()`
+- riga parti/sinapsi.js 303 — `sgRuore()`
+- riga parti/sinapsi.js 308 — `sgGriglia()`
+- riga parti/sinapsi.js 309 — `sgContorni()`
+- riga parti/sinapsi.js 317 — `sgFormaGeom()`
+- riga parti/sinapsi.js 336 — `cbCol()`
+- riga parti/sinapsi.js 337 — `cbInit()`
+- riga parti/sinapsi.js 356 — `cbSprite()`
+- riga parti/sinapsi.js 358 — `cbOn()`
+- riga parti/sinapsi.js 359 — `cbFrame()`
+- riga parti/sinapsi.js 409 — `sgForma()`
+- riga parti/sinapsi.js 449 — `sgStile()`
+- riga parti/sinapsi.js 451 — `sgSoft()`
+- riga parti/sinapsi.js 453 — `sgCorpo()`
+- riga parti/sinapsi.js 480 — `sgAlisa()`
+- riga parti/sinapsi.js 511 — `sgSagoma()`
+- riga parti/sinapsi.js 530 — `sgArchi()`
+- riga parti/sinapsi.js 540 — `sgVia()`
+- riga parti/sinapsi.js 545 — `sgPulsa()`
+- riga parti/sinapsi.js 549 — `sgPt()`
+- riga parti/sinapsi.js 553 — `sgRnd()`
+- riga parti/sinapsi.js 554 — `sgTerminali()`
+- riga parti/sinapsi.js 568 — `sgFasci()`
+- riga parti/sinapsi.js 580 — `sgFulmine()`
+- riga parti/sinapsi.js 583 — `sgFulmini()`
+- riga parti/sinapsi.js 592 — `sgRicordo()`
+- riga parti/sinapsi.js 596 — `sgOnda()`
+- riga parti/sinapsi.js 597 — `sgCatena()`
+- riga parti/sinapsi.js 598 — `sgPasso()`
+- riga parti/sinapsi.js 602 — `sgPensa()`
+- riga parti/sinapsi.js 607 — `sgRisposta()`
+- riga parti/sinapsi.js 614 — `sgImpulsi()`
+- riga parti/sinapsi.js 630 — `sgSfondo()`
+- riga parti/sinapsi.js 643 — `sgDisegnaForma()`
+- riga parti/sinapsi.js 674 — `sgScena()`
+- riga parti/sinapsi.js 739 — `sgProietta()`
+- riga parti/sinapsi.js 743 — `sgPush()`
+- riga parti/sinapsi.js 744 — `sgIndietro()`
+- riga parti/sinapsi.js 745 — `sgDentro()`
+- riga parti/sinapsi.js 751 — `sgDisegna3()`
+- riga parti/sinapsi.js 768 — `sgDisegna()`
+- riga parti/sinapsi.js 784 — `sgNodoSotto()`
+- riga parti/sinapsi.js 844 — `sgAvatar()`
+- riga parti/sinapsi.js 878 — `sgBolla()`
+- riga parti/sinapsi.js 881 — `sgUso()`
+- riga parti/sinapsi.js 891 — `sgDest()`
+- riga parti/sinapsi.js 898 — `sgDbTarget()`
+- riga parti/sinapsi.js 903 — `sgVai()`
+- riga parti/tecnico.js 12 — `itDisegnaNav()`
+- riga parti/tecnico.js 24 — `itEsegui()`
+- riga parti/tecnico.js 31 — `itSezione()`
+- riga parti/tecnico.js 36 — `itFine()`
+- riga parti/tecnico.js 45 — `itOut()`
+- riga parti/tecnico.js 53 — `flCarica()`
+- riga parti/tecnico.js 74 — `tdApri()`
+- riga parti/tecnico.js 75 — `tdPassi()`
+- riga parti/tecnico.js 76 — `tdAvvia()`
+- riga parti/tecnico.js 77 — `tdFine()`
+- riga parti/tecnico.js 85 — `tdMd()`
+- riga parti/telemetria.js 4 — `gauge()`
+- riga parti/telemetria.js 5 — `weatherIcon()`
+- riga parti/telemetria.js 18 — `telemetry()`
+- riga parti/telemetria.js 54 — `casaExtra()`
+- riga parti/telemetria.js 65 — `ring()`
+- riga parti/telemetria.js 76 — `renderIA()`
+- riga parti/telemetria.js 174 — `renderCams()`
+- riga parti/telemetria.js 186 — `refreshCams()`
+- riga parti/telemetria.js 198 — `webSend()`
+- riga parti/telemetria.js 199 — `openWeb()`
+- riga parti/telemetria.js 200 — `webSearch()`
+- riga parti/telemetria.js 202 — `renderWeb()`
+- riga parti/telemetria.js 219 — `webAI()`
+- riga parti/telemetria.js 226 — `renderRead()`
+- riga parti/telemetria.js 254 — `renderAccount()`
+- riga parti/telemetria.js 276 — `openTerm()`
+- riga parti/telemetria.js 300 — `termFit()`
+- riga parti/telemetria.js 309 — `ultraBoot()`
+- riga parti/telemetria.js 310 — `claudeSw()`
+- riga parti/telemetria.js 313 — `freeVedi()`
+- riga parti/telemetria.js 325 — `freeLista()`
+- riga parti/telemetria.js 331 — `freeScelto()`
+- riga parti/telemetria.js 334 — `iaMenu()`
+- riga parti/telemetria.js 354 — `claudeStato()`
+- riga parti/telemetria.js 364 — `esc()`
 
 ## Costanti e variabili globali
-- riga 1371 — `$`
-- riga 1372 — `STATES`
-- riga 1373 — `store`
-- riga 1376 — `pendingFiles`
-- riga 1377 — `audioEl`
-- riga 1378 — `audioCtx`
-- riga 1381 — `qs`
-- riga 1384 — `APRI_IMP`
-- riga 1387 — `utente`
-- riga 1563 — `talkUntil`
-- riga 1564 — `AVATARS`
-- riga 1573 — `l2dApp`
-- riga 1574 — `_scripts`
-- riga 1670 — `FRAMES`
-- riga 1671 — `clipOn`
-- riga 1673 — `ciondoloCache`
-- riga 1768 — `AVA_BUILTIN`
-- riga 1781 — `avaCustom`
-- riga 1783 — `authQ`
-- riga 1785 — `colAva`
-- riga 1786 — `velAva`
-- riga 1945 — `avaMsg`
-- riga 2160 — `dorme`
-- riga 2183 — `posT`
-- riga 2192 — `muto`
-- riga 2198 — `heyOn`
-- riga 2239 — `SB`
-- riga 2285 — `RAG`
-- riga 2410 — `hudCache`
-- riga 2455 — `ttLocale`
-- riga 2475 — `penT0`
-- riga 2497 — `audioQ`
-- riga 2520 — `ICON_BULB`
-- riga 2521 — `ICON_PLUG`
-- riga 2535 — `lastTel`
-- riga 2577 — `STATO`
-- riga 2579 — `lastNodes`
-- riga 2580 — `tipoNodo`
-- riga 2581 — `secTxt`
-- riga 2724 — `webCur`
-- riga 2757 — `accEsito`
-- riga 2780 — `term`
-- riga 2818 — `FREE`
-- riga 2839 — `claudeOk`
-- riga 2855 — `CV`
-- riga 2856 — `cvUrl`
-- riga 2861 — `cvQuando`
-- riga 2862 — `cvCanale`
-- riga 2863 — `cvTok`
-- riga 3123 — `dragN`
-- riga 3164 — `cmdAll`
-- riga 3165 — `cmdBox`
-- riga 3193 — `convCont`
-- riga 3196 — `convUI`
-- riga 3198 — `spkUI`
-- riga 3247 — `DOMANDE0`
-- riga 3273 — `sgLsInit`
-- riga 3274 — `SG`
-- riga 3276 — `sgHash`
-- riga 3277 — `SG_COL`
-- riga 3278 — `SG_NOMI`
-- riga 3279 — `SG_SIMB`
-- riga 3280 — `sgAttivo`
-- riga 3304 — `SG_VISTE`
-- riga 3395 — `SG_TIPI_RIC`
-- riga 3431 — `SG_SPR`
-- riga 3437 — `SG_STELLE`
-- riga 3443 — `SG_GRUPPI`
-- riga 3450 — `SG_GR_DI`
-- riga 3452 — `SG_CENTRI`
-- riga 3472 — `SG_LOBI`
-- riga 3487 — `SG_RGB`
-- riga 3488 — `sgLs`
-- riga 3492 — `SG_SB_CAT`
-- riga 3493 — `SG_SB_RIGHE`
-- riga 3498 — `sgSB`
-- riga 3499 — `sgSbVal`
-- riga 3561 — `SG_PROF`
-- riga 3602 — `CB`
-- riga 3603 — `CB_PAL`
-- riga 3706 — `SG_STILI`
-- riga 3716 — `sgSt`
-- riga 3718 — `SG_SOFT`
-- riga 3747 — `sgCurva`
-- riga 3835 — `sgHex`
-- riga 4158 — `SG_TIPI`
-- riga 4187 — `sgFonte`
-- riga 4192 — `IT_CMD`
-- riga 4200 — `IT_ICO`
-- riga 4201 — `itTesto`
-- riga 4241 — `GRAV_COL`
-- riga 4242 — `flQuando`
-- riga 4262 — `TD_PASSI`
-- riga 4263 — `tdRis`
-- riga 4279 — `IMP`
-- riga 4280 — `adminQ`
-- riga 4281 — `VOCI_STUDIO`
-- riga 4288 — `TAB_FISSE`
-- riga 4296 — `SPEC`
-- riga 4297 — `impGrp`
-- riga 4298 — `IMP_ICONE`
-- riga 4375 — `MENTE_ORD`
-- riga 4414 — `RB_T`
-- riga 4567 — `_perfAttesa`
-- riga 4631 — `LAY_NOMI`
-- riga 4693 — `TEMA0`
-- riga 4697 — `T`
-- riga 4710 — `hex2rgb`
-- riga 4712 — `STILI_UI`
-- riga 4722 — `stileCorr`
-- riga 4773 — `SCHEMA`
-- riga 4815 — `RP`
-- riga 4950 — `modo`
-- riga 4951 — `MINI`
-- riga 4975 — `opT`
+- riga 371 — `$`
+- riga 372 — `STATES`
+- riga 373 — `store`
+- riga 376 — `pendingFiles`
+- riga 377 — `audioEl`
+- riga 378 — `audioCtx`
+- riga 381 — `qs`
+- riga 384 — `APRI_IMP`
+- riga 387 — `utente`
+- riga 551 — `dorme`
+- riga 565 — `posT`
+- riga 574 — `muto`
+- riga 580 — `heyOn`
+- riga 729 — `dragN`
+- riga 744 — `modo`
+- riga 745 — `MINI`
+- riga 770 — `opT`
+- riga parti/avatar.js 2 — `talkUntil`
+- riga parti/avatar.js 3 — `AVATARS`
+- riga parti/avatar.js 12 — `l2dApp`
+- riga parti/avatar.js 13 — `_scripts`
+- riga parti/avatar.js 109 — `FRAMES`
+- riga parti/avatar.js 110 — `clipOn`
+- riga parti/avatar.js 112 — `CIONDOLO`
+- riga parti/avatar.js 113 — `ciondoloCache`
+- riga parti/avatar.js 216 — `AVA_BUILTIN`
+- riga parti/avatar.js 229 — `avaCustom`
+- riga parti/avatar.js 231 — `authQ`
+- riga parti/avatar.js 233 — `colAva`
+- riga parti/avatar.js 234 — `velAva`
+- riga parti/avatar.js 393 — `avaMsg`
+- riga parti/avatar.js 464 — `AVA_NU`
+- riga parti/avatar.js 465 — `avaMinimal`
+- riga parti/barra.js 2 — `RP`
+- riga parti/chat.js 12 — `SB`
+- riga parti/chat.js 58 — `RAG`
+- riga parti/chat.js 183 — `hudCache`
+- riga parti/chat.js 228 — `ttLocale`
+- riga parti/chat.js 249 — `penT0`
+- riga parti/chat.js 271 — `audioQ`
+- riga parti/conversazioni.js 2 — `CV`
+- riga parti/conversazioni.js 3 — `cvUrl`
+- riga parti/conversazioni.js 8 — `cvQuando`
+- riga parti/conversazioni.js 9 — `cvCanale`
+- riga parti/conversazioni.js 10 — `cvTok`
+- riga parti/impostazioni.js 2 — `IMP`
+- riga parti/impostazioni.js 3 — `adminQ`
+- riga parti/impostazioni.js 11 — `VOCI_STUDIO`
+- riga parti/impostazioni.js 29 — `LAB_PAG`
+- riga parti/impostazioni.js 30 — `IMP_NOMI`
+- riga parti/impostazioni.js 31 — `impVoceVis`
+- riga parti/impostazioni.js 32 — `TAB_FISSE`
+- riga parti/impostazioni.js 40 — `SPEC`
+- riga parti/impostazioni.js 41 — `impGrp`
+- riga parti/impostazioni.js 42 — `IMP_ICONE`
+- riga parti/impostazioni.js 128 — `MENTE_ORD`
+- riga parti/layout.js 2 — `LAY_NOMI`
+- riga parti/layout.js 64 — `TEMA0`
+- riga parti/layout.js 68 — `T`
+- riga parti/layout.js 81 — `hex2rgb`
+- riga parti/layout.js 83 — `STILI_UI`
+- riga parti/layout.js 93 — `stileCorr`
+- riga parti/layout.js 144 — `SCHEMA`
+- riga parti/microfono.js 39 — `cmdAll`
+- riga parti/microfono.js 40 — `cmdBox`
+- riga parti/microfono.js 68 — `convCont`
+- riga parti/microfono.js 71 — `convUI`
+- riga parti/microfono.js 73 — `spkUI`
+- riga parti/microfono.js 122 — `DOMANDE0`
+- riga parti/rebrain.js 2 — `RB_T`
+- riga parti/rebrain.js 157 — `_perfAttesa`
+- riga parti/sinapsi.js 2 — `sgLsInit`
+- riga parti/sinapsi.js 3 — `SG`
+- riga parti/sinapsi.js 5 — `sgHash`
+- riga parti/sinapsi.js 6 — `SG_COL`
+- riga parti/sinapsi.js 7 — `SG_NOMI`
+- riga parti/sinapsi.js 8 — `SG_SIMB`
+- riga parti/sinapsi.js 9 — `sgAttivo`
+- riga parti/sinapsi.js 33 — `SG_VISTE`
+- riga parti/sinapsi.js 127 — `SG_TIPI_RIC`
+- riga parti/sinapsi.js 163 — `SG_SPR`
+- riga parti/sinapsi.js 169 — `SG_STELLE`
+- riga parti/sinapsi.js 175 — `SG_GRUPPI`
+- riga parti/sinapsi.js 182 — `SG_GR_DI`
+- riga parti/sinapsi.js 184 — `SG_CENTRI`
+- riga parti/sinapsi.js 204 — `SG_LOBI`
+- riga parti/sinapsi.js 219 — `SG_RGB`
+- riga parti/sinapsi.js 220 — `sgLs`
+- riga parti/sinapsi.js 224 — `SG_SB_CAT`
+- riga parti/sinapsi.js 225 — `SG_SB_RIGHE`
+- riga parti/sinapsi.js 230 — `sgSB`
+- riga parti/sinapsi.js 231 — `sgSbVal`
+- riga parti/sinapsi.js 293 — `SG_PROF`
+- riga parti/sinapsi.js 334 — `CB`
+- riga parti/sinapsi.js 335 — `CB_PAL`
+- riga parti/sinapsi.js 438 — `SG_STILI`
+- riga parti/sinapsi.js 448 — `sgSt`
+- riga parti/sinapsi.js 450 — `SG_SOFT`
+- riga parti/sinapsi.js 479 — `sgCurva`
+- riga parti/sinapsi.js 567 — `sgHex`
+- riga parti/sinapsi.js 890 — `SG_TIPI`
+- riga parti/sinapsi.js 919 — `sgFonte`
+- riga parti/tecnico.js 2 — `IT_CMD`
+- riga parti/tecnico.js 10 — `IT_ICO`
+- riga parti/tecnico.js 11 — `itTesto`
+- riga parti/tecnico.js 51 — `GRAV_COL`
+- riga parti/tecnico.js 52 — `flQuando`
+- riga parti/tecnico.js 72 — `TD_PASSI`
+- riga parti/tecnico.js 73 — `tdRis`
+- riga parti/telemetria.js 2 — `ICON_BULB`
+- riga parti/telemetria.js 3 — `ICON_PLUG`
+- riga parti/telemetria.js 17 — `lastTel`
+- riga parti/telemetria.js 71 — `STATO`
+- riga parti/telemetria.js 73 — `lastNodes`
+- riga parti/telemetria.js 74 — `tipoNodo`
+- riga parti/telemetria.js 75 — `secTxt`
+- riga parti/telemetria.js 218 — `webCur`
+- riga parti/telemetria.js 251 — `accEsito`
+- riga parti/telemetria.js 274 — `term`
+- riga parti/telemetria.js 312 — `FREE`
+- riga parti/telemetria.js 333 — `claudeOk`

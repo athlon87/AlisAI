@@ -5,7 +5,7 @@ Grazie! Ogni aiuto conta: segnalazioni, correzioni, traduzioni, documentazione, 
 ## Che fine fa la tua proposta
 - Le idee si discutono nelle issue: chiunque può dire la sua.
 - Quelle accolte entrano in [ROADMAP.md](ROADMAP.md); quelle realizzate in [NOVITA.md](NOVITA.md), con il tuo nome se lo desideri.
-- Ogni versione ha un'etichetta (`1.8b`, `1.7b`…): indica sempre su quale hai provato.
+- Ogni versione ha un'etichetta (`1.9b`, `1.8b`…): indica sempre su quale hai provato.
 
 ## Prima di cominciare
 - Cerca fra le issue: potrebbe esserci già.

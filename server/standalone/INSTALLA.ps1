@@ -1,4 +1,4 @@
-﻿# AlisAI 1.8b - installazione PORTATILE. Tutto resta dentro questa cartella: non si installa niente in Windows
+﻿# AlisAI 1.9b - installazione PORTATILE. Tutto resta dentro questa cartella: non si installa niente in Windows
 # (niente Python di sistema, niente PATH, niente registro, niente collegamenti sul Desktop). Per toglierla basta cancellare la cartella.
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
@@ -23,7 +23,7 @@ function Scarica($url, $dest, $sha) {   # scarica e controlla l'impronta SHA-256
 }
 Clear-Host
 Write-Host ""
-Write-Host "   A L I S A I   1.8b" -ForegroundColor Cyan
+Write-Host "   A L I S A I   1.9b" -ForegroundColor Cyan
 Write-Host "   sviluppata da DannyDanno · 2026" -ForegroundColor DarkGray
 Write-Host "   Installazione portatile: tutto dentro questa cartella. Serve internet, ci vogliono 10-20 minuti." -ForegroundColor DarkGray
 New-Item -ItemType Directory -Force "dati\temp" | Out-Null

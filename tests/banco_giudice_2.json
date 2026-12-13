@@ -1,0 +1,22 @@
+[
+ {"nome": "Corvo", "testo": "tu invece quanti anni hai fatto quest'anno", "atteso": "SILENZIO", "prima": [["Luna", "io ne ho compiuti trenta a marzo"]]},
+ {"nome": "Luna", "testo": "curami che sto morendo, sono dietro la cassa", "atteso": "SILENZIO", "prima": [["Corvo", "dove sei finita?"]]},
+ {"nome": "Corvo", "testo": "Luna ma tu domani lavori o sei libera", "atteso": "SILENZIO", "prima": []},
+ {"nome": "Luna", "testo": "dammi le munizioni pesanti che le ho finite", "atteso": "SILENZIO", "prima": [["Corvo", "ho lo zaino pieno"]]},
+ {"nome": "Corvo", "testo": "e poi com'è finita con il padrone di casa", "atteso": "SILENZIO", "prima": [["Luna", "mi ha chiamato il padrone di casa ieri"]]},
+ {"nome": "Luna", "testo": "tu ci vieni al concerto sabato sera oppure no", "atteso": "SILENZIO", "prima": [["Corvo", "ho preso i biglietti per sabato"]]},
+ {"nome": "Corvo", "testo": "spingi tu il carrello che io copro il lato destro", "atteso": "SILENZIO", "prima": [["Luna", "siamo quasi all'ultimo punto"]]},
+ {"nome": "Luna", "testo": "non ho capito, puoi ripetere più lentamente", "atteso": "DIRETTA", "prima": [["Alisa", "La fotosintesi trasforma luce, acqua e anidride carbonica in zuccheri."]]},
+ {"nome": "Corvo", "testo": "consigliami un film da vedere stasera", "atteso": "DIRETTA", "prima": []},
+ {"nome": "Luna", "testo": "e quanti abitanti ha invece la Norvegia", "atteso": "DIRETTA", "prima": [["Luna", "quanti abitanti ha la Svezia"], ["Alisa", "Circa dieci milioni e mezzo."]]},
+ {"nome": "Corvo", "testo": "ma tu ce l'hai un colore preferito", "atteso": "DIRETTA", "prima": [["Alisa", "Il verde ti dona, fidati."]]},
+ {"nome": "Luna", "testo": "che permalosa che sei diventata, mamma mia", "atteso": "DIRETTA", "prima": [["Alisa", "Guarda che ti ho sentita."]]},
+ {"nome": "Corvo", "testo": "dimmi una curiosità strana sugli animali", "atteso": "DIRETTA", "prima": [["Alisa", "Chiedete e vi sarà detto."]]},
+ {"nome": "Luna", "testo": "qualcuno sa quanto dura la cottura del riso basmati", "atteso": "INTERVENTO", "prima": []},
+ {"nome": "Corvo", "testo": "boh non ricordo chi ha dipinto la notte stellata", "atteso": "INTERVENTO", "prima": [["Luna", "ho comprato un poster bellissimo"]]},
+ {"nome": "Luna", "testo": "ma i pinguini ce le hanno le ginocchia secondo voi", "atteso": "INTERVENTO", "prima": []},
+ {"nome": "Corvo", "testo": "mi sono chiuso fuori casa in pigiama un'altra volta", "atteso": "INTERVENTO", "prima": []},
+ {"nome": "Luna", "testo": "io stasera sono distrutta, ho dormito quattro ore", "atteso": "SILENZIO", "prima": [["Corvo", "come stai?"]]},
+ {"nome": "Corvo", "testo": "prendo da bere e torno tra un attimo", "atteso": "SILENZIO", "prima": []},
+ {"nome": "Luna", "testo": "ah sì quello lo conosco, faceva il mio stesso corso", "atteso": "SILENZIO", "prima": [["Corvo", "ti ricordi di quel tipo alto dell'università"]]}
+]

@@ -36,6 +36,9 @@ PRED = {"attivo": True, "max_min": 20, "cronologia_n": 300, "cronologia": True, 
         "telegram": False, "auto": True, "ogni_ore": 24, "alias": "", "autonomia": 1, "modello": "", "ricco": False, "notte": True, "ora_notte": "03:00"}
 LIVELLI = {0: "Manuale: decido tutto io", 1: "Prudente: applica da sola solo le proposte 🟢", 2: "Equilibrato: applica 🟢 e 🟡, chiede per le 🔴",
            3: "Autonomo: applica tutto, con avviso (annullabile)"}
+# una regola di tono dice cosa fare o non fare (o cosa qualcuno vuole): senza una di queste parole è solo un'osservazione
+RX_ISTRUZIONE = re.compile(r"(?i)\b(preferisc\w+|vuole|vogliono|non vuole|desidera|chied\w+ (?:di|che)|gradisc\w+|(?:gli|le) piac\w+|odia|detesta|"
+                           r"dev[ei]|dovrebbe|bisogna|meglio|mai|sempre|evit\w+|smett\w+|chiamal\w+|rispond(?:i|ere|a)\b|non usare|niente)\b")
 CATEGORIE = {"ricordo": "Ricordo nuovo", "tono": "Tono e stile", "abitudine": "Abitudine", "scorciatoia": "Risposta più veloce",
              "lacuna": "Lacuna da colmare", "fondi": "Fusione di ricordi", "correggi": "Correzione"}
 MEM_DI = {"scorciatoia": "", "tono": "regola", "abitudine": "preferenza", "lacuna": "obiettivo", "ricordo": "fatto"}   # tipo di ricordo se il modello non lo dice
@@ -112,6 +115,7 @@ class Rebrain:
         while True:
             time.sleep(45)
             try:
+                self._mappa_casa()   # prima del Rebrain, anche se poi la sessione salta perché qualcuno sta usando Alisa
                 if self._notte_ora():   # di notte parte da sola anche con l'app chiusa: è il lavoro «silenzioso» di Alisa
                     self._say("Sessione notturna.")
                     self.avvia(self._proprietario(), notturna=True)
@@ -128,6 +132,27 @@ class Rebrain:
                     self.avvia(self._proprietario())
             except Exception:  # noqa: BLE001
                 log.debug("rebrain: pianificazione", exc_info=True)
+
+    _mappa_giorno = ""
+
+    def _mappa_casa(self):
+        """Una volta al giorno, dall'ora notturna del Rebrain in poi: rilegge Home Assistant (nuovi, spariti, rinominati). Sola lettura."""
+        m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", str(self._c("ora_notte")))
+        h0 = int(m[1]) * 60 + int(m[2]) if m else 180
+        t = time.localtime()
+        giorno = time.strftime("%Y-%m-%d", t)
+        if self._mappa_giorno == giorno or not (h0 <= t.tm_hour * 60 + t.tm_min < h0 + 180):
+            return
+        self._mappa_giorno = giorno
+        from alisai.config import DATA
+        from alisai.tools.casa import _ha, aggiorna_mappa_notturna
+        try:
+            _ha()
+        except RuntimeError:   # Home Assistant non configurato: niente da leggere
+            return
+        esito = aggiorna_mappa_notturna()
+        (DATA / "casa_novita.txt").write_text(esito, encoding="utf-8")
+        log.info("casa: %s", esito)
 
     notturna = False
 
@@ -150,7 +175,9 @@ class Rebrain:
             ultima = float(r[0]["m"] or 0) if r else 0.0
         except Exception:  # noqa: BLE001
             ultima = 0.0
-        return (time.time() - ultima) / 60 >= 30
+        if (time.time() - ultima) / 60 < 30:
+            return False
+        return notte.serve(self.core, "rebrain")[0]   # solo se c'è abbastanza di nuovo, e nella notte dei lavori pesanti
 
     # ---------------------------------------------------------------- archivio delle proposte
     def _carica(self) -> dict:
@@ -361,6 +388,7 @@ class Rebrain:
     def _b_cronologia(self) -> list[dict]:
         m, tg = self.core.memory, bool(self._c("telegram"))
         righe = list(reversed(m._q("SELECT ruolo, testo, canale FROM cronologia ORDER BY id DESC LIMIT ?", (int(self._c("cronologia_n")),))))
+        righe = [r for r in righe if (r["canale"] or "") != "chiamata_ia"]   # chiamate con un'altra IA: non dicono niente sul proprietario
         prop, per_chi, chi = self._proprietario(), {}, None
         saltati = 0
         for r in righe:
@@ -503,7 +531,8 @@ class Rebrain:
         if not righe:
             return []
         return [{"fonte": "dispositivi", "etichetta": "Dispositivi in rete e in casa", "chi": "", "testo": "\n".join(righe)[:2400],
-                 "hint": "Sono i dispositivi di casa. Proponi 'ricordo' sulla casa (stanze, apparecchi importanti) o 'lacuna' (dispositivi senza nome chiaro)."}]
+                 "hint": "Sono i dispositivi di casa: AlisAI ne ha già l'elenco completo, quindi NON proporre ricordi del tipo «la casa dispone di…». "
+                         "Proponi solo 'lacuna' per i dispositivi senza un nome chiaro o doppi."}]
 
     # ---------------------------------------------------------------- studio di un blocco con il modello locale
     def _modello(self, system: str, utente: str) -> dict:
@@ -582,6 +611,8 @@ class Rebrain:
         tipo = str(v.get("tipo", "")).strip().lower()
         if tipo not in ("ricordo", "tono", "abitudine", "lacuna") or b.get("info"):   # niente scorciatoie scritte dal modello: risposte finte fisse
             return None
+        if b.get("fonte") == "dispositivi" and tipo != "lacuna":   # l'elenco dei dispositivi c'è già (mappa e inventario di casa): «la casa dispone di…» è solo peso
+            return None
         cit = str(v.get("citazione", "")).strip()
         if _di_sviluppo(cit) or _di_sviluppo(str(v.get("testo", ""))):   # sessioni di sviluppo: niente ricordi
             return None
@@ -603,6 +634,9 @@ class Rebrain:
         v["motivo"] = f"Hai scritto: «{cit[:110]}»"
         mem = str(v.get("mem", "")).strip().lower()
         mem = mem if mem in TIPI else MEM_DI[tipo]
+        if tipo == "tono" and not RX_ISTRUZIONE.search(testo):
+            # «Tizio reagisce male», «Caio usa parole forti»: è com'è fatta una persona, non una cosa da fare. Come regola starebbe nel prompt senza dire niente
+            tipo, mem = "abitudine", "persona"
         if tipo == "tono" and mem not in ("regola", "carattere"):
             mem = "regola"
         if tipo == "lacuna":
@@ -612,6 +646,8 @@ class Rebrain:
         chi = next((n for n in noti if n.lower() == chi.lower()), None) or next((n for n in noti if re.search(rf"\b{re.escape(n)}\b", testo)), b.get("chi") or "")
         if mem not in PERSONALI or chi.lower() in ("", "casa", "tutti"):
             chi = chi if mem in PERSONALI else ""
+        if mem == "fatto" and chi and chi.lower() != self._proprietario().lower() and re.match(rf"\s*{re.escape(chi)}\b", testo, re.I):
+            mem = "persona"   # una frase che comincia col nome di qualcuno parla di lui: resta sua (prima diventava un «fatto di casa», visibile a tutti e doppio)
         if mem in ("fatto", "carattere"):
             chi = ""
         n = {"tipo": tipo, "mem": mem, "chi": chi, "motivo": str(v.get("motivo", ""))[:160], "fonte": b["fonte"]}

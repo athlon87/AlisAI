@@ -1,17 +1,17 @@
-# AlisAI 1.8b
+# AlisAI 1.9b
 
-> 🇬🇧 **AlisAI 1.8b** (6 December 2026), beta. This page is a snapshot of that release. AlisAI is an Italian-speaking home assistant; the full presentation in English is on the [project home page](../../). 🇮🇹 Made in Italy.
+> 🇬🇧 **AlisAI 1.9b** (13 December 2026), beta. This page is a snapshot of that release. AlisAI is an Italian-speaking home assistant; the full presentation in English is on the [project home page](../../). 🇮🇹 Made in Italy.
 
 **AlisAI** («Alisa») è un'assistente personale per la casa che gira sul tuo computer o sul tuo server, in italiano, con modelli di linguaggio locali.
 
-> **Questa è la versione 1.8b del 6 dicembre 2026** (beta, sperimentale). La pagina fotografa il progetto com'era in quella versione. La presentazione completa, l'ultima versione e il confronto tra le versioni sono nella [pagina principale del progetto](../../).
+> **Questa è la versione 1.9b del 13 dicembre 2026** (beta, sperimentale). La pagina fotografa il progetto com'era in quella versione. La presentazione completa, l'ultima versione e il confronto tra le versioni sono nella [pagina principale del progetto](../../).
 
 ## Cosa portava questa versione
-- Sa in tempo reale cosa succede in casa, se ne accorge da sola e lo racconta con dati veri.
-- Sa cosa ha a disposizione (occhi, sensi, voce, mani) e non dice più «non ho accesso» a ciò che ha.
-- Non è più cucita su una casa: nomi, indirizzi e dispositivi sono impostazioni e file di dati, fuori dal codice.
-- Su Discord è una presenza: parla con gli ospiti senza rivelare nulla di casa.
-- Più veloce, con più voci a scelta; di notte impara da sola rileggendo le conversazioni.
+- Le correzioni che riceve vengono verificate e, se sono vere, diventano regole che restano.
+- Sceglie quali ricordi usare in base alla domanda; le regole dette da te restano sempre.
+- Ogni notte confronta la settimana con quella prima: quante correzioni, quante cose imparate.
+- Risposte più brevi.
+- L'interfaccia è divisa in pezzi: stessa pagina, ma ogni parte sta nel suo file.
 
 L'elenco completo delle novità è in **[NOVITA.md](NOVITA.md)**.
 

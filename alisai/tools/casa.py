@@ -28,9 +28,10 @@ GENERICHE = {"luce", "luci", "lampada", "lampadina", "presa", "interruttore", "i
              "di", "del", "della", "dello", "dei", "delle", "in", "nel", "nella", "sala", "tutte", "tutti"}
 
 
-def assist(text: str) -> tuple[bool, str]:
+def assist(text: str, solo_dispositivi: bool = False) -> tuple[bool, str]:
     """Passa la frase al motore di comandi di Home Assistant (Assist, agente integrato: veloce e senza LLM).
-    Restituisce (riuscito, risposta di HA)."""
+    Restituisce (riuscito, risposta di HA). Con solo_dispositivi=True un «fatto» che non ha toccato nessun
+    dispositivo non conta come riuscito (per «ciao» Assist risponde «Ciao da Home Assistant.»: deve rispondere Alisa)."""
     url, h = _ha()
     lang = REGISTRY.context["cfg"].get_path("home_assistant.lingua", "it")
     r = requests.post(f"{url}/api/conversation/process", headers=h, timeout=10,
@@ -38,12 +39,107 @@ def assist(text: str) -> tuple[bool, str]:
     r.raise_for_status()
     resp = r.json().get("response", {})
     speech = (resp.get("speech", {}).get("plain", {}) or {}).get("speech", "")
-    return resp.get("response_type") in ("action_done", "query_answer"), speech
+    ok = resp.get("response_type") in ("action_done", "query_answer")
+    if ok and solo_dispositivi and resp.get("response_type") == "action_done":
+        dati = resp.get("data") or {}
+        ok = bool(dati.get("success") or dati.get("failed"))
+    return ok, speech
 
 
 def _norm(s: str) -> str:
     import re
     return re.sub(r"[^a-z0-9àèéìòù ]", " ", s.lower().replace("_", " ")).strip()
+
+
+_REGISTRO: dict = {"t": 0.0, "url": "", "dati": {}}
+REGISTRO_S = 60.0
+PRIMARI = ("light", "climate", "cover", "fan", "lock", "vacuum", "media_player", "valve", "siren", "humidifier", "water_heater")
+SENZA_NOME = {"riavvia", "restart", "firmware", "identify", "identifica"}   # voci di servizio di un dispositivo: non sono il suo nome
+
+
+def _registro(url: str, h: dict) -> dict:
+    """Ciò che Home Assistant sa di ogni voce oltre al suo nome: il dispositivo a cui appartiene, la stanza e le altre voci
+    dello stesso dispositivo. Serve a trovare le cose come le chiama chi abita la casa: un relè che si chiama col codice di
+    fabbrica ma ha il pulsante «Cancellino» si trova cercando «cancellino». Sola lettura, tenuto un minuto."""
+    import time
+    if _REGISTRO["url"] == url and time.time() - _REGISTRO["t"] < REGISTRO_S:
+        return _REGISTRO["dati"]
+    dati: dict = {}
+    try:
+        r = requests.post(f"{url}/api/template", headers=h, timeout=15, json={"template": (
+            "{% for s in states %}{{ s.entity_id }}|{{ device_id(s.entity_id) or '' }}|{{ s.name | replace('|', ' ') }}|"
+            "{{ (device_attr(s.entity_id, 'name_by_user') or device_attr(s.entity_id, 'name') or '') | replace('|', ' ') }}|"
+            "{{ area_name(s.entity_id) or '' }}|{{ device_attr(s.entity_id, 'entry_type') or '' }}|"
+            "{{ (device_attr(s.entity_id, 'manufacturer') or '') | replace('|', ' ') }}|{{ (device_attr(s.entity_id, 'model') or '') | replace('|', ' ') }}\n{% endfor %}")})
+        righe = [x.split("|") for x in r.text.splitlines()] if r.ok else []
+    except requests.RequestException:
+        righe = []
+    per_disp: dict[str, list] = {}
+    for x in righe:
+        if len(x) != 8:
+            continue
+        e, disp, nome, nome_disp, area, tipo, marca, modello = (y.strip() for y in x)
+        dati[e] = {"dispositivo": nome_disp, "area": area, "nome": nome, "fratelli": [], "comandabili": 1,
+                   "id": disp, "servizio": tipo == "service", "marca": marca, "modello": modello}
+        if disp:
+            per_disp.setdefault(disp, []).append(e)
+    for voci in per_disp.values():
+        comandabili = [e for e in voci if e.split(".")[0] in CONTROLLABILI]
+        for e in voci:
+            d = dati[e]
+            d["comandabili"] = len(comandabili)
+            for altra in voci:
+                if altra == e:
+                    continue
+                n = dati[altra]["nome"]
+                if d["dispositivo"] and n.lower().startswith(d["dispositivo"].lower()):
+                    n = n[len(d["dispositivo"]):]
+                n = _norm(n)
+                if n and n not in SENZA_NOME and n not in d["fratelli"]:
+                    d["fratelli"].append(n)
+    _REGISTRO.update(t=time.time(), url=url, dati=dati)
+    return dati
+
+
+def _senza_articolo(nome: str) -> str:
+    return " ".join(w for w in _norm(nome).split() if w not in GENERICHE)
+
+
+def _nomi_scelti() -> dict[str, list[str]]:
+    """I nomi che chi abita la casa ha dato alle cose: alias delle Impostazioni e mappa dei sensi (cancello, robot, casse, telecamere)."""
+    scelti: dict[str, list[str]] = {}
+
+    def metti(nome, voci):
+        n = _senza_articolo(str(nome or ""))
+        voci = [str(v) for v in voci if v and "." in str(v)]
+        if n and voci:
+            scelti.setdefault(n, [])
+            scelti[n] += [v for v in voci if v not in scelti[n]]
+    try:
+        for nome, ent in (REGISTRY.context["cfg"].get_path("casa.alias", {}) or {}).items():
+            metti(nome, [ent])
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from alisai import sensi
+        se = sensi.get()
+        m = se.m if se is not None else {}
+        for k in ("cancello", "robot"):
+            v = m.get(k) or {}
+            metti(v.get("nome"), [v.get("entita")])
+        for nome, voci in (m.get("casse") or {}).items():
+            metti(nome, voci if isinstance(voci, list) else [voci])
+    except Exception:  # noqa: BLE001
+        pass
+    return scelti
+
+
+def _altro_testo(d: dict) -> str:
+    """Le parole in più con cui si può cercare una voce: dispositivo, stanza e, se il dispositivo fa una cosa sola, le sue altre voci."""
+    pezzi = [_norm(d.get("dispositivo", "")), _norm(d.get("area", ""))]
+    if d.get("comandabili", 1) <= 2:
+        pezzi += d.get("fratelli", [])
+    return " ".join(x for x in pezzi if x)
 
 
 def _resolve(target: str, url: str, h: dict) -> list[str]:
@@ -54,6 +150,9 @@ def _resolve(target: str, url: str, h: dict) -> list[str]:
     target = target.strip().strip("`'\"“”‘’ .,;:")   # il modello a volte copia l'id con l'apice (`light.x`): senza pulizia accendeva tutta la stanza
     if target in ids:
         return [target]
+    scelto = [e for e in _nomi_scelti().get(_senza_articolo(target.split(".", 1)[1] if "." in target else target), []) if e in ids]
+    if scelto:   # il nome che gli hai dato tu vince su tutto
+        return scelto
     if "." not in target and "_" in target:   # id senza dominio («gate_light»): se esiste UN solo dispositivo comandabile con quel nome è quello (una stanza, «camera», no)
         esatti = [i for i in ids if i.split(".", 1)[1] == target.lower() and i.split(".")[0] in CONTROLLABILI]
         if len(esatti) == 1:
@@ -69,6 +168,13 @@ def _resolve(target: str, url: str, h: dict) -> list[str]:
     # tutte le parole del nome compaiono -> corrispondenza sicura (anche più entità: «cucina» = tutte le luci in cucina)
     words = [w for w in name.split() if w not in GENERICHE] or name.split()
     hits = [e for e, k in keys.items() if words and all(w in k for w in words)]
+    if not hits and words:   # non è nel nome della voce: lo si cerca nel dispositivo e nelle sue altre voci (pulsante «Cancellino» → il suo relè)
+        reg = _registro(url, h)
+        altri = {e: _altro_testo(reg.get(e, {})) for e in keys}
+        hits = [e for e, k in altri.items() if all(w in f"{keys[e]} {k}".split() for w in words)]
+        if not hits and want_domain:
+            tutti = [s["entity_id"] for s in states if s["entity_id"].split(".")[0] in CONTROLLABILI]
+            hits = [e for e in tutti if all(w in f"{_norm(e.split('.', 1)[1])} {_altro_testo(reg.get(e, {}))}".split() for w in words)]
     if not hits and want_domain:  # nome di una stanza di Home Assistant
         try:
             area = requests.post(f"{url}/api/template", headers=h, timeout=10, json={
@@ -76,6 +182,10 @@ def _resolve(target: str, url: str, h: dict) -> list[str]:
             hits = [e for e in area.split(",") if e.startswith(want_domain + ".")]
         except requests.RequestException:
             pass
+    if not hits:   # quasi il nome che gli hai dato tu («cancello» per «cancellino»)
+        scelti = _nomi_scelti()
+        vicino = difflib.get_close_matches(_senza_articolo(name), list(scelti), n=1, cutoff=0.8)
+        hits = [e for e in (scelti[vicino[0]] if vicino else []) if e in ids]
     if not hits:
         best = difflib.get_close_matches(name, list(keys.values()), n=1, cutoff=0.6)
         hits = [e for e, k in keys.items() if best and k == best[0]]
@@ -97,10 +207,65 @@ def casa(frase: str) -> str:
         f"Home Assistant non ha capito ({speech}). Prova casa_dispositivi + casa_comando.")
 
 
-@tool("Elenca i dispositivi di casa (luci, prese, termostati, sensori...) e il loro stato. "
-      "Usalo per trovare l'entity_id prima di comandare un dispositivo.",
-      filtro="Parola da cercare nel nome o nell'id, es. 'luce', 'salotto', 'climate' (vuoto = tutti)")
+COSA_E = (("vacuum", "robot aspirapolvere"), ("camera", "telecamera"), ("lock", "serratura"), ("climate", "termostato"), ("cover", "tapparella"),
+          ("media_player", "TV o cassa"), ("light", "luce"), ("fan", "ventilatore"), ("siren", "sirena"), ("valve", "valvola"),
+          ("device_tracker", "posizione"), ("switch", "interruttore"), ("binary_sensor", "sensore"), ("sensor", "sensore"), ("event", "pulsante"))
+SOLO_VOCE = ("light", "climate", "cover", "lock", "vacuum", "media_player", "camera", "fan")   # voci senza dispositivo (gruppi) che sono comunque «cose di casa»
+
+
+def _di_fabbrica(nome: str) -> bool:
+    """Un nome lasciato com'era in fabbrica (modello e numero di serie): solo per questi si mostra come li chiama il loro pulsante."""
+    import re
+    return " " not in nome.strip() and bool(re.search(r"[0-9a-fA-F]{6,}", nome))
+
+
+def casa_inventario() -> str:
+    """Tutta la domotica, un DISPOSITIVO per riga di elenco (non le centinaia di voci): stanza per stanza, con che cos'è e come si chiama in casa."""
+    url, h = _ha()
+    reg = _registro(url, h)
+    if not reg:
+        return "Home Assistant non mi ha dato l'elenco dei dispositivi (riprova tra poco). Non inventare un elenco."
+    scelti = {e: n for n, voci in _nomi_scelti().items() for e in voci}
+    disp: dict[str, dict] = {}
+    for e, d in reg.items():
+        dom = e.split(".")[0]
+        if d["servizio"] or (not d["id"] and dom not in SOLO_VOCE):
+            continue
+        k = d["id"] or e
+        x = disp.setdefault(k, {"nome": d["dispositivo"] or d["nome"], "aree": [], "domini": set(), "voci": 0, "detto": "", "marca": d["marca"], "modello": d["modello"], "fratelli": d["fratelli"]})
+        x["voci"] += 1
+        if len(d["fratelli"]) > len(x["fratelli"]):
+            x["fratelli"] = d["fratelli"]
+        x["domini"].add(dom)
+        if d["area"]:
+            x["aree"].append(d["area"])
+        if e in scelti:
+            x["detto"] = scelti[e]
+    stanze: dict[str, list[str]] = {}
+    for x in disp.values():
+        if not x["domini"] - {"update", "button", "number", "select", "text", "image"}:
+            continue   # solo voci di servizio: non è una cosa di casa
+        cosa = next((nome for dom, nome in COSA_E if dom in x["domini"]), "dispositivo")
+        detto = x["detto"] or (", ".join(x["fratelli"]) if 0 < len(x["fratelli"]) <= 2 and _di_fabbrica(x["nome"]) else "")
+        marca = " ".join(y for y in (x["marca"], x["modello"]) if y and y.lower() not in x["nome"].lower())[:40]
+        riga = x["nome"] + (f" = «{detto}»" if detto else "") + f" ({cosa}" + (f", {marca}" if marca else "") + ")"
+        stanza = max(set(x["aree"]), key=x["aree"].count) if x["aree"] else "Senza stanza"
+        stanze.setdefault(stanza, []).append(riga)
+    n = sum(len(v) for v in stanze.values())
+    righe = [f"TUTTA LA DOMOTICA (Home Assistant, letta adesso): {n} dispositivi in {len([s for s in stanze if s != 'Senza stanza'])} stanze, {len(reg)} voci in tutto. "
+             "È l'elenco COMPLETO: se l'utente lo ha chiesto riportalo tutto, stanza per stanza, senza accorciarlo e senza aggiungere niente che qui non c'è."]
+    for stanza in sorted(stanze, key=lambda s: (s == "Senza stanza", s.lower())):
+        righe.append(f"{stanza} ({len(stanze[stanza])}): " + "; ".join(sorted(stanze[stanza], key=str.lower)))
+    righe.append("Per lo stato o le voci di uno: casa_dispositivi con il suo nome.")
+    return "\n".join(righe)
+
+
+@tool("Elenca i dispositivi di casa e il loro stato. SENZA filtro dà l'inventario COMPLETO della domotica, stanza per stanza "
+      "(usalo per «che dispositivi ho?», «elenca tutta la domotica»). Con un filtro trova l'entity_id prima di comandare un dispositivo.",
+      filtro="Parola da cercare nel nome o nell'id, es. 'luce', 'salotto', 'climate', il nome di un dispositivo (vuoto = inventario completo)")
 def casa_dispositivi(filtro: str = "") -> str:
+    if filtro.lower().strip() in ("", "tutti", "tutto", "tutta", "*", "completo", "completa", "dispositivi", "domotica", "casa"):
+        return casa_inventario()
     url, h = _ha()
     states = requests.get(f"{url}/api/states", headers=h, timeout=10).json()
     f = filtro.lower().strip()
@@ -117,11 +282,24 @@ def casa_dispositivi(filtro: str = "") -> str:
         voluti = {e for riga in note.splitlines() if f and f in riga.lower() for e in re.findall(r"\b[a-z_]+\.[a-z0-9_]+\b", riga)}
     except OSError:
         voluti = set()
-    for s in sorted(states, key=lambda x: x["entity_id"] not in voluti):
+    reg = _registro(url, h) if f else {}
+    fn = _senza_articolo(f)
+    for nome_scelto, voci in (_nomi_scelti().items() if f else ()):   # «cancellino», «studio»: il nome che gli hai dato tu
+        if fn and (fn == nome_scelto or fn in nome_scelto.split()):
+            voluti |= set(voci)
+    altri = {e: _altro_testo(d) for e, d in reg.items()}
+    ordine = lambda x: (x["entity_id"] not in voluti, x["entity_id"].split(".")[0] not in PRIMARI,   # noqa: E731
+                        x["entity_id"].split(".")[0] not in CONTROLLABILI)
+    saltati = 0
+    for s in sorted(states, key=ordine):
         name = s["attributes"].get("friendly_name", "")
         if s["entity_id"].split(".")[0] in ("automation", "update", "zone", "person", "sun", "tts", "conversation"):
             continue
-        if not f or f in s["entity_id"].lower() or f in name.lower() or s["entity_id"] in voluti:
+        in_piu = bool(fn) and s["entity_id"].split(".")[0] in CONTROLLABILI and all(w in altri.get(s["entity_id"], "").split() for w in fn.split())
+        if not f or f in s["entity_id"].lower() or f in name.lower() or s["entity_id"] in voluti or in_piu:
+            if len(out) >= 60:
+                saltati += 1
+                continue
             extra = ""
             for k in ("brightness", "temperature", "current_temperature", "unit_of_measurement"):
                 if k in s["attributes"]:
@@ -132,8 +310,13 @@ def casa_dispositivi(filtro: str = "") -> str:
                     conv = f" (= {(float(s['state']) - 32) / 1.8:.1f} °C)"
                 except ValueError:
                     pass
-            out.append(f"{s['entity_id']} «{name}»: {s['state']}{conv}{extra}")
-    return "\n".join(out[:60]) or "Nessun dispositivo trovato."
+            chi = ""
+            if (in_piu or s["entity_id"] in voluti) and f not in name.lower() and f not in s["entity_id"].lower():
+                chi = f" [è quello che in casa si chiama «{filtro.strip()}»]"
+            out.append(f"{s['entity_id']} «{name}»{chi}: {s['state']}{conv}{extra}")
+    if saltati:
+        out.append(f"… e altri {saltati}: restringi con un filtro (una stanza, un nome, «luci», «prese», «clima»).")
+    return "\n".join(out) or "Nessun dispositivo trovato."
 
 
 @tool("Comanda un dispositivo di casa tramite Home Assistant. Per TUTTE le luci di una stanza basta UNA chiamata col nome della stanza "
@@ -230,9 +413,31 @@ def _luci_colore(url, h, targets, colore: str, luminosita=None) -> str:
 
 @tool("Elenca le stanze/aree della casa con i dispositivi che contengono.")
 def casa_aree() -> str:
-    return casa_template("{% for a in areas() %}{{ area_name(a) }}: "
+    aree = casa_template("{% for a in areas() %}{{ area_name(a) }}: "
                          "{{ area_entities(a) | map('state_attr', 'friendly_name') | select | join(', ') }}\n"
-                         "{% endfor %}") or "Nessuna area configurata in Home Assistant."
+                         "{% endfor %}")
+    fuori = _senza_stanza()
+    return "\n".join(x for x in (aree, fuori) if x) or "Nessuna area configurata in Home Assistant."
+
+
+def _senza_stanza(massimo: int = 25) -> str:
+    """I dispositivi comandabili che in Home Assistant non hanno una stanza (un relè appena aggiunto, un misuratore): senza questa
+    riga non comparirebbero in nessun elenco per stanze. Con il nome con cui si trovano (dispositivo, pulsante, nome scelto)."""
+    try:
+        url, h = _ha()
+        reg = _registro(url, h)
+    except Exception:  # noqa: BLE001
+        return ""
+    scelti = {e: n for n, voci in _nomi_scelti().items() for e in voci}
+    righe = []
+    for e, d in sorted(reg.items()):
+        if d["area"] or e.split(".")[0] not in CONTROLLABILI or e.split(".")[0] in ("scene", "script", "input_boolean"):
+            continue
+        if d["comandabili"] > 2 and e not in scelti:   # un dispositivo con decine di interruttori di servizio: non sono «cose di casa»
+            continue
+        detto = scelti.get(e) or (", ".join(d["fratelli"]) if 0 < len(d["fratelli"]) <= 2 and _di_fabbrica(d["dispositivo"] or d["nome"]) else "")
+        righe.append(f"{e} «{d['nome']}»" + (f" = {detto}" if detto else ""))
+    return ("Senza stanza: " + ", ".join(righe[:massimo])) if righe else ""
 
 
 def mappa_casa_testo(massimo: int = 2200) -> str:
@@ -253,7 +458,7 @@ def mappa_casa_testo(massimo: int = 2200) -> str:
       "così i prossimi comandi di domotica sono più rapidi e precisi. Usalo quando l'utente chiede di mappare/memorizzare la casa.")
 def casa_mappa_salva() -> str:
     from alisai.config import DATA
-    righe = _leggi_mappa()
+    righe = _leggi_mappa_completa()
     if not righe or len(righe) < 10:
         return "Non sono riuscita a leggere le stanze da Home Assistant: la mappa non è stata salvata."
     testo = "MAPPA DELLA CASA (letta da Home Assistant; usala per scegliere stanza e dispositivo, comanda con `casa`/`casa_comando`):\n" + righe
@@ -266,7 +471,7 @@ def aggiorna_mappa_notturna() -> str:
     dispositivi nuovi, spariti, rinominati e quelli non raggiungibili. Sola lettura. Restituisce una frase breve per il riepilogo."""
     import re
     from alisai.config import DATA
-    righe = _leggi_mappa()
+    righe = _leggi_mappa_completa()
     if not righe or len(righe) < 10:
         return "Home Assistant non ha risposto: mappa non aggiornata"
     f = DATA / "casa_mappa.txt"
@@ -305,6 +510,13 @@ def _leggi_mappa() -> str:
             "{{ e }} «{{ state_attr(e,'friendly_name') }}»{% if not loop.last %}, {% endif %}{% endfor %}\n{% endfor %}") or "").strip()
     except Exception:  # noqa: BLE001
         return ""
+
+
+def _leggi_mappa_completa() -> str:
+    """La mappa per stanze più, in testa, ciò che non ha una stanza (in testa perché la mappa nel prompt viene accorciata dal fondo)."""
+    righe = _leggi_mappa()
+    fuori = _senza_stanza(12) if righe else ""
+    return (fuori + "\n" + righe).strip() if fuori else righe
 
 
 @tool("Chiama qualsiasi servizio di Home Assistant (per tutto ciò che casa_comando non copre: media player, "

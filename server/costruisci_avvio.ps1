@@ -1,8 +1,8 @@
-﻿# Costruisce il file unico "Installa AlisAI 1.8b.cmd" (circa 6 MB): doppio clic, scompatta in %USERPROFILE%\AlisAI e avvia l'installazione.
+﻿# Costruisce il file unico "Installa AlisAI 1.9b.cmd" (circa 6 MB): doppio clic, scompatta in %USERPROFILE%\AlisAI e avvia l'installazione.
 # Dentro c'e' tutto (un archivio zip in base64 dopo un marcatore); non serve altro. Se la cartella esiste gia' aggiorna solo
 # il codice: dati, componenti scaricati e ambiente Python restano, e AlisAI si avvia.
-# Uso:  powershell -File server\costruisci_avvio.ps1 [-Versione 1.8b] [-Uscita "$env:USERPROFILE\Desktop\AlisAI-1.8b.cmd"] [-SegnalaUrl ... -SegnalaChiave ...]
-param([string]$Versione = "1.8b", [string]$Uscita = "", [string]$SegnalaUrl = "", [string]$SegnalaChiave = "")
+# Uso:  powershell -File server\costruisci_avvio.ps1 [-Versione 1.9b] [-Uscita "$env:USERPROFILE\Desktop\AlisAI-1.9b.cmd"] [-SegnalaUrl ... -SegnalaChiave ...]
+param([string]$Versione = "1.9b", [string]$Uscita = "", [string]$SegnalaUrl = "", [string]$SegnalaChiave = "")
 $ErrorActionPreference = "Stop"
 if (-not $Uscita) { $Uscita = "$env:USERPROFILE\Desktop\AlisAI-$Versione-Windows-Portable.cmd" }
 New-Item -ItemType Directory -Force (Split-Path -Parent $Uscita) | Out-Null

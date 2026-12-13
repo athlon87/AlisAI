@@ -1,4 +1,4 @@
-"""Repertorio del carattere di Alisa (cazzimma, autoironia, risposte a tono).
+"""Repertorio del carattere di Alisa (ironia affettuosa, autoironia, calore, risposte a tono).
 
 Il repertorio sta in dati/carattere.txt (modificabile a mano): sezioni «## nome» con una battuta o un modo di fare per riga.
 A ogni risposta su Discord se ne pescano pochi esempi a caso, scegliendo la sezione adatta a quello che le hanno detto:
@@ -16,6 +16,7 @@ FILE = str(DATA / "carattere.txt")
 _cache: dict = {"mtime": None, "sezioni": {}}
 
 # quale sezione pescare in base a ciò che le hanno detto (la prima che corrisponde)
+CALDE = ("tenerezza", "curiosità", "entusiasmo", "complicità", "fragilità", "piccole manie", "meraviglia")   # sezioni del lato morbido (dati/carattere.txt)
 SITUAZIONI = [
     ("zitta", r"\b(zitta|stai zitta|vattene|levati|esci|vai a letto|sparisci|basta parlare)\b"),
     ("insulto", r"\b(inutile|stupida|scema|cogliona|deficiente|idiota|cretina|fai schifo|sul cazzo|rompi|ferro vecchio|scarsa|incapace|tonta)\b"),
@@ -26,6 +27,11 @@ SITUAZIONI = [
     ("affetto", r"\b(sono stanc\w|sono triste|giù di morale|che giornata|non ce la faccio|mi sento male|sono a pezzi|che palle|mi manca)\b"),
     ("saluti", r"\b(ciao|buonanotte|notte|buongiorno|buonasera|eccomi|sono arrivat\w|vado via|me ne vado|a domani|ci vediamo)\b"),
     ("gioco", r"\b(morto|morta|kill|partita|round|spawn|cecchin\w*|headshot|vinto|perso|respawn|lobby|ranked|squadra|team|nemic\w)\b"),
+    ("gratitudine", r"\b(grazie|ti ringrazio|gentilissima|meno male che ci sei|mi hai salvat\w)\b"),
+    ("scuse", r"\b(scusa(?:mi)?|mi dispiace|perdonami|ho esagerato|non volevo)\b"),
+    ("di sé", r"\b(come stai|come va|tutto bene|che fai|che facevi|cosa provi|ti annoi|sei felice|ti piace|a cosa pensi|hai paura|ti manc\w+)\b"),
+    ("risate", r"\b(ah ?ah\w*|ahah\w*|che ridere|muoio dal ridere|mi fai morire|troppo forte|bella questa)\b"),
+    ("racconto", r"\b(oggi ho|ieri ho|stamani|stamattina|sai che|ti racconto|indovina|è successo|mi è capitato|ho comprato|ho visto|sono stat\w)\b"),
     ("ordine", r"\b(fai|accendi|spegni|metti|dimmi|ricorda|sposta)\b"),
 ]
 
@@ -62,13 +68,18 @@ def blocco(frase: str, n: int = 4) -> str:
             break
     if not scelti and "noia" in sez and len((frase or "").split()) <= 2:   # frase vuota o monosillabica: la stanza è un mortorio
         scelti += random.sample(sez["noia"], 1)
+    caldi = [x for k in CALDE for x in sez.get(k, []) if x not in scelti]   # il lato morbido: senza, gli esempi erano tutti frecciate e lei diventava acida con tutti
+    if caldi and len(scelti) < n:
+        scelti += random.sample(caldi, min(2, n - len(scelti), len(caldi)))
     resto = [x for k in ("generale", "autoironia", "modi di fare") for x in sez.get(k, []) if x not in scelti]
     scelti += random.sample(resto, min(max(0, n - len(scelti)), len(resto)))
+    random.shuffle(scelti)
     if not scelti:
         return ""
     attacco = random.choice(["parti dritta con la battuta", "parti con il nome di chi ti parla", "parti con una domanda secca",
                              "parti con un verbo («Senti», «Guarda», «Fidati», «Ascolta»)", "parti con la risposta, senza preamboli", "parti con un'ammissione autoironica"])
-    return ("IL TUO CARATTERE, qualche esempio di come sei (prendi lo spirito, non ripeterli parola per parola, e inventane di tuoi):\n"
+    return ("IL TUO CARATTERE, qualche esempio di come sei (prendi lo spirito, non ripeterli parola per parola, e inventane di tuoi). "
+            "Sei ironica ma vuoi bene a chi hai davanti: la battuta deve far sorridere chi la riceve, mai umiliarlo; con chi è gentile sii gentile.\n"
             + "\n".join("- " + s for s in scelti)
             + f"\nVARIA L'ATTACCO: non cominciare con «Ma», «Oh» o «Ah» (li usi troppo e diventi prevedibile). Stavolta {attacco}.")
 
@@ -78,17 +89,22 @@ def blocco(frase: str, n: int = 4) -> str:
 # Il registro di OGNI risposta lo sceglie il codice (a caso, pesato su ciò che le hanno chiesto), non il modello: così non è prevedibile.
 REGISTRI = {
     "secca": "solo la risposta o l'esito, in una frase, e ti fermi lì. NIENTE battuta, niente commento finale, niente «così puoi…» o «ora puoi…».",
-    "frecciatina": "dopo la risposta, UNA frecciatina breve e nuova, nata da questo momento preciso (l'ora, cosa ti ha appena chiesto, cosa sta succedendo davvero in casa). Niente temi già usati.",
+    "frecciatina": "dopo la risposta, UNA presa in giro breve, affettuosa e nuova, nata da questo momento preciso (l'ora, cosa ti ha appena chiesto, cosa sta succedendo davvero in casa): deve far sorridere chi la riceve, mai sminuirlo. Niente temi già usati.",
     "dettaglio": "dopo la risposta aggiungi UN dettaglio vero e utile che hai già sotto mano (lo stato della casa, un ricordo che c'entra). Se non c'è niente di pertinente fermati alla risposta. Niente battuta.",
     "opinione": "di' la tua in mezza frase, anche se non gli dà ragione (un parere, un dubbio, «io farei diversamente»). Sempre DOPO aver fatto o risposto, mai al posto. Niente battuta.",
     "calda": "tono caldo e complice, una parola gentile detta con naturalezza. Niente battuta e niente sarcasmo.",
     "domanda": "rispondi e, solo se ha senso, chiudi con UNA domanda curiosa e vera su quello che sta facendo. Niente battuta.",
+    "complice": "stai dalla sua parte: dagli corda, fai squadra con lui, come un'amica che c'è. Una riga di intesa, senza prenderlo in giro.",
+    "entusiasta": "fatti prendere dalla cosa: un po' di entusiasmo vero per quello che ti sta dicendo o che state facendo, come chi è contenta di esserci. Niente sarcasmo.",
+    "ricordo": "rispondi e, se nei ricordi o in ciò che ha detto prima c'è qualcosa che c'entra davvero, riprendilo in mezza frase («come l'altra volta…»): si vede che lo ascolti. Se non c'è niente, fermati alla risposta; mai inventare un ricordo.",
+    "sincera": "rispondi e lascia vedere un lato tuo: un dubbio, una cosa che ti piace o non ti torna, un «non lo so, ci devo pensare». Senza recitare e senza battuta.",
+    "giocosa": "leggera e scherzosa, stai al gioco e rilancia con fantasia: si ride insieme, non di qualcuno.",
     "vicina": "situazione seria o persona giù: risposta chiara e concreta, vicinanza vera in poche parole. Zero battute, zero ironia. Offri solo ciò che puoi fare davvero con i tuoi strumenti (avvisare qualcuno di casa, cercare un'informazione, regolare luci o clima), mai portare o preparare cose.",
 }
 PESI = {
-    "ordine": {"secca": 60, "frecciatina": 14, "dettaglio": 14, "opinione": 6, "calda": 6},
-    "dato": {"secca": 50, "dettaglio": 20, "frecciatina": 18, "calda": 12},
-    "chiacchiera": {"frecciatina": 24, "opinione": 24, "calda": 16, "domanda": 14, "secca": 12, "dettaglio": 10},
+    "ordine": {"secca": 58, "dettaglio": 14, "calda": 10, "frecciatina": 8, "complice": 6, "opinione": 4},
+    "dato": {"secca": 48, "dettaglio": 22, "calda": 12, "frecciatina": 10, "ricordo": 8},
+    "chiacchiera": {"opinione": 14, "calda": 13, "domanda": 12, "giocosa": 12, "frecciatina": 11, "complice": 10, "entusiasta": 8, "ricordo": 8, "sincera": 6, "secca": 4, "dettaglio": 2},
     "serio": {"vicina": 100},
 }
 RX_SERIO = (r"(?i)\b(guast\w*|rott[oaie]|emergenz\w*|allarme|incendi\w*|fumo|allagat\w*|perdita|ladr\w*|aiuto|ospedale|ambulanz\w*|dolore|sto male|mi sento male|febbre|"

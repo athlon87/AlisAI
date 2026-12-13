@@ -92,3 +92,29 @@ def puo_salvare(fatto: str, tipo: str = "", chi: str = "", proprietario_nome: st
     if (tipo or "").lower() in ("regola", "carattere") and chi_n and chi_n != (proprietario_nome or "").strip().lower():
         return False, "Le regole di comportamento le può dare solo il proprietario."
     return True, ""
+
+
+# ------------------------------------------------------------------ «sto analizzando i dati…» quando non sta facendo niente
+# Dopo la risposta il modello si ferma: non esiste un lavoro «in sottofondo». Queste frasi sono inventate e si tolgono.
+_VERBI_FINTI = r"(?:analizzando|processando|elaborando|esaminando|monitorando|incrociando|scansionando|raccogliendo\s+(?:i\s+|dei\s+|altri\s+)?dati|controllando|verificando|calcolando|misurando|valutando|testando|ottimizzando)"
+RX_FINTA_ANALISI = re.compile(
+    r"(?<!non )\bsto\s+(?:ancora\s+|già\s+|solo\s+|proprio\s+|ora\s+|adesso\s+)?" + _VERBI_FINTI + r"\b"
+    r"|(?<!non )\bsto\s+(?:\S+\s+)?[\"«]?guardando[\"»]?\s+(?:i|dei|tutti i)\s+(?:dati|log|parametri|numeri|file|valori|grafici)\b"
+    r"|\b(?:mi\s+(?:servono|serve|bastano|basta)|dammi|datemi|concedimi|lasciami)\s+(?:solo\s+|ancora\s+)?(?:ancora\s+|altri\s+|qualche\s+|un\s+altro\s+|un\s+)?"
+    r"(?:istant[ei]|second[oi]|minut[oi]|attim[oi]|momento|po'\s+di\s+tempo)\b(?=[^.!?]*\b(?:per|che|così)\b)"
+    r"|\bho\s+(?:già\s+)?(?:abbastanza\s+(?:dati|materiale|elementi)|(?:materiale|dati|elementi)\s+(?:a\s+)?sufficient[ei])\b"
+    r"|\bparametri\s+di\s+analisi\s+che\s+sto\s+usando\b",
+    re.I)
+RX_LAVORO_VERO = re.compile(r"palestra|rebrain|notte|scaric|download|install|avvia|scansion|indicizz|approfondit|backup|lezione", re.I)   # strumenti che lasciano davvero un lavoro in corso
+FRASE_NIENTE_IN_CORSO = "A dire il vero non sto analizzando niente in sottofondo: lavoro solo mentre ti rispondo, poi mi fermo."
+
+
+def togli_finte_analisi(risposta: str, strumenti=()) -> str:
+    """Toglie le frasi in cui racconta un lavoro in corso che non esiste e dice la verità una volta sola."""
+    t = risposta or ""
+    if not RX_FINTA_ANALISI.search(t) or any(RX_LAVORO_VERO.search(str(s)) for s in (strumenti or ())):
+        return t
+    resto = [f for f in re.split(r"(?<=[.!?…])\s+|\n+", t) if f.strip() and not RX_FINTA_ANALISI.search(f)]
+    buone = " ".join(f.strip() for f in resto).strip()
+    buone = re.sub(r"^(?:s[iì]|certo|esatto|ti dico la verità)\s*[,:.!]\s*", "", buone, flags=re.I)
+    return (FRASE_NIENTE_IN_CORSO + (" " + buone if buone else "")).strip()

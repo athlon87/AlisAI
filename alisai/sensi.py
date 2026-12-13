@@ -36,9 +36,10 @@ GIORNI = 14
 # ---- la mappa di QUESTA casa non sta nel codice: si scopre da Home Assistant e si rifinisce in dati/casa_sensi.json
 FILE_MAPPA = DATA / "casa_sensi.json"
 FEMMINILI: set[str] = set()   # nomi femminili che non finiscono in «a»: li dà la mappa di casa («femminili»)
-PREDEFINITI = {"attivo": True, "vista": True, "iniziativa": True, "casse": True, "echo": True, "luogo": True}   # gli stessi in impostazioni.PREDEFINITI
+PREDEFINITI = {"attivo": True, "vista": True, "iniziativa": True, "casse": True, "echo": True, "luogo": True,
+               "citofono_suono": True, "citofono_foto": True, "citofono_spegni": True, "citofono_torna": True}   # gli stessi in impostazioni.PREDEFINITI
 MAPPA_VUOTA = {"auto": {}, "telecamere": {}, "casse": {}, "media": {}, "robot": {}, "frigo": "", "cancello": {}, "potenza": "", "temp_esterna": "",
-               "temp_interne": [], "internet": [], "pc": {}, "femminili": [], "cassa_avvisi": "", "parole": []}
+               "temp_interne": [], "internet": [], "pc": {}, "femminili": [], "cassa_avvisi": "", "parole": [], "schermi": {}}
 RX_VISTA = re.compile(r"^binary_sensor\.(.+)_(persona|person|veicolo|vehicle|animale_domestico|pet|animal|visitatore|visitor|doorbell|ding|campanello)$")
 SUONA = ("visitatore", "visitor", "doorbell", "ding", "campanello")
 RX_NO_TEMP = (r"cpu|gpu|chip|device|dispositiv|disk|disco|nvme|shelly|batter|process|scheda|router|plug|presa|frig|fridge|freez|congel|boiler|caldaia"
@@ -121,7 +122,9 @@ class Sensi:
         self._auto_avvisata = 0.0
         self._potenza_alta = False
         self._echo_ult: dict[str, str] = {}
-        self.clip: dict[str, tuple[float, bytes]] = {}   # audio temporanei per le casse (/api/voce_casse/<id>.wav, 5 minuti)
+        self.clip: dict[str, tuple[float, bytes]] = {}   # audio e fotografie temporanei per casse e schermi (/api/voce_casse/<id>.wav o .jpg, 5 minuti)
+        from alisai.citofono_tv import CitofonoTV
+        self.citofono_tv = CitofonoTV(self)   # citofono su televisori e casse: suono, fotografia, spegnimento
         self.collegato = False
         self._modello_vede: bool | None = None
         self._corpo_cache: dict[bool, tuple[float, str]] = {}
@@ -480,6 +483,9 @@ class Sensi:
                 tc, cosa = mp["telecamere"][tc_k], mv.group(2)
                 if cosa in SUONA:
                     self.evento("Hanno suonato al citofono", tc_k, peso=3, chiave="campanello", ogni_s=30)
+                    schermi = getattr(self.core, "campanello", None)   # avviso con immagine sui dispositivi XiaoZhi
+                    if schermi is not None:
+                        schermi.suona(lambda cam=tc["camera"]: self.foto(cam))
                     self._guarda_poi(tc["camera"], tc["nome"], annuncia=True, testo_base="Hanno suonato al citofono")
                 else:
                     e = self.evento(f"{_Cap(tc['nome'])} vede {COSA_VISTA[cosa]}", tc_k, peso=1, chiave=f"vista-{eid}", ogni_s=120)
@@ -655,7 +661,7 @@ class Sensi:
     def _guarda_poi(self, cam: str, dove: str, annuncia: bool, testo_base: str):
         fuori = self._fuori(self._proprietario())
         if annuncia:
-            self._annuncia(testo_base + ".", "campanello", 45, telegram=fuori)
+            self._annuncia(testo_base + ".", "campanello", 45, telegram=fuori, citofono=(True, lambda: self.foto(cam)))
         if not self._c("vista") or time.time() - self._vista_t.get(cam, 0) < (20 if annuncia else 150):
             return
         brain = getattr(self.core, "brain", None)
@@ -665,7 +671,7 @@ class Sensi:
         self._vista_t[cam] = time.time()
 
         def _vai():
-            desc = ""
+            desc, img = "", None
             try:
                 img = self.foto(cam)
                 if img:
@@ -678,7 +684,10 @@ class Sensi:
             if desc and not re.match(r"(?i)^\W*niente\b", desc):
                 self.evento(f"{_Cap(dove)}: {desc[:220]}", "vista", peso=1)
             if annuncia and desc and not re.match(r"(?i)^\W*niente\b", desc):
-                self._annuncia(f"Al citofono: {desc[0].lower() + desc[1:]}.", "campanello-chi", 45, telegram=fuori)
+                schermi = getattr(self.core, "campanello", None)
+                if schermi is not None:
+                    schermi.chi(desc)
+                self._annuncia(f"Al citofono: {desc[0].lower() + desc[1:]}.", "campanello-chi", 45, telegram=fuori, citofono=(False, lambda: img))
         threading.Thread(target=_vai, daemon=True, name="sensi-occhi").start()
 
     def _proprietario(self) -> str:
@@ -695,7 +704,7 @@ class Sensi:
         except Exception:  # noqa: BLE001
             return False
 
-    def _annuncia(self, testo: str, chiave: str, ogni_s: float = 600, telegram: bool = False, sicurezza: bool = False):
+    def _annuncia(self, testo: str, chiave: str, ogni_s: float = 600, telegram: bool = False, sicurezza: bool = False, citofono: tuple | None = None):
         if not self._c("iniziativa"):
             return
         if time.time() - self._ultimo.get("ann-" + chiave, 0) < ogni_s:
@@ -715,7 +724,7 @@ class Sensi:
                 log.debug("annuncio su Discord", exc_info=True)
         h = datetime.now().hour
         if self._c("casse", True) and 8 <= h < 23 and not self.casa_vuota():   # in casa c'è qualcuno ed è giorno: lo dice anche dalla cassa degli avvisi
-            threading.Thread(target=lambda: self._casse_sicuro(testo), daemon=True, name="sensi-casse").start()
+            threading.Thread(target=lambda: self._casse_sicuro(testo, citofono), daemon=True, name="sensi-casse").start()
         if telegram:
             def _tg():
                 try:
@@ -737,25 +746,42 @@ class Sensi:
 
     def parla_casse(self, testo: str, dove: str = "") -> str:
         """Dice il testo con la SUA voce dalle casse Cast di casa: sintesi → file temporaneo servito da Alisa → play_media di Home Assistant."""
-        import uuid
         testo = re.sub(r"[*_#`>]+", "", testo or "").strip()[:600]
         if not testo:
             return "Niente da dire."
+        casse = self._casse_di(dove)
+        if not casse:
+            return "In Home Assistant non trovo casse su cui parlare."
+        base = self._base_casse()
+        if not base:
+            return "Non posso parlare dalle casse: per farlo devo ascoltare sulla rete di casa (Impostazioni → Accesso → «La mia VPN», poi riavvia AlisAI). Non ho detto niente."
+        r = self._play(casse, base + self._clip(self.core._voice().synth_wav(testo), "wav"))
+        if not r.ok:
+            return f"Le casse non hanno risposto (Home Assistant {r.status_code})."
+        log.info("casse: «%s» su %s", testo[:60], ", ".join(casse))
+        return "Detto dalle casse: " + ", ".join(self._nome(c) for c in casse) + "."
+
+    def _casse_di(self, dove: str = "") -> list[str]:
+        """Le casse (o i televisori) di un posto: un nome, più nomi separati da virgola, «tutte»; vuoto = la cassa degli avvisi."""
         cs = self.m["casse"]
         d = (dove or "").lower().strip() or str(self.m.get("cassa_avvisi") or "").lower()
         tutte = sorted({e for e, st in self.stati.items() if e.startswith("media_player.") and (st.get("attributes") or {}).get("device_class") == "speaker"}
                        | {x for v in cs.values() for x in v})
-        casse = None
-        if d in ("tutte", "tutta la casa", "ovunque", "dappertutto"):
-            casse = tutte
-        elif d:   # prima il nome esatto, poi quello più lungo che combacia («camera da letto» non deve finire su «camera»)
+
+        def una(d: str) -> list[str]:
+            if d in ("tutte", "tutta la casa", "ovunque", "dappertutto"):
+                return tutte
+            # prima il nome esatto, poi quello più lungo che combacia («camera da letto» non deve finire su «camera»)
             k = d if d in cs else next((k for k in sorted(cs, key=len, reverse=True) if k in d or d in k), None)
-            casse = list(cs[k]) if k else [e for e in tutte if d.replace(" ", "_") in e] or None
-        if not casse:
-            casse = list(next(iter(cs.values()), [])) or tutte[:1]
-        if not casse:
-            return "In Home Assistant non trovo casse su cui parlare."
-        url, token = self._ha()
+            return list(cs[k]) if k else [e for e in tutte if d.replace(" ", "_") in e]
+        casse: list[str] = []
+        for pezzo in [x.strip() for x in d.split(",") if x.strip()]:
+            casse += [e for e in una(pezzo) if e not in casse]
+        return casse or list(next(iter(cs.values()), [])) or tutte[:1]
+
+    def _base_casse(self) -> str:
+        """L'indirizzo di Alisa visto dalle casse («http://ip:porta»); vuoto se ascolta solo su questo computer."""
+        url, _ = self._ha()
         porta = int(self.cfg.get_path("server.porta", 8765))
         ip = self._ip_locale(url)
         ascolto = str(self.cfg.get_path("server.host", "0.0.0.0"))
@@ -764,24 +790,32 @@ class Sensi:
             ascolto = accesso.host_ascolto(ascolto)   # lo stesso calcolo di server.main()
         if ip.startswith("127.") or ascolto in ("127.0.0.1", "localhost", "::1"):
             log.warning("casse: non posso parlare, AlisAI ascolta solo su questo computer e la cassa non può scaricare l'audio")
-            return "Non posso parlare dalle casse: per farlo devo ascoltare sulla rete di casa (Impostazioni → Accesso → «La mia VPN», poi riavvia AlisAI). Non ho detto niente."
-        wav = self.core._voice().synth_wav(testo)
+            return ""
+        return f"http://{ip}:{porta}"
+
+    def _clip(self, dati: bytes, est: str) -> str:
+        """Mette da parte per 5 minuti un audio o una fotografia e ne dà il percorso."""
+        import uuid
         ora = time.time()
         for k in [k for k, v in self.clip.items() if ora - v[0] > 300]:
             self.clip.pop(k, None)
         vid = uuid.uuid4().hex
-        self.clip[vid] = (ora, wav)
-        indirizzo = f"http://{ip}:{porta}/api/voce_casse/{vid}.wav"
-        r = requests.post(f"{url}/api/services/media_player/play_media", headers={"Authorization": f"Bearer {token}"}, timeout=15,
-                          json={"entity_id": casse, "media_content_id": indirizzo, "media_content_type": "music"})
-        if not r.ok:
-            return f"Le casse non hanno risposto (Home Assistant {r.status_code})."
-        log.info("casse: «%s» su %s", testo[:60], ", ".join(casse))
-        return "Detto dalle casse: " + ", ".join(self._nome(c) for c in casse) + "."
+        self.clip[vid] = (ora, dati)
+        return f"/api/voce_casse/{vid}.{est}"
 
-    def _casse_sicuro(self, testo: str):
+    def _play(self, casse: list[str], indirizzo: str, extra: dict | None = None):
+        url, token = self._ha()
+        corpo = {"entity_id": casse, "media_content_id": indirizzo, "media_content_type": "music"}
+        if extra:
+            corpo["extra"] = extra
+        return requests.post(f"{url}/api/services/media_player/play_media", headers={"Authorization": f"Bearer {token}"}, timeout=15, json=corpo)
+
+    def _casse_sicuro(self, testo: str, citofono: tuple | None = None):
         try:
-            self.parla_casse(testo, str(self.cfg.get_path("sensi.cassa", "") or ""))
+            if citofono is not None:
+                self.citofono_tv.annuncia(testo, citofono[0], citofono[1])
+            else:
+                self.parla_casse(testo, str(self.cfg.get_path("sensi.cassa", "") or ""))
         except Exception:  # noqa: BLE001
             log.debug("annuncio dalle casse", exc_info=True)
 
@@ -1003,7 +1037,8 @@ class Sensi:
                 r.append("- Sensi: " + ", ".join(sensi_l) + " → `casa_cosa_succede` (adesso e nelle ultime ore); un sensore preciso → `casa_dispositivi` o `casa_dettagli`.")
             r.append("- Voce: " + (f"casse {', '.join(casse)} → `parla_in_casa`; " if casse else "") + "telefono → `notifica_telefono`; in più l'app, Discord e Telegram.")
             r.append(f"- Mani: {luci} luci, prese e interruttori" + (", TV" if tv else "") + (", " + robot if robot else "") + (f", {clima} tra condizionatori e termostati" if clima else "")
-                     + (", serratura dell'auto" if mp["auto"].get("serratura") in st else "") + ", scene e automazioni → `casa` (frase naturale), `casa_comando`, `casa_servizio`."
+                     + (", serratura dell'auto" if mp["auto"].get("serratura") in st else "")
+                     + (f", {mp['cancello'].get('nome') or 'il cancello'} (si apre con `casa_comando`)" if mp["cancello"].get("entita") in st else "") + ", scene e automazioni → `casa` (frase naturale), `casa_comando`, `casa_servizio`."
                      + (" Il robot lo mandi a pulire anche una stanza sola con `robot_pulisci`." if robot else ""))
             if manca:
                 r.append(f"- Non hai (non fingere di averli): {', '.join(manca)}.")

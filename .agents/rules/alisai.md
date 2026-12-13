@@ -2,7 +2,7 @@
 
 Leggi prima `AGENTS.md`, `RESOCONTO_AlisAI_1.5b.md` e `HANDOFF.md` nella radice del progetto. Qui le regole che non si discutono:
 
-1. **`alisai/web/index.html` è un monolite da ~450 KB: non leggerlo mai per intero.** Apri `docs/INDICE_index_html.md` per trovare funzioni e sezioni, poi usa Grep o leggi un intervallo di righe.
+1. **L'interfaccia è `alisai/web/index.html` (scheletro) più i pezzi in `alisai/web/parti/` (oltre 600 KB in tutto): non leggerli mai tutti di fila.** Il server inserisce ogni pezzo dove trova il segnaposto `/*#parte nome*/`. Apri `docs/INDICE_index_html.md` per trovare funzioni e sezioni, poi usa Grep o leggi solo il pezzo o l'intervallo di righe che serve.
 2. **Non toccare la modalità `mini`** quando cambi `pannelli.js`, `sezioni.js`, `toolkit.js` o i CSS: le disposizioni personalizzate devono essere ignorate nel mini.
 3. **Segreti e dati:** non leggere né stampare `.env`, `dati/token*.txt`, `dati/account.json`; non cancellare niente in `dati/`; non mandare comandi reali a Home Assistant, ai dispositivi di casa o al server.
 4. **Mai pubblicare sul server** (`server/pubblica.ps1`), mai riavviarlo e mai ricostruire il file da distribuire (`server/costruisci_avvio.ps1`) senza che l'utente lo chieda esplicitamente.

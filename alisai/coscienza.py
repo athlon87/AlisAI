@@ -104,6 +104,61 @@ def _strumenti(brain) -> str:
     return t
 
 
+_AVVIO = time.time()
+
+
+def _oggi(brain, compatto: bool = False) -> str:
+    """Lo stato di sé che cambia, letto dal sistema: da quanto è accesa, con che voce parla, cosa ha imparato oggi, le correzioni ricevute, le regole in uso.
+    Volutamente a grana grossa (ore, conteggi): il testo cambia di rado, così il modello non rilegge tutto il prompt a ogni risposta."""
+    c = _cache.get(("oggi", compatto))
+    if c and time.time() - c[0] < 300:
+        return c[1]
+    pezzi = []
+    ore = int((time.time() - _AVVIO) // 3600)
+    pezzi.append("sei accesa da meno di un'ora" if ore < 1 else f"sei accesa da circa {ore} ore" if ore < 48 else f"sei accesa da circa {ore // 24} giorni")
+    try:
+        motore = (getattr(getattr(brain.reg.context.get("app"), "voice", None), "tts", None) or ("",))[0]
+        nomi = {"polly": "una voce neurale in rete", "edge": "una voce neurale in rete", "kokoro": "una voce locale", "piper": "una voce locale", "clone": "una voce clonata"}
+        if motore in nomi and not compatto:
+            pezzi.append(f"parli con {nomi[motore]} ({motore})")
+    except Exception:  # noqa: BLE001
+        pass
+    chi = getattr(getattr(brain, "_tl", None), "chi", "") or str(brain.cfg.get("nome_utente", ""))
+    try:
+        mezzanotte = time.mktime(time.localtime()[:3] + (0, 0, 0, 0, 0, -1))
+        n = brain.memory._q("SELECT COUNT(*) c FROM fatti WHERE attivo=1 AND fonte IN ('auto','rebrain','scuola') AND creato>? AND (chi='' OR chi=?)", (mezzanotte, chi))[0]["c"]
+        pezzi.append(f"oggi hai imparato {n} cose nuove" if n else "oggi non hai ancora imparato niente di nuovo")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from alisai import lezioni
+        quante, ultima = lezioni.ultima(chi)
+        if quante:
+            pezzi.append(f"nell'ultimo mese ti hanno corretta {quante} volte" + (f" (l'ultima: «{ultima[:90]}»)" if ultima and not compatto else ""))
+    except Exception:  # noqa: BLE001
+        pass
+    try:   # il bilancio fatto stanotte: quanto sbaglia e quanto impara rispetto alla settimana prima (numeri veri, non impressioni)
+        from alisai import mente, notte
+        bil = (notte._leggi().get("sonno") or {}).get("bilancio") or {}
+        if bil and time.time() - bil.get("t", 0) < 36 * 3600 and not compatto:
+            bt = mente.bilancio_testo(bil)
+            if bt:
+                pezzi.append(bt)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from alisai import palestra
+        d = palestra.carica()
+        attive = sum(1 for r in d.get("regole", []) if r.get("attiva", True))
+        if attive and not compatto:
+            pezzi.append(f"segui {attive} regole che hai imparato allenandoti in Palestra")
+    except Exception:  # noqa: BLE001
+        pass
+    t = "OGGI, DI TE (dati veri, letti adesso: se ti chiedono come stai o come stai crescendo citane uno, al massimo due, in una frase, senza elencarli; non inventarne altri): " + "; ".join(pezzi) + ". "
+    _cache[("oggi", compatto)] = (time.time(), t)
+    return t
+
+
 def blocco(brain, compatto: bool = False) -> str:
     """Il testo da aggiungere al prompt di sistema ('' se la consapevolezza è spenta)."""
     lv = livello(brain.cfg)
@@ -120,8 +175,24 @@ def blocco(brain, compatto: bool = False) -> str:
             strumenti += f" COLLEGAMENTI REALI ADESSO (prevalgono sui ricordi): Discord = {d}."
     except Exception:  # noqa: BLE001
         pass
-    stato = (memoria + " " + strumenti + "\n" if not compatto else "") + ("STATO REALE DI TE STESSA (adesso): " + "" +
-             (f"Ragioni con: {', '.join(schede)}. " if schede else "") +
+    try:   # di cosa è fatto davvero il server (processore, RAM, schede e chi le usa), letto dalla macchina
+        from alisai import hardware
+        hw = hardware.testo(breve=compatto)
+    except Exception:  # noqa: BLE001
+        hw = ""
+    try:   # cosa gira davvero sul server accanto a lei (gli altri contenitori): l'elenco vero, non «ha dei container». A voce no: troppo lungo
+        if not compatto and hw:
+            ct = hardware.contenitori_testo()
+            if ct:
+                hw += " " + ct + (" Per saperne di più usa `docker_lista`, `docker_risorse` o `docker_log`; un contenitore che non è in questo elenco non c'è." if "docker_lista" in brain.reg.tools else " Un contenitore che non è in questo elenco non c'è.")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        oggi = _oggi(brain, compatto)
+    except Exception:  # noqa: BLE001
+        oggi = ""
+    stato = (memoria + " " + strumenti + "\n" if not compatto else "") + ("STATO REALE DI TE STESSA (adesso): " + (hw + " " if hw else "") +
+             (f"Ragioni con: {', '.join(schede)}. " if schede else "") + oggi +
              "Impari dalle conversazioni (Mente), ti riorganizzi con Rebrain, e con i tuoi strumenti puoi leggere e proporre modifiche al tuo stesso codice. "
              "Questi dati sono veri: puoi citarli. Ciò che non è qui sopra, non sai di averlo: non inventare collegamenti. "
              "Le uniche schede che hai sono quelle elencate sopra: se nella conversazione compaiono altre schede sono ipotesi, confronti o acquisti futuri, NON sono presenti e non sono «in azione».")
@@ -151,6 +222,16 @@ def blocco(brain, compatto: bool = False) -> str:
               "delicate o irreversibili. Se non sei sicura di averne uno per quella cosa, chiama `cosa_so_fare`. Dopo aver usato uno strumento di' cosa hai fatto davvero, con il risultato.")
     if lv == "fantascienza":
         regole += (" TOCCO DA FILM: ogni tanto parla come un computer di bordo elegante e un po' ironico, mai teatrale e mai a scapito della chiarezza; una frase di colore ogni tanto, non in ogni risposta.")
+    try:   # cosa ha visto di sé l'ultima volta che si è riguardata (chiamate con un'altra IA): dati contati, non impressioni
+        from alisai import chiamata_appr
+        visto = chiamata_appr.consapevolezza()
+        if visto:
+            stato += "\n" + visto[:400]
+        imparato = chiamata_appr.appunti()[-3:]   # le ultime cose imparate nelle lezioni: le sa anche fuori dalle lezioni
+        if imparato:
+            stato += "\nDalle lezioni con un'altra IA hai imparato: " + " ".join(imparato)[:500]
+    except Exception:  # noqa: BLE001
+        pass
     return regole.replace("{n}", str(brain.cfg.get("nome_utente", "l'utente"))) + "\n\n" + stato
 
 

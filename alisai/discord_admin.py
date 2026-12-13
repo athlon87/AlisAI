@@ -25,6 +25,7 @@ CONFERMA_S = 45        # tempo per rispondere sì/no
 MAX_PULIZIA = 50
 MAX_SILENZIO_MIN = 120
 
+NON_COLLEGATA = "Non riesco a collegarmi alla stanza vocale: riprova tra un minuto."
 NON_TROVATO = {"Non trovo quella persona.", "Non trovo quella stanza vocale.", "Non trovo quel canale.", "Non trovo quel canale di testo."}
 R_SPOSTA = re.compile(r"^\W*(?:sposta\w*|riport\w*|porta|manda)\s+(?P<chi>.+?)\s+(?:(?:in|nella|nel|alla|al|a)\s+(?:(?:stanza|canale)\s+)?|(?=(?:dove|qui|da me|con me)\b))(?P<dove>.+?)\W*$", re.I)
 R_SILENZIA = re.compile(r"^\W*(?:silenzia\w*|zittisci|metti\s+in\s+muto|togli\s+la\s+voce\s+a)\s+(?P<chi>.+?)(?:\s+per\s+(?P<n>\d+)\s+(?P<u>second\w*|minut\w*|or\w*))?\W*$", re.I)
@@ -85,7 +86,34 @@ def parse(testo: str) -> tuple[str, dict] | None:
         m = rx.search(t)
         if m:
             return azione, m.groupdict()
-    return None
+    return sposta_libero(t)
+
+
+_PREP = r"(?:in|nella|nel|alla|al|a|su|sulla|sul|dentro)"
+_PRONOMI = {"lo", "la", "li", "le", "lui", "lei", "quello", "quella", "costui"}
+_RIEMPITIVI = re.compile(r"^(?:l['’]\s*utente|l['’]|il|la|lo|di|quello\s+che\s+ti\s+ho\s+detto(?:\s+di)?|quell['’]utente)\s+", re.I)
+
+
+def sposta_libero(t: str) -> tuple[str, dict] | None:
+    """«devi spostare Dio Boia su Sacco a Pelo», «lo devi prendere e lo devi spostare nella stanza X» (dopo aver detto chi):
+    il comando non sta all'inizio della frase. Solo col verbo spostare (o riportare): «porta» e «manda» sono troppo comuni nei discorsi."""
+    verbi = list(re.finditer(r"\b(?:spost|riport)(?:a|are|i|arl[oaie]|al[oaie]|il[oaie])\s+", t, re.I))   # ordini (sposta, spostare, sposti): non «ho spostato», «sposto»
+    if not verbi:
+        return None
+    chi = dove = ""
+    for m in verbi:
+        pezzo = re.split(r"[?!.;,]", t[m.end():], maxsplit=1)[0].strip()
+        pezzo = _RIEMPITIVI.sub("", pezzo).strip()
+        md = re.match(rf"{_PREP}\s+(?:(?:stanza|canale)\s+)?(?P<dove>.+?)\W*$", pezzo, re.I)
+        if md:   # «…spostare nella stanza X»: chi l'ha detto prima
+            dove = dove or md["dove"].strip()
+            continue
+        mm = re.match(rf"(?P<chi>.+?)\s+{_PREP}\s+(?:(?:stanza|canale)\s+)?(?P<dove>.+?)\W*$", pezzo, re.I)
+        if mm and mm["chi"].lower() not in _PRONOMI:
+            return "sposta", {"chi": mm["chi"].strip(), "dove": mm["dove"].strip()}
+        if pezzo and len(pezzo.split()) <= 4 and pezzo.lower() not in _PRONOMI:
+            chi = chi or pezzo
+    return ("sposta", {"chi": chi, "dove": dove}) if chi and dove else None
 
 
 class Gestione:
@@ -233,7 +261,8 @@ class Gestione:
             r = self._tratta(azione, a, guild, uid, nome, origine, vocale)
             # «sposta la riunione a domani»: non è una persona né una stanza. Se non trovo il bersaglio e la frase non parla di stanze/canali/server,
             # non è un comando per Discord: la lascio al cervello (calendario, casa…) invece di rispondere «non trovo quella persona»
-            log.info("Discord admin: comando %s → %s", azione, "eseguito" if r not in NON_TROVATO else "bersaglio non trovato")
+            fallito = str(r).startswith(("Discord ha detto di no", "Discord non mi dà", "Non sono riuscita", NON_COLLEGATA))
+            log.info("Discord admin: comando %s → %s", azione, "bersaglio non trovato" if r in NON_TROVATO else "non riuscito" if fallito else "eseguito")
             if azione in ("sposta", "silenzia", "riattiva", "raggiungi") and r in NON_TROVATO and not re.search(r"\b(stanza|stanze|canale|canali|vocale|server|discord)\b", testo, re.I):
                 return None
             return r
@@ -411,7 +440,12 @@ class Gestione:
             self.bot._fuori = False
 
             async def fn(ch=ch, da=da):
-                await self.bot.voce_entra(ch)
+                try:
+                    await self.bot.voce_entra(ch)
+                except Exception as e:  # noqa: BLE001
+                    log.warning("ingresso in stanza vocale non riuscito: %s", type(e).__name__)
+                    return NON_COLLEGATA
+                self.bot.richiamata()
                 try:   # registro delle uscite: ingresso in una stanza su richiesta (nessun audio viene salvato)
                     from alisai import privacy
                     privacy.registra("Discord (ingresso in stanza vocale)", f"stanza «{ch.name}» su richiesta di {nome}", {}, "nessuna registrazione audio")

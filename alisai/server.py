@@ -118,7 +118,17 @@ def _ok(token: str | None) -> bool:
 
 
 def _build() -> str:
-    return str(int((WEB / "index.html").stat().st_mtime))
+    return str(int(max(p.stat().st_mtime for p in [WEB / "index.html", *(WEB / "parti").glob("*.*")])))
+
+
+_PARTE = re.compile(r"/\*#parte ([a-z0-9_]+\.(?:js|css))\*/")
+
+
+def _pagina() -> str:
+    """index.html con dentro i suoi pezzi: dove c'è il segnaposto /*#parte nome.js*/ entra il file web/parti/nome.js.
+    Al browser arriva una pagina sola, come quando era un file unico; su disco i pezzi restano piccoli e separati."""
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    return _PARTE.sub(lambda m: (WEB / "parti" / m[1]).read_text(encoding="utf-8"), html).replace("__BUILD__", _build())
 
 
 _401_recenti: dict[str, list[float]] = {}
@@ -159,15 +169,13 @@ async def index():
     from fastapi.responses import HTMLResponse
     if STANDALONE and not (DATA / "utente.json").exists():   # primo avvio della versione per un solo PC: procedura guidata
         return FileResponse(WEB / "wizard.html", headers={"Cache-Control": "no-store"})
-    html = (WEB / "index.html").read_text(encoding="utf-8").replace("__BUILD__", _build())
-    return HTMLResponse(html, headers={"Cache-Control": "no-store, max-age=0"})
+    return HTMLResponse(_pagina(), headers={"Cache-Control": "no-store, max-age=0"})
 
 
 @app.get("/app")
 async def index_app():   # sempre l'app (la procedura guidata ci arriva da qui con un vero cambio di pagina)
     from fastapi.responses import HTMLResponse
-    html = (WEB / "index.html").read_text(encoding="utf-8").replace("__BUILD__", _build())
-    return HTMLResponse(html, headers={"Cache-Control": "no-store, max-age=0"})
+    return HTMLResponse(_pagina(), headers={"Cache-Control": "no-store, max-age=0"})
 
 
 @app.get("/api/build")
@@ -244,6 +252,19 @@ async def voce_casse(vid: str):
     if not v or time.time() - v[0] > 300:
         return JSONResponse({"errore": "scaduto"}, 404)
     return Response(v[1], media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/voce_casse/{vid}.jpg")
+async def foto_schermi(vid: str):
+    """La fotografia del citofono per i televisori: stesso deposito temporaneo dell'audio (5 minuti, nome a caso)."""
+    import time
+    from fastapi.responses import Response
+    from alisai import sensi
+    se = sensi.get()
+    v = se.clip.get(vid) if se is not None and re.fullmatch(r"[0-9a-f]{32}", vid or "") else None
+    if not v or time.time() - v[0] > 300 or not v[1].startswith(b"\xff\xd8"):
+        return JSONResponse({"errore": "scaduto"}, 404)
+    return Response(v[1], media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 @app.websocket("/term")
@@ -639,7 +660,7 @@ async def wizard_salva(request: Request):
     if "discord" in ov and bot.get("token"):
         righe = [l for l in righe if not l.startswith("DISCORD_BOT_TOKEN=")] + ["DISCORD_BOT_TOKEN=" + bot["token"]]
     env.write_text("\n".join(righe) + "\n", encoding="utf-8")
-    (DATA / "utente.json").write_text(json.dumps({"nome": nome, "versione": "1.8b"}), encoding="utf-8")
+    (DATA / "utente.json").write_text(json.dumps({"nome": nome, "versione": "1.9b"}), encoding="utf-8")
 
     def scarica_e_prepara():
         if _ol.scarica(modello) and (not visione or _ol.scarica("gemma3:4b")):
@@ -1334,6 +1355,11 @@ async def pagina_dialogo_js():
     return FileResponse(WEB / "dialogo.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/senzafiltri.js")
+async def pagina_senzafiltri_js():
+    return FileResponse(WEB / "senzafiltri.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/modi.js")
 async def pagina_modi_js():
     return FileResponse(WEB / "modi.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
@@ -1698,6 +1724,24 @@ async def api_modi_azione(request: Request, token: str = "", utente: str = "", a
         return await asyncio.to_thread(modi.azione, core, utente, d)
     except ValueError as e:
         raise HTTPException(400, str(e))
+
+
+@app.post("/api/senzafiltri")
+async def api_senza_filtri(request: Request, token: str = "", admin: str = ""):
+    """Stato, accensione e spegnimento di «senza filtri»: solo il proprietario."""
+    if not _ok_imp(token, admin):
+        raise HTTPException(401)
+    from alisai import senza_filtri
+    d = await request.json()
+    azione = d.get("azione")
+    if azione == "accendi":
+        try:
+            return await asyncio.to_thread(senza_filtri.accendi, core, str(d.get("modello") or ""))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+    if azione == "spegni":
+        senza_filtri.spegni(core)
+    return await asyncio.to_thread(senza_filtri.stato, core, str(d.get("chiave") or ""))
 
 
 @app.get("/api/mente")

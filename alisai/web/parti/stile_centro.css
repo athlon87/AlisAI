@@ -1,0 +1,155 @@
+  /* ---------------- centro ---------------- */
+  main { min-height: 0; display: flex; flex-direction: column; position: relative; }
+  #reactor-wrap { flex: none; height: 250px; position: relative; display: grid; place-items: center; }
+  #reactor { width: 250px; height: 250px; }
+  #statebox { display: none; position: absolute; bottom: 4px; left: 0; right: 0; text-align: center; pointer-events: none; }
+  #state { font: 600 13px var(--mono); letter-spacing: .5em; color: var(--c); text-transform: uppercase;
+           text-shadow: 0 0 12px rgba(var(--c-rgb), .7); }
+  #detail { font: 400 12px var(--mono); color: var(--muted); min-height: 16px; }
+
+  #log { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 6px 6px; display: flex; flex-direction: column; gap: 12px;
+         mask-image: linear-gradient(transparent 0, #000 28px); scroll-behavior: smooth; }
+  .msg { max-width: min(86%, 680px); padding: 10px 14px; position: relative; white-space: pre-wrap; word-wrap: break-word;
+         animation: pop .35s cubic-bezier(.2,.9,.3,1.2); font-size: 16px; }
+  @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+  .msg.user { align-self: flex-end; background: linear-gradient(135deg, rgba(var(--c-rgb), .18), rgba(var(--c-rgb), .06));
+              border: 1px solid rgba(var(--c-rgb), .35); border-radius: 10px 10px 2px 10px; }
+  .msg .ora { font: 400 9.5px var(--mono); color: var(--muted); opacity: .7; letter-spacing: .06em; margin-top: 5px; }
+  .msg.user .ora { text-align: right; }
+  .msg.system .ora, .msg.alert .ora { display: none; }
+  /* conversazioni salvate: barra sopra la chat, cassetto a sinistra, ricerca, cartelle */
+  /* quando Alisa parla: un alone che respira piano dietro al cervello (0,3 Hz, nessun lampeggio) */
+  #parla-aura { position: absolute; inset: 4px 0 var(--hud-fondo, 250px) 0; pointer-events: none; opacity: 0; transition: opacity 1.4s ease; z-index: 1; background: radial-gradient(ellipse at 50% 52%, rgba(var(--c-rgb), .20), rgba(var(--c-rgb), .07) 42%, transparent 70%); }
+  body[data-state="speaking"] #parla-aura { opacity: 1; animation: parlaRespiro 3.4s ease-in-out infinite; } @keyframes parlaRespiro { 50% { transform: scale(1.06); opacity: .65; } }
+  body.layout-dash #parla-aura, body.layout-chat #parla-aura, body.layout-sinapsi #parla-aura, body.mini #parla-aura { display: none; }
+  @media (prefers-reduced-motion: reduce) { #parla-aura { animation: none !important; } }
+  /* CHAT A TUTTO SCHERMO (layout Scena): la conversazione occupa tutto il centro e il cervello resta dietro, attenuato */
+  body.chat-full:not(.layout-dash):not(.layout-chat):not(.layout-sinapsi):not(.mini):not(.noAva) #log { flex: 1 1 auto !important; height: auto !important; min-height: 0 !important; background: rgba(6, 14, 23, .55); -webkit-backdrop-filter: blur(1.5px); backdrop-filter: blur(1.5px); }
+  body.chat-full:not(.layout-dash):not(.layout-chat):not(.layout-sinapsi):not(.mini):not(.noAva) #cv-bar { margin-top: 0 !important; background: rgba(6, 15, 24, .78); }
+  body.chat-full:not(.layout-dash):not(.layout-chat):not(.layout-sinapsi):not(.mini):not(.noAva) :is(#grafo, #vavatar, #cavatar, #orbcanvas, #sinapsicanvas, #geomcanvas, #avatar, #holo) { opacity: .7; }
+  body.chat-full:not(.layout-dash):not(.layout-chat):not(.layout-sinapsi):not(.mini):not(.noAva) :is(#orbcanvas, #sinapsicanvas, #geomcanvas, #cavatar, #avatar) { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; }
+  /* con un'avatar vera (Alisa, manga, orbe) il cervello di sfondo non deve trasparire dal volto, nemmeno mentre pensa: l'avatar è quasi opaco e il cervello sta spento */
+  body.chat-full:not(.layout-dash):not(.layout-chat):not(.layout-sinapsi):not(.mini):not(.noAva):not([data-avatar="sinapsi"]) :is(#vavatar, #cavatar, #orbcanvas, #geomcanvas, #avatar) { opacity: .9; }
+  body.chat-full:not(.layout-dash):not(.layout-chat):not(.layout-sinapsi):not(.mini):not(.noAva):not([data-avatar="sinapsi"]) #brainbg { display: none !important; }
+  /* PARACADUTE: se per qualunque motivo la barra di scrittura esce dallo schermo, il codice accende «fit-guard» e la chat si rimpicciolisce fino a rientrare */
+  body.fit-guard:not(.mini) #app { height: 100vh !important; max-height: 100vh; overflow: hidden; }
+  body.fit-guard:not(.mini):not(.layout-dash):not(.layout-chat) #app { grid-template-rows: auto minmax(0, 1fr) !important; }
+  body.fit-guard:not(.mini) #app > main { min-height: 0 !important; max-height: 100%; overflow: hidden !important; }
+  body.fit-guard:not(.mini) #app > main > :not(#cv-bar):not(#log):not(#dock):not(#ava-tools):not(#sub):not(#pn-ov) { position: absolute !important; max-height: 100%; }
+  body.fit-guard:not(.mini) #app > main #log { flex: 1 1 0 !important; height: auto !important; min-height: 60px !important; max-height: none !important; }
+  body.chat-full:not(.layout-dash):not(.layout-chat):not(.layout-sinapsi):not(.mini) #cv-full { color: var(--bg); background: var(--c); }
+  /* il palco (cervello, avatar, orbe) resta SOTTO la conversazione e non cattura il mouse: chat, barra e campo di scrittura sono sempre sopra */
+  body.chat-full:not(.layout-dash):not(.layout-chat):not(.layout-sinapsi):not(.mini):not(.noAva) :is(#grafo, #vavatar, #cavatar, #orbcanvas, #sinapsicanvas, #geomcanvas, #avatar, #holo, #auracanvas, #parla-aura) { z-index: 0 !important; pointer-events: none !important; }
+  body.chat-full:not(.layout-dash):not(.layout-chat):not(.layout-sinapsi):not(.mini):not(.noAva) :is(#cv-bar, #log, #dock) { position: relative; z-index: 8 !important; }
+  body.chat-full:not(.layout-dash):not(.layout-chat):not(.layout-sinapsi):not(.mini):not(.noAva) :is(#sg-tools, #ava-tools) { z-index: 9 !important; }
+  #ava-tools { pointer-events: none; z-index: 9 !important; } body:not(.layout-dash):not(.layout-chat):not(.layout-sinapsi) #ava-tools > * { pointer-events: auto; }   /* la riga dei tasti − + 💬 non copre i tasti 3D / Adatta / Aggiorna / Stile del cervello e sta sopra il grafo */
+  #sg-tools { z-index: 10 !important; }
+  #reactor-wrap, #reactor { pointer-events: none !important; }   /* il ciondolo è solo decorazione: non deve mai coprire i tasti sotto di lui */
+  body[data-avatar="sinapsi"]:not(.layout-sinapsi):not(.mini) :is(#cv-bar, #log, #dock) { position: relative; z-index: 7 !important; }   /* la barra della chat sta sempre sopra la rete del cervello, in ogni stile */
+  #cv-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 6px; position: relative; z-index: 6; font: 400 12px var(--mono); color: var(--muted); }
+  #cv-bar button { font: 400 11px var(--mono); letter-spacing: .06em; color: var(--c); background: rgba(var(--c-rgb), .07); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; cursor: pointer; white-space: nowrap; }
+  #cv-bar button:hover { background: rgba(var(--c-rgb), .18); } #cv-bar button:disabled { opacity: .35; cursor: default; }
+  #cv-tit { flex: 1; min-width: 0; color: var(--text); font: 600 14px var(--ui); letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: text; }
+  #cv-tit input { width: 100%; font: inherit; color: var(--text); background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+  #cv-ctx { white-space: nowrap; opacity: .85; } #cv-ctx.pieno { color: var(--warn); } #cv-fold { color: var(--ok); white-space: nowrap; max-width: 28vw; overflow: hidden; text-overflow: ellipsis; }
+  body.noAva:is(.layout-dash, .layout-chat) #cv-bar { padding-left: 6px; padding-right: 6px; }
+  body.noLog #cv-bar, body.mini #cv-bar { display: none !important; }
+  #cv-pan { position: fixed; left: 0; top: 0; bottom: 0; width: min(380px, 94vw); z-index: 70; display: flex; flex-direction: column; background: rgba(5, 14, 23, .985); border-right: 1px solid var(--line);
+            box-shadow: 8px 0 40px -10px #000; transform: translateX(-105%); transition: transform .22s ease; font: 400 13px var(--ui); color: var(--text); }
+  #cv-pan.open { transform: none; }
+  #cv-pan .cvh { display: flex; align-items: center; gap: 8px; padding: 12px 12px 6px; font: 600 13px var(--mono); letter-spacing: .14em; color: var(--c); } #cv-pan .cvh span { flex: 1; }
+  #cv-pan button, #cv-pan select { font: 400 11px var(--mono); color: var(--c); background: rgba(var(--c-rgb), .07); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; cursor: pointer; }
+  #cv-pan button:hover { background: rgba(var(--c-rgb), .18); }
+  #cv-pan .cvt { display: flex; gap: 6px; padding: 4px 12px 8px; flex-wrap: wrap; }
+  #cv-q { margin: 0 12px 8px; padding: 8px 10px; font: 400 14px var(--ui); color: var(--text); background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 8px; outline: none; }
+  #cv-lista { flex: 1; overflow-y: auto; padding: 0 8px 16px; }
+  .cv-f { display: flex; align-items: center; gap: 6px; margin: 10px 4px 2px; font: 600 11px var(--mono); letter-spacing: .1em; color: var(--ok); cursor: pointer; } .cv-f span { flex: 1; } .cv-f i { font-style: normal; opacity: .6; }
+  .cv-i { display: block; margin: 2px 0; padding: 8px 10px; border-radius: 9px; border: 1px solid transparent; cursor: pointer; position: relative; }
+  .cv-i:hover { background: rgba(var(--c-rgb), .08); } .cv-i.cur { background: rgba(var(--c-rgb), .14); border-color: var(--line); }
+  .cv-i b { display: block; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 74px; }
+  .cv-i small { display: block; color: var(--muted); font: 400 10.5px var(--mono); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .cv-i em { display: block; font-style: normal; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .cv-az { position: absolute; right: 6px; top: 6px; display: none; gap: 3px; } .cv-i:hover .cv-az, .cv-i.cur .cv-az { display: flex; } .cv-az button { padding: 2px 6px !important; }
+  @media (hover: none) { .cv-az { display: flex; } }
+  .cv-conf { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--bad); border-radius: 8px; font-size: 12px; color: var(--text); } .cv-conf button { margin: 6px 6px 0 0; }
+  .cv-form { margin: 6px 4px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; gap: 6px; background: rgba(var(--c-rgb), .05); }
+  .cv-form input, .cv-form textarea { font: 400 13px var(--ui); color: var(--text); background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; box-sizing: border-box; resize: vertical; }
+  .cv-form label { font: 400 10.5px var(--mono); color: var(--muted); letter-spacing: .06em; }
+  #cv-toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 90; display: none; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 10px; background: rgba(8, 24, 38, .97); border: 1px solid var(--line); box-shadow: 0 8px 30px -8px #000; font: 400 13px var(--ui); color: var(--text); max-width: 92vw; }
+  #cv-toast button { font: 600 12px var(--mono); color: var(--warn); background: none; border: 1px solid var(--warn); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+  .msg.cv-vec { opacity: .5; } .msg.cv-ris { align-self: stretch; max-width: none; border: 1px dashed var(--line); border-radius: 10px; font-size: 13px !important; color: var(--muted); background: rgba(var(--c-rgb), .04); }
+  .msg.cv-ris summary { cursor: pointer; color: var(--ok); } .msg.cv-trov { outline: 2px solid var(--warn); outline-offset: 2px; transition: outline-color 2s; }
+  @media (max-width: 700px) { #cv-bar { padding-left: 6px !important; padding-right: 76px !important; flex-wrap: wrap; row-gap: 3px; } #cv-tit { flex: 1 1 140px; min-width: 140px; } #cv-ctx { flex: 1; } #cv-fold { max-width: 40vw; }
+    #cv-bar .lab { display: none; } #cv-bar button { padding: 5px 8px; } #cv-ctx { font-size: 11px; } #cv-toast { bottom: 110px; } }
+  .msg.user .meta { font: 400 10px var(--mono); color: var(--muted); letter-spacing: .15em; margin-top: 4px; text-align: right; }
+  /* ---------------- traccia ragionamenti in tempo reale (sotto la richiesta + pannello laterale Dx/Sx) ---------------- */
+  .rag-wrap { align-self: flex-end; max-width: min(88%, 680px); width: fit-content; min-width: 230px; margin: -4px 0 6px; display: flex; flex-direction: column; align-items: flex-end; font: 400 12px/1.45 var(--ui); z-index: 4; }
+  body.mini .rag-wrap, body.mini #rag-side { display: none !important; }
+  .rag-bar { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 8px; background: rgba(7, 22, 36, .86); border: 1px solid rgba(var(--c-rgb), .28); color: var(--muted); font: 500 11px var(--mono); cursor: pointer; user-select: none; transition: background .15s, border-color .15s, color .15s; max-width: 100%; }
+  .rag-bar:hover, .rag-wrap.open .rag-bar, .rag-wrap.side .rag-bar { background: rgba(var(--c-rgb), .14); border-color: rgba(var(--c-rgb), .62); color: var(--text); }
+  .rag-tri { display: inline-block; font-size: 12px; color: var(--c); transition: transform .18s ease; width: 12px; text-align: center; flex: none; }
+  .rag-wrap.open .rag-tri { transform: rotate(90deg); }
+  .rag-wrap.side .rag-tri { color: var(--ok); }
+  .rag-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); animation: ragPulse 1s ease-in-out infinite; flex: none; }
+  .rag-wrap.done .rag-dot { background: var(--ok); box-shadow: 0 0 6px var(--ok); animation: none; }
+  @keyframes ragPulse { 0%, 100% { opacity: .35; transform: scale(.85); } 50% { opacity: 1; transform: scale(1.2); } }
+  .rag-lbl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .02em; }
+  .rag-side-btn { font: 600 10px var(--mono); color: var(--c); background: rgba(var(--c-rgb), .1); border: 1px solid rgba(var(--c-rgb), .32); border-radius: 5px; padding: 2px 6px; cursor: pointer; flex: none; }
+  .rag-side-btn:hover { background: rgba(var(--c-rgb), .24); color: #fff; }
+  .rag-inline { display: none; width: min(82vw, 620px); margin-top: 5px; padding: 10px 12px; border-radius: 10px; background: rgba(4, 14, 24, .94); border: 1px solid rgba(var(--c-rgb), .38); box-shadow: 0 10px 28px -10px rgba(0,0,0,.85); color: var(--text); max-height: 290px; overflow-y: auto; box-sizing: border-box; }
+  .rag-wrap.open .rag-inline { display: block; }
+  .rag-step { display: flex; align-items: flex-start; gap: 7px; padding: 4px 0; border-bottom: 1px dashed rgba(var(--c-rgb), .12); font: 400 12px/1.4 var(--ui); }
+  .rag-step:last-child { border-bottom: none; }
+  .rag-step .rs-ic { flex: none; font-size: 12px; width: 16px; text-align: center; }
+  .rag-step .rs-tx { flex: 1; min-width: 0; word-break: break-word; color: #d7ecff; }
+  .rag-step .rs-tx code { font: 500 11px var(--mono); color: var(--c); background: rgba(var(--c-rgb), .1); padding: 1px 5px; border-radius: 4px; }
+  .rag-step .rs-tm { flex: none; font: 400 10px var(--mono); color: var(--muted); }
+  .rag-think-box { margin: 6px 0 4px; padding: 8px 10px; border-radius: 8px; background: rgba(0, 0, 0, .42); border-left: 2px solid var(--c); font: 400 11.5px/1.48 var(--mono); color: #bfe4ff; white-space: pre-wrap; word-break: break-word; max-height: 170px; overflow-y: auto; }
+  .rag-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(var(--c-rgb), .18); font: 400 10.5px var(--mono); color: var(--muted); flex-wrap: wrap; }
+  #rag-side { position: fixed; top: 58px; bottom: 14px; right: 12px; width: min(390px, 92vw); z-index: 64; display: none; flex-direction: column; background: rgba(5, 14, 24, .97); border: 1px solid rgba(var(--c-rgb), .5); border-radius: 12px; box-shadow: 0 16px 48px -10px rgba(0,0,0,.92); color: var(--text); backdrop-filter: blur(12px); overflow: hidden; }
+  #rag-side.open { display: flex; }
+  #rag-side.sx { right: auto; left: 12px; }
+  #rag-side .rsh { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: rgba(var(--c-rgb), .1); border-bottom: 1px solid rgba(var(--c-rgb), .25); font: 700 11px var(--mono); letter-spacing: .12em; color: var(--c); }
+  #rag-side .rsh span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #rag-side .rsh button { font: 600 10.5px var(--mono); color: var(--text); background: rgba(var(--c-rgb), .14); border: 1px solid rgba(var(--c-rgb), .38); border-radius: 6px; padding: 4px 8px; cursor: pointer; }
+  #rag-side .rsh button:hover { background: rgba(var(--c-rgb), .28); }
+  #rag-side .rsq { padding: 8px 12px; background: rgba(0,0,0,.3); border-bottom: 1px solid rgba(var(--c-rgb), .16); font: 500 12px/1.35 var(--ui); color: #e5f3ff; }
+  #rag-side .rsq small { display: block; font: 400 10px var(--mono); color: var(--muted); margin-bottom: 2px; }
+  #rag-side .rsb { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+  #rag-side .rag-think-box { max-height: 320px; }
+  .msg.alisai { align-self: flex-start; background: rgba(6, 22, 35, .78); border-left: 2px solid var(--c);
+                border-radius: 2px 10px 10px 2px; box-shadow: -6px 0 18px -10px var(--c); }
+  .msg.alisai::before { content: "AlisAI"; display: block; font: 600 10px var(--mono); letter-spacing: .32em;
+                        color: var(--c); margin-bottom: 4px; }
+  .msg.alisai .cur::after { content: "▍"; color: var(--c); animation: blink .8s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .msg.system { align-self: center; font: 400 12px var(--mono); color: var(--muted); border: 1px dashed var(--line);
+                border-radius: 4px; padding: 5px 10px; max-width: 95%; }
+  .msg.alert { align-self: stretch; max-width: none; border: 1px solid rgba(var(--warn-rgb), .6); color: var(--warn);
+               background: linear-gradient(90deg, rgba(var(--warn-rgb), .14), transparent); font: 500 14px var(--ui); }
+  .thumbs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+  .thumbs img { width: 92px; height: 92px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); }
+  .doc { display: inline-flex; align-items: center; gap: 6px; font: 400 12px var(--mono); padding: 4px 8px;
+         border: 1px solid var(--line); border-radius: 4px; background: rgba(0,0,0,.25); }
+
+  #sub { position: absolute; z-index: 3; left: 50%; bottom: 96px; transform: translateX(-50%); max-width: min(86%, 640px); text-align: center; pointer-events: none;
+         font: 600 19px/1.35 var(--ui); color: #fff; padding: 8px 16px; border-radius: 10px; background: rgba(2, 10, 18, .62); opacity: 0;
+         text-shadow: 0 1px 6px #000; transition: opacity .25s; border: 1px solid rgba(var(--c-rgb), .35); }
+  #sub.on { opacity: 1; }
+  body.talking #sub { box-shadow: 0 0 18px -4px var(--c); border-color: rgba(var(--c-rgb), .8); }
+  /* ---------------- personalizzazione ---------------- */
+  #cfg-win { inset: 7vh 3vw 7vh auto; width: min(410px, 94vw); }
+  .cfg-g { font: 600 11px var(--mono); letter-spacing: .28em; color: var(--c); margin: 16px 0 6px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  .cfg-r { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 14px; }
+  .cfg-r label { flex: 1; } .cfg-r input[type=range] { flex: 1.2; accent-color: var(--c); } .cfg-r output { width: 42px; text-align: right; font: 400 11px var(--mono); color: var(--muted); }
+  .cfg-r input[type=color] { width: 44px; height: 28px; border: 1px solid var(--line); border-radius: 4px; background: transparent; padding: 0; cursor: pointer; }
+  .cfg-r input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--c); }
+  #app { grid-template-columns: minmax(0, min(var(--pw, 300px), 23vw)) minmax(0, 1fr) minmax(0, min(var(--pw, 300px), 23vw)); }
+  main, #dock, .chips { min-width: 0; } main { max-width: 100%; overflow: hidden; }   /* la barra delle domande non deve mai allargare la pagina */
+  #p-sys { grid-column: 1; } main { grid-column: 2; } #p-home { grid-column: 3; }
+  body.noL #p-sys, body.noR #p-home, body.noChips #chips, body.noReactor #reactor-wrap, body.noClock #clock, body.noSub #sub { display: none !important; }
+  body.noL #app { grid-template-columns: 0 minmax(0, 1fr) minmax(0, min(var(--pw, 300px), 23vw)); } body.noR #app { grid-template-columns: minmax(0, min(var(--pw, 300px), 23vw)) minmax(0, 1fr) 0; }
+  body.noL.noR #app { grid-template-columns: 0 minmax(0, 1fr) 0; }
+  .msg { font-size: var(--chat, 16px) !important; }
+  body:not(.mini) #sub { font-size: var(--subs, 19px); bottom: var(--subb, 96px); }
+  #vavatar img { transform: translate(var(--avaX, 0px), var(--avaY, 0px)) scale(var(--avaS, 1)); }
+  #bg { opacity: var(--bgfx, 1); }

@@ -442,7 +442,7 @@ def rapporto(core) -> str:
     righe = [f"# Rapporto di AlisAI per lo sviluppo ({time.strftime('%d/%m/%Y %H:%M')})", ""]
     try:
         v = (DATA.parent / "VERSIONE.txt")
-        righe.append("Versione: " + (v.read_text(encoding="utf-8").strip() if v.exists() else "1.8b"))
+        righe.append("Versione: " + (v.read_text(encoding="utf-8").strip() if v.exists() else "1.9b"))
     except OSError:
         pass
     hw = autoconfig.rileva_hw()

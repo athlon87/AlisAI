@@ -2,11 +2,44 @@
 
 Qui c'è cosa è cambiato a ogni versione, dalla più recente alla più vecchia, e in fondo le differenze tra una versione e la successiva.
 
-**Versioni:** [1.8b](#18b--6-dicembre-2026) · [1.7b](#17b--4-dicembre-2026-lavori-dal-4-novembre) · [1.6b](#16b--4-novembre-2026) · [1.5b](#15b--2-novembre-2026)
+**Versioni:** [1.9b](#19b--13-dicembre-2026) · [1.8b](#18b--6-dicembre-2026-aggiornata-con-i-lavori-fino-al-12-dicembre) · [1.7b](#17b--4-dicembre-2026-lavori-dal-4-novembre) · [1.6b](#16b--4-novembre-2026) · [1.5b](#15b--2-novembre-2026)
 
-**Differenze tra una versione e l'altra:** [1.7b → 1.8b](#differenze-17b--18b) · [1.6b → 1.7b](#differenze-16b--17b) · [1.5b → 1.6b](#differenze-15b--16b)
+**Differenze tra una versione e l'altra:** [1.8b → 1.9b](#differenze-18b--19b) · [1.7b → 1.8b](#differenze-17b--18b) · [1.6b → 1.7b](#differenze-16b--17b) · [1.5b → 1.6b](#differenze-15b--16b)
 
-## 1.8b — 6 dicembre 2026
+## 1.9b — 13 dicembre 2026
+
+La versione in cui AlisAI **impara dai propri errori**: le correzioni che riceve diventano regole, sceglie cosa ricordare in base a quello che le si chiede e tiene il conto di quanto sbaglia.
+
+### Memoria e apprendimento
+- **Le correzioni diventano regole.** Di notte riguarda ogni correzione ricevuta. Prima controlla che fosse davvero una correzione rivolta a lei: le frasi dette ad altri o capite male vengono scartate e spariscono da ciò che ha davanti. Da quelle vere ricava una regola generale; se una regola che ha già insegna la stessa cosa non ne crea un doppione. Le correzioni di familiari e ospiti si controllano ma non diventano mai regole. Si spegne con un interruttore.
+- **Sceglie cosa leggere.** Quando i ricordi non ci stanno tutti (a voce lo spazio è poco) restano il carattere e le regole dette da te; il resto lo sceglie la domanda, per parole in comune e somiglianza di significato. La regola su come chiamare una persona entra sempre per prima; una regola che vale per un canale passa avanti su quel canale e indietro altrove.
+- **Bilancio settimanale.** Ogni notte conta quante frasi erano correzioni e quante cose ha imparato, e confronta gli ultimi sette giorni con i sette prima: il numero è nel rapporto del mattino e lei lo conosce quando le si chiede come sta crescendo.
+- **Giro notturno a comando.** Sonno, Palestra e Rebrain si possono far partire subito, senza aspettare la notte; partono appena è libera e l'avanzamento resta scritto.
+- **Rebrain più pulito.** Un'osservazione sul tono senza un'istruzione non diventa più una «regola» sempre presente; ciò che riguarda una persona resta legato a lei; niente più proposte che ripetono l'elenco di ciò che la casa ha.
+- **Palestra più giusta.** Le prove sull'hardware chiedono alla macchina cosa c'è davvero; le prove nate dalle correzioni si creano solo da correzioni verificate; un'ora detta in lettere vale come orario.
+- Nei ricordi imparati su chi sta parlando non si ripete più il suo nome a inizio frase.
+
+### Carattere
+- **Breve anche quando il messaggio è lungo.** A una predica o a una domanda su di lei rispondeva con 150 parole: ora resta in una, due o tre frasi, e di sé cita un dato o due invece dell'elenco. Il controllo interno che la rimanda a usare uno strumento non le fa più allungare la risposta.
+- **Lezione con un'altra IA.** Si apre sempre con la domanda da studentessa, anche quando il modello la salta.
+
+### Casa
+- **Inventario vero.** L'elenco dei dispositivi è completo, un dispositivo per voce e stanza per stanza, e mostra anche ciò che non ha una stanza.
+- I dispositivi si trovano anche dal nome del dispositivo, dalla stanza, dal nome scelto nella mappa di casa e dal pulsante dello stesso dispositivo.
+- **Citofono su schermi e casse.** Suono prima della voce, più schermi o casse, fotografia con la scritta; si spengono solo i televisori che erano spenti. La parte dei televisori non è ancora provata su televisori veri.
+- Saluti e frasi che non nominano un dispositivo non vengono più passati all'assistente di Home Assistant: risponde lei.
+
+### Server
+- **Sa cosa gira accanto a lei.** Conosce i contenitori accesi sul server e a cosa servono, letti al momento: uno che non è nell'elenco non c'è.
+
+### App / Interfaccia
+- Un solo interruttore **Sviluppatore** nelle Impostazioni; il Sogno REM ha un'ora sola per tutti i lavori notturni.
+- La pagina dell'interfaccia è divisa in pezzi (`alisai/web/parti/`) che il server ricuce: al browser arriva la stessa pagina di prima.
+
+### Correzioni
+- Tolti dalle prove due casi che non erano errori (una scheda video che ora c'è davvero, un orario detto in lettere).
+
+## 1.8b — 6 dicembre 2026 (aggiornata con i lavori fino al 12 dicembre)
 
 La versione in cui AlisAI **sente la casa** e sa di cosa è fatta, e in cui il codice diventa **vergine**: niente di una casa o di una persona precisa è più scritto nel programma.
 
@@ -21,6 +54,8 @@ La versione in cui AlisAI **sente la casa** e sa di cosa è fatta, e in cui il c
 - **Robot in una stanza precisa.** «Pulisci la cucina», «manda il robot in bagno e in corridoio», «fallo tornare alla base»: le stanze le legge da Home Assistant, e se una stanza non esiste lo dice invece di far partire il robot.
 - **La mappa della casa non sta nel codice.** Si scopre da sola da Home Assistant e si rifinisce in `dati/casa_sensi.json` (vedi `docs/SENSI_DI_CASA.md`). La scoperta è prudente: sceglie un sensore solo quando è chiaro quale sia.
 - Si può parlarle anche da un Echo («Alexa, chiedi ad Alisa…»), con i soli strumenti innocui.
+- **Dispositivi da tavolo (XiaoZhi).** Firmware proprio con risveglio «Hey Alisa», due schede in più (quadrata da 1,54 pollici e AMOLED da 2,16), volto con la bocca che si muove e pisolino a riposo. Se più dispositivi sentono il nome risponde solo quello che sente meglio; dopo una risposta si può continuare a parlare senza ripetere il nome. Avvisano del citofono con suono, voce e fotografia, e tacciono il microfono mentre Alisa è in una stanza Discord. Si possono usare anche fuori casa con la VPN.
+- **Dashboard di casa.** Script e configurazione generica per una pagina di casa sul server, senza i valori di una casa precisa.
 
 ### Discord
 - Nella stanza vocale risponde con la scheda grafica del server: più veloce e senza occupare il PC di chi gioca.
@@ -32,18 +67,30 @@ La versione in cui AlisAI **sente la casa** e sa di cosa è fatta, e in cui il c
 - **Carattere.** Un repertorio di battute e modi di fare in `dati/carattere.txt`, modificabile a mano, da cui pesca pochi esempi diversi a ogni risposta.
 - Accento, modi di dire, intercalari e pronunce si scelgono nelle Impostazioni (Voce): non sono più scritti nel programma.
 - «Stai zitta e ascolta» la zittisce davvero; una domanda che contiene quelle parole no.
+- **Sa quando parlare.** Un giudice decide se una frase è rivolta a lei tenendo conto di chi ha parlato subito prima: si infila molto meno nei discorsi tra altre persone. Con gli ospiti la conversazione resta aperta per poco dopo la fine della risposta e si chiude se viene nominato un altro presente.
+- **Più pronta.** La prima frase viene preparata subito, la pausa di fine frase è più corta e le risposte troppo lunghe vengono accorciate senza richiederle al modello.
+- **Carattere più morbido.** Meno frecciatine e più toni caldi, su tutti i canali.
+- Non finge più analisi in corso («sto controllando…») quando non sta facendo niente.
 
 ### Voce
 - La voce a pezzi su Discord parte prima: comincia a parlare mentre il resto della risposta arriva.
 - Vocabolario e pronunce di casa configurabili, usati anche per capire meglio il parlato.
+- **Due voci nuove.** Amazon Polly (voci italiane, anche generativa; serve una propria chiave, da mettere nelle Impostazioni) e Piper, locale e quasi istantanea. La voce di prima resta come riserva.
+- **Legge come si parla.** Date, euro, abbreviazioni, unità di misura, elenchi, link e temperature sotto zero vengono detti per esteso; tra una frase e l'altra non c'è più la pausa, perché la successiva si prepara mentre suona quella in corso.
+- Il riconoscimento del parlato sul server usa un modello più preciso.
 
 ### Memoria e apprendimento
 - **Studio notturno.** Le frasi sentite su Discord di giorno diventano ricordi e il diario di casa diventa un riassunto; aspetta il suo turno se un altro lavoro notturno sta usando il modello.
+- **Impara dalle conversazioni intere.** Di notte rilegge le conversazioni di chi abita in casa, non più frase per frase, e ne ricava ciò che vale la pena ricordare; il rapporto del mattino dice quante ne ha rilette. Si spegne con un interruttore.
+- **Lavori notturni solo se servono.** Palestra e Rebrain partono un giorno alla settimana e solo se è cambiato qualcosa (modello, regole, carattere, abbastanza ricordi nuovi); il rapporto del mattino dice cosa è stato saltato. Si regola in Impostazioni → Palestra.
 - Dall'Echo non si possono scrivere ricordi né regole.
 
 ### Server
 - **Risposte quasi il doppio più veloci** sul modello di casa grazie al generatore di bozze (MTP) e alla nuova versione del motore dei modelli: da circa 46 a circa 80 token al secondo nelle prove.
 - Modo **Auto**: sceglie da solo il modo adatto alla richiesta.
+- **Scheda dedicata al modello.** Sul server il modello resta sempre in memoria sulla sua scheda: i lavori notturni non lo scaricano e i cursori di permanenza valgono solo per i PC.
+- **Hardware vero.** Processore, memoria, schede grafiche e chi le sta usando vengono letti dal server e mostrati nel pannello; Alisa li conosce quando le si chiede su cosa gira.
+- Pagine per chi arriva da GitHub: versioni scaricabili, guida ai contributi, modelli per segnalazioni e proposte.
 - Gli indirizzi del proprio server per gli script di pubblicazione stanno in `server/locale.ps1` (fuori dal repository; esempio in `server/locale.ps1.example`).
 
 ### Sicurezza e riservatezza
@@ -60,6 +107,8 @@ La versione in cui AlisAI **sente la casa** e sa di cosa è fatta, e in cui il c
 - Le casse non rispondono più «detto» quando non possono raggiungere l'audio.
 - «Cantina», «inventario», «componenti» non vengono più scambiati per richieste di cantare o inventare.
 - Il pacchetto beta non altera più le tabelle delle schede grafiche.
+- I campi segreti delle Impostazioni non vengono più riempiti dal browser con una password salvata.
+- «Cosa vedi dal citofono?» guarda davvero con la telecamera invece di rispondere con un sensore.
 
 ## 1.7b — 4 dicembre 2026 (lavori dal 4 novembre)
 
@@ -182,6 +231,14 @@ Prima versione registrata: è il punto di partenza, con tutto quello che il prog
 ### Correzioni
 - Risolti i blocchi dell'installazione su Windows appena installato e la finestra che sembrava ferma durante l'installazione.
 
+## Differenze 1.8b → 1.9b
+
+1. **Dalle correzioni alle regole.** Prima una correzione le restava davanti per un mese e poi spariva; ora viene verificata e, se è vera, diventa una regola che resta.
+2. **Ricordi scelti, non in fila.** Prima entravano nell'ordine dell'elenco finché c'era spazio; ora decide la domanda, e le regole dette da te restano sempre.
+3. **Si misura.** Ogni notte confronta la settimana con quella prima: quante correzioni, quante cose imparate.
+4. **Più breve.** Niente monologhi quando le si parla di lei.
+5. **Interfaccia a pezzi.** Stessa pagina, ma ogni parte sta nel suo file.
+
 ## Differenze 1.7b → 1.8b
 
 1. **Dalla casa comandata alla casa sentita.** Prima eseguiva i comandi; ora sa in tempo reale cosa succede in casa, se ne accorge da sola e lo racconta con dati veri.
@@ -189,6 +246,9 @@ Prima versione registrata: è il punto di partenza, con tutto quello che il prog
 3. **Non è più cucita su una casa.** Nomi, indirizzi, accento, dispositivi e mappa di casa escono dal codice e diventano impostazioni e file di dati.
 4. **Su Discord è una presenza.** Risponde dal server, parla con gli ospiti senza rivelare nulla di casa, ricorda com'è ognuno e ha un carattere che non si ripete.
 5. **Più veloce.** Il modello di casa genera quasi al doppio della velocità.
+6. **Voce a scelta.** Oltre a quella di prima ci sono una voce in rete di qualità più alta e una locale quasi istantanea, e legge date, cifre e sigle come le direbbe una persona.
+7. **Impara di notte da sola.** Rilegge le conversazioni intere e fa i lavori pesanti solo quando servono.
+8. **Esce dallo schermo.** I dispositivi da tavolo hanno il suo firmware, il suo volto e il suo nome di risveglio.
 
 ## Differenze 1.6b → 1.7b
 

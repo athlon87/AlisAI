@@ -331,6 +331,8 @@ def _conoscenza(core, nodi, archi, nodo, arco, utente: str, solo_ricordi: bool =
         for r in righe:
             m = re.match(r"\[([^\]]{1,40})\]\s*(.*)", r["testo"] or "", re.S)
             chi, testo = (m.group(1), m.group(2)) if m else (nome_pro, r["testo"] or "")
+            if (r["canale"] or "") == "chiamata_ia":
+                chi = "Altra IA"
             if not pro and chi.lower() != chiave:
                 continue
             tot_conv += 1
@@ -341,7 +343,7 @@ def _conoscenza(core, nodi, archi, nodo, arco, utente: str, solo_ricordi: bool =
         if per_canale:
             h = hub("m:cron", "Conversazioni")
             for canale, lista in per_canale.items():
-                ch = hub(f"ch:{canale}", CANALI.get(canale, canale.capitalize()), h)
+                ch = hub(f"ch:{canale}", "Chiamate con un'altra IA" if canale == "chiamata_ia" else CANALI.get(canale, canale.capitalize()), h)
                 for rid, chi, testo in lista:
                     arco(ch, nodo(f"h:{rid}", testo, "cronologia", x=testo[:240], o=chi, ch=canale))
         stat["conversazioni"] = tot_conv if not pro else mem._q("SELECT count(*) c FROM cronologia")[0]["c"]

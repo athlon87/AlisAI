@@ -1,10 +1,10 @@
-# Istruzioni Agente — AlisAI 1.8b
+# Istruzioni Agente — AlisAI 1.9b
 
 @[Resoconto Architettura](RESOCONTO_AlisAI_1.5b.md)
 @[Novità tra le versioni](NOVITA.md)
 
 ## Regole Tassative
-- **Monolite HTML:** VIETATO leggere `alisai/web/index.html` (448 KB) per intero. Usa solo `grep` o letture parziali per range di righe.
+- **Pagina a pezzi:** `alisai/web/index.html` ora è lo scheletro (circa 800 righe); script e stile stanno in `alisai/web/parti/` (in tutto oltre 600 KB). VIETATO leggere tutti i pezzi di fila: cerca con `grep` e apri solo il pezzo o l'intervallo di righe che serve.
 - **Domotica e Dati:** Non inviare MAI comandi reali a Home Assistant e non cancellare i database in `dati/` senza esplicito consenso.
 - **Risorse:** A interfaccia chiusa, zero consumo VRAM (`keep_alive=0`) e zero ascolto microfono.
 - **Layout Mini:** Non alterare o rompere mai la modalità `mini` quando modifichi `pannelli.js`, `sezioni.js` o i CSS.
@@ -17,13 +17,14 @@
 - La cartella `skills/` contiene le **skill di runtime di Alisa** (script Python caricati dal programma): non sono istruzioni per gli agenti di sviluppo.
 - La cartella `.claude/` contiene solo i permessi locali di Claude Code: non va copiata in altri strumenti.
 - Il file `index.html` vero è `alisai/web/index.html`; nella radice non deve esistere un `index.html`.
+- **Pezzi della pagina:** dove c'è il segnaposto `/*#parte nome.js*/` il server (`_pagina()` in `alisai/server.py`) inserisce il file `alisai/web/parti/nome.js`: al browser arriva una pagina sola. Un pezzo si modifica nel suo file; per spostarne un altro si taglia un blocco intero e si lascia il segnaposto. L'indice elenca anche i pezzi.
 
 ## Comandi (PowerShell, dalla radice del progetto)
 - Controllo dopo ogni modifica: `powershell -File server\controlla.ps1`
 - Istanza di prova isolata: `powershell -File server\prova_isolata.ps1` (e `-Azione Ferma` per chiuderla)
 - Indice del monolite HTML: `powershell -File server\indice_html.ps1` → `docs\INDICE_index_html.md`
 - Python di sviluppo: `.venv\Scripts\python.exe` (3.12). Node.js serve solo per `node --check`.
-- **Solo su richiesta esplicita dell'utente:** `server\pubblica.ps1` (pubblica sul server di casa), `server\costruisci_avvio.ps1` (ricostruisce `Installa AlisAI 1.8b.exe`).
+- **Solo su richiesta esplicita dell'utente:** `server\pubblica.ps1` (pubblica sul server di casa), `server\costruisci_avvio.ps1` (ricostruisce `Installa AlisAI 1.9b.exe`).
 
 ## Dove stanno le cose
 - Regole sempre valide anche per Antigravity: `.agents/rules/alisai.md` · procedure ripetibili: `.agents/workflows/`.

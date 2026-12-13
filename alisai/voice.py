@@ -1,6 +1,7 @@
 """Voce: parola di attivazione, riconoscimento vocale (Whisper) e sintesi (Piper)."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import io
 import logging
 import os
@@ -36,6 +37,23 @@ def _add_cuda_dlls():
             for bin_dir in nv.glob("*/bin"):
                 os.add_dll_directory(str(bin_dir))
                 os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ["PATH"]
+
+
+# ------------------------------------------------------------------ il tono della voce Edge secondo la risposta
+TONI = {"calma": (0, 0), "vivace": (5, 4), "calda": (-4, 0)}   # (velocità in più, per cento; altezza, Hz). L'altezza non scende mai: abbassata, la voce suona maschile
+_CALDA = re.compile(r"\b(?:mi dispiace|mi spiace|stai tranquill[oa]|coraggio|tesoro|riposa(?:ti)?|buonanotte|ti capisco|ti voglio bene|mi manch(?:i|erai|ate)|grazie|scusami|vedrai che|non ti preoccupare|auguri|in bocca al lupo|fatti forza|mi fai arrossire)\b", re.I)
+_VIVACE = re.compile(r"\b(?:dai|forza|evviva|ahah\w*|bravissim[oa]|figurati|mamma mia|ma guarda|ma che|guarda che|altro che|ti sei|ma ti)\b", re.I)
+
+
+def tono_di(testo: str, vivaci_di_casa: str = "") -> str:
+    """Come va detta una risposta: «calda» se consola o ringrazia senza scherzare, «vivace» se scherza o punzecchia, «calma» se informa.
+    `vivaci_di_casa`: gli intercalari scelti nelle Impostazioni (separati da virgola), che contano come parlata vivace."""
+    basso = testo.lower()
+    casa = any(re.search(r"(?<!\w)" + re.escape(x) + r"(?!\w)", basso) for x in (v.strip().lower() for v in str(vivaci_di_casa or "").split(",")) if x)
+    vivace = casa or "!" in testo or bool(_VIVACE.search(testo))
+    if _CALDA.search(testo) and not vivace:
+        return "calda"
+    return "vivace" if vivace else "calma"
 
 
 class Voice:
@@ -143,6 +161,14 @@ class Voice:
                 return
             log.warning("voce clonata non disponibile (motore o campione mancanti): uso Kokoro")
             return self._load_tts("kokoro")
+        if modo == "polly":   # Amazon Polly: servizio ufficiale a pagamento (chiavi AWS nel .env); senza chiavi si usa Edge
+            from alisai import polly
+            if polly.pronta():
+                self.tts = ("polly", None)
+                log.info("voce Polly pronta (%s, %s)", self.cfg.get("polly_voce", "Bianca"), self.cfg.get("polly_motore", "neural"))
+                return
+            log.warning("Polly: mancano le chiavi AWS nel .env, uso Edge")
+            modo = "edge"
         if modo == "edge":   # voci neurali di Microsoft Edge: gratuite, richiedono internet
             try:
                 import edge_tts  # noqa: F401
@@ -392,13 +418,18 @@ class Voice:
                 engine.runAndWait()
                 return
             import sounddevice as sd
-            for sentence in re.split(r"(?<=[.!?;])\s+", text):
-                if self._stop_speech.is_set():
-                    break
-                if sentence.strip():
-                    audio, sr = self._synth(sentence)
+            frasi = [f for f in re.split(r"(?<=[.!?;])\s+", text) if f.strip()]
+            with ThreadPoolExecutor(max_workers=1) as prima:   # mentre una frase suona si prepara la successiva: niente silenzio in mezzo
+                prossima = None
+                for n, frase in enumerate(frasi):
+                    if self._stop_speech.is_set():
+                        break
+                    audio, sr = prossima.result() if prossima else self._synth(frase)
+                    if self._stop_speech.is_set():
+                        break
                     usc = self.cfg.get("uscita")
                     sd.play(audio, sr, device=(int(usc) if str(usc).strip().isdigit() else (usc or None)))
+                    prossima = prima.submit(self._synth, frasi[n + 1]) if n + 1 < len(frasi) else None
                     sd.wait()
         finally:
             time.sleep(0.15)
@@ -427,6 +458,15 @@ class Voice:
                 break
         self.tts = ("sapi", eng)
 
+    def _prosodia(self, text: str) -> dict:
+        """Velocità e altezza per Edge: quelle scelte nelle Impostazioni, più il tono della risposta se «tono secondo la risposta» è acceso."""
+        piu, hz = 0, 0
+        if self.cfg.get("tono_auto") in (True, "true", "True", 1):
+            tono = tono_di(text, self.cfg.get("intercalari", ""))
+            piu, hz = TONI[tono]
+            log.info("voce: tono %s", tono)
+        return {"rate": f"{int(round((float(self.cfg.get('velocita', 1.0)) - 1) * 100)) + piu:+d}%", "pitch": f"{hz:+d}Hz"}
+
     def _edge(self, text: str):
         """Sintesi con le voci neurali di Edge (mp3 -> PCM 24 kHz)."""
         import asyncio
@@ -435,11 +475,11 @@ class Voice:
         import av
         import edge_tts
         voce = self.cfg.get("edge_voce", "it-IT-ElsaNeural")
-        rate = f"{int(round((float(self.cfg.get('velocita', 1.0)) - 1) * 100)):+d}%"
+        prosodia = self._prosodia(text)
 
         async def go():
             buf = bytearray()
-            async for ch in edge_tts.Communicate(text, voce, rate=rate).stream():
+            async for ch in edge_tts.Communicate(text, voce, **prosodia).stream():
                 if ch["type"] == "audio":
                     buf.extend(ch["data"])
             return bytes(buf)
@@ -456,7 +496,99 @@ class Voice:
                 parti.append(o.to_ndarray().reshape(-1))
         return np.concatenate(parti).astype(np.int16), 24000
 
-    def edge_flusso(self, text: str):
+    def _polly_args(self, text: str) -> dict:
+        rate = self._prosodia(text)["rate"]   # «+5%»: il tono (pitch) Polly neurale non lo cambia, la velocità sì
+        f = self._polly_alza()   # voce più chiara: Polly parla più lenta di f, poi l'audio suona f volte più veloce (stesso ritmo, tono più alto)
+        voce = self.cfg.get("polly_voce", "Bianca")
+        motore = "generative" if voce in ("Beatrice", "Lorenzo") else self.cfg.get("polly_motore", "neural")   # esistono solo nel motore generativo
+        return {"voce": voce, "motore": motore,
+                "velocita": round((100 + int(rate.rstrip("%"))) / f - 100), "regione": self.cfg.get("polly_regione", "eu-central-1")}
+
+    def _polly_volume(self) -> float:
+        try:   # Polly esce ~3,5 dB più bassa di Edge: 1.6 la porta allo stesso livello
+            return min(3.0, max(0.5, float(self.cfg.get("polly_volume", 1.6) or 1.6)))
+        except (TypeError, ValueError):
+            return 1.6
+
+    @staticmethod
+    def _guadagno(a, g: float):
+        return a if g == 1.0 else np.clip(a.astype(np.float32) * g, -32767, 32767).astype(np.int16)
+
+    def _polly_alza(self) -> float:
+        try:
+            return min(1.25, max(1.0, float(self.cfg.get("polly_alza", 1.0) or 1.0)))   # mai più basso dell'originale
+        except (TypeError, ValueError):
+            return 1.0
+
+    def _polly(self, text: str):
+        """Polly intero: mp3 -> PCM 24 kHz mono."""
+        import av
+
+        from alisai import polly
+        mp3 = b"".join(polly.flusso_mp3(_speakable(text), **self._polly_args(text)))
+        if not mp3:
+            raise RuntimeError("Polly non ha mandato audio")
+        res = av.AudioResampler(format="s16", layout="mono", rate=24000)
+        alza = self._polly_alza()
+        parti = []
+        with av.open(io.BytesIO(mp3)) as c:
+            for fr in c.decode(audio=0):
+                if alza != 1.0:
+                    fr.sample_rate = round(fr.sample_rate * alza)
+                for o in res.resample(fr):
+                    parti.append(o.to_ndarray().reshape(-1))
+            for o in res.resample(None):
+                parti.append(o.to_ndarray().reshape(-1))
+        return self._guadagno(np.concatenate(parti).astype(np.int16), self._polly_volume()), 24000
+
+    def a_pezzi(self) -> bool:
+        return bool(self.tts) and self.tts[0] in ("edge", "polly")
+
+    def flusso(self, text: str, tono_da: str | None = None):
+        """PCM 48 kHz stereo man mano che arriva, dal motore in uso (Polly, se non risponde subito Edge)."""
+        if self.tts and self.tts[0] == "polly":
+            try:
+                gen = self.polly_flusso(text, tono_da)
+                primo = next(gen)
+            except Exception as e:  # noqa: BLE001
+                log.warning("voce Polly non riuscita (%s): uso Edge", str(e)[:150])
+            else:
+                yield primo
+                yield from gen
+                return
+        yield from self.edge_flusso(text, tono_da)
+
+    def polly_flusso(self, text: str, tono_da: str | None = None):
+        import av
+
+        from alisai import polly
+        dec = av.CodecContext.create("mp3", "r")
+        res = av.AudioResampler(format="s16", layout="stereo", rate=48000)
+
+        alza, vol = self._polly_alza(), self._polly_volume()
+
+        def pcm(frames):
+            for fr in frames:
+                if alza != 1.0:
+                    fr.sample_rate = round(fr.sample_rate * alza)
+                for o in res.resample(fr):
+                    yield self._guadagno(o.to_ndarray(), vol).tobytes()
+
+        def decodifica(pk):
+            try:
+                return dec.decode(pk)
+            except av.error.InvalidDataError:   # il tag ID3 in testa all'mp3 di Polly non è audio: si salta
+                return []
+        for ch in polly.flusso_mp3(_speakable(text), **self._polly_args(tono_da or text)):
+            for pk in dec.parse(ch):
+                yield from pcm(decodifica(pk))
+        for pk in dec.parse(None):
+            yield from pcm(decodifica(pk))
+        yield from pcm(dec.decode(None))
+        for o in res.resample(None):
+            yield self._guadagno(o.to_ndarray(), vol).tobytes()
+
+    def edge_flusso(self, text: str, tono_da: str | None = None):
         """Edge a pezzi: PCM 48 kHz stereo 16 bit (il formato di Discord) man mano che l'mp3 arriva.
         La voce può partire dopo ~0,3 s invece di aspettare tutto il file (~1,3 s fissi per risposta)."""
         import asyncio
@@ -466,7 +598,7 @@ class Voice:
         import av
         import edge_tts
         voce = self.cfg.get("edge_voce", "it-IT-ElsaNeural")
-        rate = f"{int(round((float(self.cfg.get('velocita', 1.0)) - 1) * 100)):+d}%"
+        prosodia = self._prosodia(tono_da or text)   # a pezzi: il tono lo decide la risposta intera
         testo = _speakable(text)
         out: _q.Queue = _q.Queue()
 
@@ -479,7 +611,7 @@ class Voice:
             async def go():
                 dec = av.CodecContext.create("mp3", "r")
                 res = av.AudioResampler(format="s16", layout="stereo", rate=48000)
-                async for ch in edge_tts.Communicate(testo, voce, rate=rate).stream():
+                async for ch in edge_tts.Communicate(testo, voce, **prosodia).stream():
                     if ch["type"] == "audio" and ch["data"]:
                         for pk in dec.parse(ch["data"]):
                             _pcm(dec.decode(pk), res)
@@ -550,6 +682,12 @@ class Voice:
                     f._load_tts()
                     self._fb = f
                 return self._fb._synth(text)
+        if kind == "polly":   # Polly non risponde: si ripiega su Edge (e da lì su Kokoro), mai in silenzio
+            try:
+                return self._polly(text)
+            except Exception as e:  # noqa: BLE001
+                log.warning("voce Polly non riuscita (%s): uso Edge", str(e)[:150])
+                kind = "edge"
         if kind == "edge":   # Edge è un servizio internet: se non risponde si riprova una volta, poi si ripiega su Kokoro (locale), mai in silenzio
             for tentativo in range(2):
                 try:
@@ -626,17 +764,53 @@ def _num_it(n: int) -> str:
     return " ".join(_UN[int(c)] for c in str(n))
 
 
+_MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre")
+_ABBR = ((r"\bad es\.", "ad esempio"), (r"\becc\.(?=\s+(?-i:[A-ZÀ-Ù])|\s*$)", "eccetera."), (r"\becc\.", "eccetera"), (r"\bdott\.ssa\b", "dottoressa"),
+         (r"\bdott\.", "dottor"), (r"\bsig\.ra\b", "signora"), (r"\bsig\.", "signor"), (r"\bn°\s*(?=\d)", "numero "), (r"\bca\.(?=\s*\d)", "circa"))
+_UNITA = (("kWh", "chilowattora", "chilowattora"), ("km(?!/)", "chilometro", "chilometri"), ("kg", "chilo", "chili"), ("cm", "centimetro", "centimetri"),
+          ("mm", "millimetro", "millimetri"), ("min", "minuto", "minuti"), ("ms", "millisecondo", "millisecondi"))
+
+
+def _da_scritto_a_detto(t: str) -> str:
+    """Le forme che si scrivono ma non si dicono: date, euro davanti alla cifra, primo del mese, abbreviazioni, unità, elenchi puntati, numeri sotto zero."""
+    def data(m):
+        g, me, a = int(m.group(1)), int(m.group(2)), m.group(3)
+        if not (1 <= g <= 31 and 1 <= me <= 12):
+            return m.group(0)
+        anno = str(int(a) + 2000 if len(a) == 2 else int(a))
+        return ("primo" if g == 1 else str(g)) + " " + _MESI[me - 1] + " " + anno
+    t = re.sub(r"(?<![\d./])(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})(?![\d/])", data, t)
+    t = re.sub(r"\b([Ii])l (?=(?:8|11) (?:" + "|".join(_MESI) + r")\b)", lambda m: ("L" if m.group(1) == "I" else "l") + "'", t)   # «l'otto», «l'undici»
+    t = re.sub(r"\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b", r"\1 punto \2 punto \3 punto \4", t)   # indirizzi: non sono migliaia né decimali
+    t = re.sub(r"(?<!\d)1°(?=\s+(?:" + "|".join(_MESI) + r")\b)", "primo", t, flags=re.I)
+    t = re.sub(r"€\s*(\d+(?:\.\d{3})*(?:,\d{1,2})?)", r"\1 euro", t)
+    for rx, come in _ABBR:
+        t = re.sub(rx, come, t, flags=re.I)
+    for sigla, uno, tanti in _UNITA:
+        t = re.sub(r"(?<![\w.,])1\s*(?:" + sigla + r")(?!\w)", "un " + uno, t)
+        t = re.sub(r"(?<=\d)\s*(?:" + sigla + r")(?!\w)", " " + tanti, t)
+    t = re.sub(r"(?m)^[ \t]*(?:[-*•]|\d{1,2}[.)])[ \t]+", "", t)                    # il segno dell'elenco non si legge
+    t = re.sub(r"([:;,])[ \t]*\n\s*", r"\1 ", t)                                    # «Ecco:» a capo: niente doppia pausa
+    t = re.sub(r"(?<![\w.,)])-(?=\d)", "meno ", t)                                  # -3 gradi
+    t = re.sub(r"\b(\d{1,3})-(\d{1,3})(?=\s+(?:euro|minuti|gradi|giorni|ore|metri|chilometri|persone|volte)\b)", r"\1 o \2", t)   # «10-15 euro»
+    return t
+
+
 def _speakable(text: str) -> str:
     """Prepara il testo per la voce: toglie simboli, emoji e link; legge numeri, orari, unità e sigle in italiano."""
-    t = re.sub(r"https?://\S+", "il link", text)
+    t = re.sub(r"\[([^\]\n]{1,80})\]\(https?://[^)\s]+\)", r"\1", text)             # link con un nome: si dice il nome
+    t = re.sub(r"https?://[^\s)]*[^\s).,;:!?]", "il link", t)
     t = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F]", "", t)          # emoji e simboli
     t = re.sub(r"(?<!\*)\*(?!\*)[^*\n]{2,60}\*(?!\*)", "", t)        # didascalie *sorriso ironico*
     t = re.sub(r"[`*_#>~|]+", "", t)
     t = t.replace("AlisAI", "Alisa").replace("Alisai", "Alisa")
+    t = _da_scritto_a_detto(t)
     for rx, come in PRONUNCE:   # nomi che la voce legge male (Impostazioni → Voce → Come pronunciare certi nomi)
         t = rx.sub(come, t)
+    t = re.sub(r"(?<=\d)\s*kW\b", " chilowatt", t)
+    t = re.sub(r"(?<=\d)\s*W\b", " watt", t)   # solo dopo un numero: una W in un nome non è un watt
     for a, b in (("°C", " gradi"), ("°", " gradi"), ("%", " per cento"), ("km/h", " chilometri orari"), ("m/s", " metri al secondo"),
-                 ("&", " e "), ("•", ". "), ("–", ", "), ("—", ", "), ("…", "."), ("€", " euro"), ("W", " watt "),
+                 ("&", " e "), ("•", ". "), ("–", ", "), ("—", ", "), ("…", "."), ("€", " euro"),
                  (" GB", " giga"), (" MB", " mega"), (" TB", " tera"), (" kW", " chilowatt"), ("TV", "tivù"), ("HA ", "Home Assistant "),
                  ("Ti ", "ti "), ("VRAM", "vi ram"), ("GPU", "gi pi u"), ("CPU", "ci pi u"), ("RAM", "ram"), ("PC", "pi ci")):
         t = t.replace(a, b)
@@ -785,6 +959,9 @@ VOCI = {   # scelte della procedura guidata: id -> (motore, voce)
     "elsa": ("edge", "it-IT-ElsaNeural"),
     "isabella": ("edge", "it-IT-IsabellaNeural"),
     "diego": ("edge", "it-IT-DiegoNeural"),
+    "beatrice": ("polly", "Beatrice"),
+    "bianca": ("polly", "Bianca"),
+    "adriano": ("polly", "Adriano"),
     "windows": ("sapi", ""),
 }
 _ANTEPRIME: dict = {}
@@ -795,12 +972,13 @@ def anteprima(cfg, scelta: str, testo: str) -> bytes:
     motore, voce = VOCI[scelta]
     if scelta not in _ANTEPRIME:
         c = type(cfg)(cfg)
-        c["voce"] = {**cfg.get("voce", {}), "tts": motore, "kokoro_voce": voce, "piper_voce": voce, "edge_voce": voce, "sapi_voce": voce}
+        c["voce"] = {**cfg.get("voce", {}), "tts": motore, "kokoro_voce": voce, "piper_voce": voce, "edge_voce": voce, "polly_voce": voce, "sapi_voce": voce}
         v = Voice(c)
         v._load_tts()
         if v.tts[0] != motore:   # il motore chiesto non c'è (es. la voce di Windows su Linux): niente ripiego silenzioso
             raise RuntimeError({"sapi": "La voce di Windows c'è solo su Windows",
-                                "clone": "La voce clonata non è pronta: servono il motore e un campione"}.get(motore, f"Motore {motore} non disponibile"))
+                                "clone": "La voce clonata non è pronta: servono il motore e un campione",
+                                "polly": "Polly non è pronta: servono AWS_ACCESS_KEY_ID e AWS_SECRET_ACCESS_KEY nel .env"}.get(motore, f"Motore {motore} non disponibile"))
         _ANTEPRIME[scelta] = v
     v = _ANTEPRIME[scelta]
     v.cfg["velocita"] = float(cfg.get("voce", {}).get("velocita", 1.0))   # la velocità cambia a ogni prova

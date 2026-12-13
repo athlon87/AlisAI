@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Callable
 
+from alisai import senza_filtri
 from alisai.brain import Brain, OllamaHTTP
 from alisai.config import DATA, PENDING, SKILLS
 from alisai.memory import Memory
@@ -141,12 +142,17 @@ class Core:
         self.server_ollama.label = b.get("etichetta_locale", "server")
         self.server_ollama.opzioni_fisse = lambda: getattr(getattr(self, "brain", None), "llm_opzioni", {}) or {}   # letta a ogni chiamata
         self.server_ollama.tieni_fisso = lambda: self.brain._ka(self.server_ollama) if getattr(self, "brain", None) is not None else ""
+        # valido per 3 minuti dall'ultima risposta a voce su Discord (spegnibile: discord.stesso_inizio)
+        self.server_ollama.inizio_comune = lambda: (getattr(self.brain, "prefisso_voce", "") if getattr(self, "brain", None) is not None
+                                                    and time.time() - getattr(self.brain, "prefisso_voce_t", 0) < 180
+                                                    and self.cfg.get_path("discord.stesso_inizio", True) in (True, "true", "True", 1) else "")
         from alisai import modelli as _mdl
         _t = str(b.get("tier_locale", "auto"))
         self.server_ollama.tier = _t if _t in ("grande", "piccolo") else ("grande" if _mdl.vram_server(cfg) >= 8 else "piccolo")   # auto: dalla VRAM
         self.standalone = bool(cfg.get_path("server.standalone", False))
         # Xeon del server: secondo Ollama senza GPU (container ollama-cpu). Riserva e rinforzo per Ultra Istinto
-        self.cpu_ollama = OllamaHTTP("server (Xeon CPU)", b.get("ollama_cpu_url", "http://127.0.0.1:11435"),
+        from alisai import hardware as _hw
+        self.cpu_ollama = OllamaHTTP(f"server (CPU {(_hw.nome_cpu() if sys.platform == 'linux' else '') or 'del server'})", b.get("ollama_cpu_url", "http://127.0.0.1:11435"),
                                      b.get("ollama_cpu_modello") or b.get("ollama_server_modello", "qwen3:4b-instruct"), False,
                                      num_ctx=int(b.get("ollama_cpu_contesto", 4096)))
         self.cpu_ollama.tier, self.cpu_ollama.cpu = "piccolo", True
@@ -448,7 +454,7 @@ class Core:
         except Exception:  # noqa: BLE001
             log.debug("alias di casa fallito", exc_info=True)
         try:
-            ok, speech = assist(text)
+            ok, speech = assist(text, solo_dispositivi=True)   # saluti e frasi senza dispositivi: risponde Alisa, non Assist
         except Exception:  # noqa: BLE001
             ok, speech = False, ""
         if not ok:   # Assist non ha capito (es. «spegni le luci» senza stanza): accendi/spegni li risolviamo noi, senza modello
@@ -545,32 +551,15 @@ class Core:
           t["servizi"] = [
             {"nome": "Riconoscimento vocale", "dove": "RTX 4070 Ti" if pc and pc.stt else "GTX 1050 Ti",
              "modello": "Whisper large-v3-turbo" if pc and pc.stt else f"Whisper {v.get('whisper_modello', 'small')}"},
-            {"nome": "Database memoria", "dove": "Xeon (CPU)", "modello": "MiniLM-L12 multilingue"},
-            {"nome": "Sintesi vocale", "dove": "Xeon (CPU)",
-             "modello": f"Kokoro · {v.get('kokoro_voce', 'if_sara')}" if v.get("tts") == "kokoro" else "Piper"},
+            {"nome": "Database memoria", "dove": "CPU del server", "modello": "MiniLM-L12 multilingue"},
+            {"nome": "Sintesi vocale", **({"dove": "Amazon Polly (online)", "modello": f"{v.get('polly_voce', 'Bianca')} · {v.get('polly_motore', 'neural')}"} if v.get("tts") == "polly"
+                                         else {"dove": "Microsoft Edge (online)", "modello": v.get("edge_voce", "it-IT-ElsaNeural").replace("it-IT-", "").replace("Neural", "")} if v.get("tts") == "edge"
+                                         else {"dove": "CPU del server", "modello": f"Kokoro · {v.get('kokoro_voce', 'if_sara')}" if v.get("tts") == "kokoro" else "Piper"})},
             {"nome": "Comandi di casa", "dove": "Home Assistant (VM)", "modello": "Assist"},
         ]
-        # casa
-        try:
-            from alisai.tools.casa import _ha
-            url, h = _ha()
-            states = requests.get(f"{url}/api/states", headers=h, timeout=5).json()
-            t["casa"] = [{"id": s["entity_id"], "nome": s["attributes"].get("friendly_name", s["entity_id"]),
-                          "on": s["state"] == "on"} for s in states
-                         if s["entity_id"].split(".")[0] in ("light", "switch") and s["state"] != "unavailable"]
-            t["telecamere"] = [{"id": s["entity_id"], "nome": s["attributes"].get("friendly_name", s["entity_id"]),
-                                "stato": s["state"]} for s in states if s["entity_id"].startswith("camera.")]
-            # sensori di movimento/porte per la sezione sicurezza
-            t["sicurezza"] = [{"nome": s["attributes"].get("friendly_name", s["entity_id"]), "on": s["state"] == "on",
-                               "tipo": s["attributes"].get("device_class", "")} for s in states
-                              if s["entity_id"].startswith("binary_sensor.") and s["attributes"].get("device_class")
-                              in ("motion", "occupancy", "door", "window", "opening", "garage_door", "smoke", "gas")]
-            temps = [float(s["state"]) for s in states if s["attributes"].get("device_class") == "temperature"
-                     and s["entity_id"].startswith("sensor.") and s["state"].replace(".", "", 1).isdigit()]
-            if temps:
-                t["temp_casa"] = round(sum(temps) / len(temps), 1)
-        except Exception:  # noqa: BLE001
-            t["casa"] = []
+        # casa: temperature, consumi, dispositivi nuovi (l'ultima lettura buona resta se Home Assistant tarda)
+        from alisai import casa_pannello
+        t.update(casa_pannello.leggi())
         # meteo esterno (ogni 30 minuti)
         if time.time() - getattr(self, "_meteo_ts", 0) > 1800:
             try:
@@ -609,7 +598,7 @@ class Core:
                 o = dict(b.client.ollama or {})
                 dove = "PC di " + (b.client.user or b.client.name)
             elif getattr(b, "cpu", False):  # Xeon del server (Ollama senza GPU)
-                o = {"caricati": ollama_caricati(b.url), "ok": b.available(), "gpu": "Xeon CPU"}
+                o = {"caricati": ollama_caricati(b.url), "ok": b.available(), "gpu": "CPU"}
                 dove = f"server {self.cfg.get_path('server.nome', 'di casa')} · solo CPU"
             else:  # 1050 Ti del server o GPU locale: nvidia-smi con cache + Ollama locale
                 if time.time() - getattr(self, "_srv_gpu_ts", 0) > (10 if self.standalone else 4):
@@ -1207,6 +1196,8 @@ class Core:
             c.send({"type": "message", "role": "system", "text": "💤 Sto dormendo. Riaccendimi con il tasto ⏻.", "final": True})
         elif t == "text":
             self.submit(msg.get("text", ""), c, speak=bool(msg.get("speak")), rid=msg.get("rid"))
+        elif t == "senza_filtri":   # la finestra presenta la chiave ricevuta accendendo la modalità (serve il token del proprietario)
+            c.senza_filtri = str(msg.get("chiave") or "")[:64]
         elif t == "audio":
             threading.Thread(target=self._handle_audio, args=(c, msg), daemon=True).start()
         elif t == "chiamata_fine":   # il tasto cornetta AI ha terminato la chiamata: prova delle regole candidate e riepilogo di 2-3 righe
@@ -1373,6 +1364,8 @@ class Core:
         """Salva i file inviati dall'app in dati/caricati/<persona>/, mette i documenti nel secondo cervello e
         passa tutto al modello insieme alla domanda (le foto le guarda Claude)."""
         from alisai.archivio import estrai
+        if senza_filtri.rifiuta(c, msg.get("rid")):
+            return
         cartella = DATA / "caricati" / (c.user or "comune")
         cartella.mkdir(parents=True, exist_ok=True)
         allegati, nomi = [], []
@@ -1411,6 +1404,8 @@ class Core:
         self.submit(text, c, speak=bool(msg.get("speak")), rid=msg.get("rid"), allegati=allegati)
 
     def _handle_audio(self, c: Client, msg: dict):
+        if senza_filtri.rifiuta(c, msg.get("rid")):
+            return
         try:
             c.send({"type": "state", "state": "thinking", "detail": "trascrivo"})
             text = self.transcribe(base64.b64decode(msg["data"]))
@@ -1459,6 +1454,8 @@ class Core:
             self.memory.tl.canale, self.memory.tl.persona = getattr(c, "kind", "") or "", c.user or ""   # anche per le risposte di sistema (file a parole, comandi)
             self.memory.tl.nick = getattr(c, "nick", "") or ""
             try:
+                if senza_filtri.gestisci(self, c, text, rid, allegati):   # prima di tutto il resto: niente eco ad altri schermi, memoria, strumenti o cloud
+                    continue
                 for other in list(self.clients.values()):
                     if self._same_user(c, other):
                         other.send({"type": "message", "role": "user", "text": text, "from": c.kind, "rid": rid,
@@ -1474,7 +1471,8 @@ class Core:
                         continue
                 try:   # file a parole («mandami il curriculum», «salvalo in…»): li gestisce il sistema, non il modello
                     canale_f = (getattr(c, "kind", "") or "").lower()
-                    if canale_f not in ("discord", "telegram") or self.cfg.get_path(f"{canale_f}.perm_file", True) in (True, "true", "True", 1):
+                    altra_voce = getattr(c, "ai", "") in ("altra_ia", "ospiti")   # un'altra IA non comanda file né impostazioni
+                    if not altra_voce and (canale_f not in ("discord", "telegram") or self.cfg.get_path(f"{canale_f}.perm_file", True) in (True, "true", "True", 1)):
                         from alisai import filenas
                         if filenas.gestisci(self, c, text, rid):
                             continue
@@ -1491,8 +1489,9 @@ class Core:
                         if self._same_user(c, o) and o.kind == "web":
                             o.send(pac)
                 status("elaboro")
-                modo = claude_policy_da_frase(text)
-                legion = re.search(r"(attiva|avvia|ingaggia|disattiva|spegni|ferma).{0,20}(iron legion|legione|ultra ?istinto)", text.lower())
+                altra_voce = getattr(c, "ai", "") in ("altra_ia", "ospiti")
+                modo = None if altra_voce else claude_policy_da_frase(text)
+                legion = None if altra_voce else re.search(r"(attiva|avvia|ingaggia|disattiva|spegni|ferma).{0,20}(iron legion|legione|ultra ?istinto)", text.lower())
                 if modo or legion:  # "non usare più Claude", "attiva il protocollo Iron Legion"...
                     reply = (self.set_claude_policy(modo) if modo else
                              self.set_legion(legion.group(1) in ("attiva", "avvia", "ingaggia")))
@@ -1501,7 +1500,7 @@ class Core:
                                     **({"audio": self.tts_b64(reply)} if other is c and speak and c.kind == "web" else {})})
                     continue
                 prima = self.brain.uso_claude.get("richieste", 0)
-                self.memory.tl.canale = getattr(c, "kind", "") or ""
+                self.memory.tl.canale = "chiamata_ia" if altra_voce else (getattr(c, "kind", "") or "")   # le parole di un'altra IA non sono del proprietario
                 t_ask = time.time()
                 vocale = bool(speak) or str(getattr(c, "id", "")).startswith("dcvoce_")   # microfono dell'app o chiamata Discord
                 in_chiamata = str(getattr(c, "id", "")).startswith("dcvoce_") or (bool(speak) and bool(getattr(c, "conv", False)))   # chiamata Discord o conversazione continua
@@ -1514,11 +1513,26 @@ class Core:
                             o_ch = _ch.opzioni(self.cfg, getattr(c, "ai", "") or None)
                             c.send({"type": "chiamata", "on": True, "testo": _ch.etichetta(o_ch)})
                             turno_ch = _ap.inizia_turno(self.cfg, str(c.id))
+                            if getattr(c, "ai", "") == "altra_ia":
+                                _ap.registra_altro(str(c.id), text, salva=True)   # ciò che insegna: a fine lezione diventa il quaderno
                             if o_ch["id"] in ("altra_ia", "ospiti") and o_ch["apprendimento"] in ("auto", "proposte"):   # i consigli dell'altra voce diventano regole candidate (con prova) o proposte, mai ricordi diretti
-                                _ap.impara_in_background(self, str(c.id), o_ch, text)
+                                _ap.impara_in_background(self, str(c.id), o_ch, text, salva=True)
                     except Exception:  # noqa: BLE001
                         log.debug("chiamata", exc_info=True)
-                answer = self.brain.ask(text, on_status=status, chi=c.user, allegati=allegati, on_step=passo, vocale=vocale, chiamata=in_chiamata, profilo=(getattr(c, "ai", "") or ""), chiamata_turno=turno_ch, chiamata_id=str(c.id))
+                from alisai import casa_prova
+                from alisai import chiamata as _chp
+                if getattr(c, "ai", "") == "altra_ia" and (casa_prova.e_esercizio(text) or (_chp.chiede_azione_sistema(text) and not _chp.chiede_della_casa(self.cfg, text))):   # lezione: ci si esercita in una casa finta, mai in quella vera
+                    self.memory.log("utente", text)
+                    answer = casa_prova.turno(self, str(c.id), text)
+                    self.memory.log("alisai", answer)
+                else:
+                    answer = self.brain.ask(text, on_status=status, chi=c.user, allegati=allegati, on_step=passo, vocale=vocale, chiamata=in_chiamata, profilo=(getattr(c, "ai", "") or ""), chiamata_turno=turno_ch, chiamata_id=str(c.id))
+                if altra_voce:
+                    try:   # le sue risposte in chiamata: a fine chiamata si riguarda e si corregge
+                        from alisai import chiamata_appr as _ap
+                        _ap.registra_risposta(str(c.id), answer)
+                    except Exception:  # noqa: BLE001
+                        log.debug("chiamata: risposta non registrata", exc_info=True)
                 stats = self.brain.ultime_stats()
                 if stats:
                     stats["t"] = round(time.time() - t_ask, 1)
@@ -1542,7 +1556,7 @@ class Core:
                             daemon=True,
                             name="mente-grafo",
                         ).start()
-                    elif mente.candidato(text) and not (in_chiamata and getattr(self.brain._tl, "chiamata", None) and self.brain._tl.chiamata["apprendimento"] != "si"):
+                    elif not altra_voce and mente.candidato(text) and not (in_chiamata and getattr(self.brain._tl, "chiamata", None) and self.brain._tl.chiamata["apprendimento"] != "si"):
                         threading.Thread(target=mente.impara, args=(self, text, answer, c), daemon=True, name="mente").start()
                 except Exception:  # noqa: BLE001
                     log.debug("mente", exc_info=True)
