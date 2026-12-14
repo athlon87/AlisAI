@@ -31,8 +31,6 @@ CATALOGO = [
     {"nome": "qwen3:8b-q4_K_M", "gb": 5.0, "tipo": "intelligente", "nota": "Lo stesso modello compresso in modo esplicito (Q4): leggermente più piccolo e veloce, qualità quasi uguale."},
     {"nome": "qwen3:14b", "gb": 9.3, "tipo": "intelligente", "ruolo": "ragionamento", "consigliato": True,
      "nota": "La scelta migliore per la 4070 Ti (12 GB): ragiona a fondo e usa bene gli strumenti. Sta tutto nella scheda, con poco contesto libero (tienilo a 8-16k)."},
-    {"nome": "gpt-oss:20b", "gb": 13.0, "tipo": "intelligente", "ruolo": "ragionamento",
-     "nota": "Il più potente da provare: ragiona e usa gli strumenti. Pesa 13 GB: sta intero in una scheda da 16 GB (V100, 5080); nella 4070 Ti (12 GB) entra solo in parte e il resto va sul processore."},
     # --- per grafica integrata e PC modesti (CPU / iGPU, 8-16 GB di RAM)
     {"nome": "qwen3:0.6b", "gb": 0.5, "tipo": "veloce", "nota": "Minuscolo: gira ovunque, anche su un portatile con grafica integrata. Solo comandi semplicissimi."},
     {"nome": "llama3.2:1b", "gb": 1.3, "tipo": "veloce", "nota": "Leggerissimo per chiacchiere brevi su PC con grafica integrata. Con gli strumenti è poco affidabile."},
@@ -48,13 +46,31 @@ CATALOGO = [
     # --- schede da 12-16 GB (4070 Ti, 5080, Tesla V100 16 GB…)
     {"nome": "qwen3:30b", "gb": 19.0, "tipo": "intelligente", "ruolo": "ragionamento", "nota": "Per schede da 24 GB (3090, 4090): 30B parametri ma ne attiva solo 3 alla volta, quindi è veloce come un modello piccolo."},
     {"nome": "qwen3:32b", "gb": 20.0, "tipo": "intelligente", "ruolo": "ragionamento", "nota": "Per schede da 24-32 GB (5090, V100 32 GB): il più capace tra i Qwen3, ottimo per codice e analisi lunghe."},
-    # --- NUOVI (libreria ufficiale Ollama): con strumenti e visione, ma non ancora provati a fondo con gli strumenti di Alisa
-    {"nome": "qwen3.5:4b", "gb": 3.4, "tipo": "veloce", "nota": "NUOVO, Alibaba: strumenti e visione in un modello solo, contesto lunghissimo. Da provare su PC modesti."},
-    {"nome": "qwen3.5:9b", "gb": 6.6, "tipo": "intelligente", "nota": "NUOVO, Alibaba: strumenti e visione, per schede da 8-12 GB. Da provare al posto di qwen3:8b."},
-    {"nome": "qwen3.5:27b", "gb": 17.0, "tipo": "intelligente", "ruolo": "ragionamento", "nota": "NUOVO, Alibaba: per schede da 24 GB, strumenti e visione."},
-    {"nome": "gemma4:e4b", "gb": 6.6, "tipo": "intelligente", "nota": "NUOVO, Google: strumenti e visione, leggero. Da provare su schede da 6-8 GB."},
-    {"nome": "gemma4:12b", "gb": 8.0, "tipo": "intelligente", "nota": "NUOVO, Google: strumenti e visione, per schede da 12 GB."},
-    {"nome": "gemma4:26b", "gb": 18.0, "tipo": "intelligente", "ruolo": "ragionamento", "nota": "NUOVO, Google: per schede da 24 GB, strumenti e visione."},
+    # --- PROVATI con gli strumenti di Alisa (dicembre 2026, scheda da 16 GB): 28 comandi di casa, 53 prove di Palestra, ragionamento, codice, visione
+    {"nome": "gemma4:12b", "gb": 8.0, "tipo": "intelligente", "consigliato": True,
+     "nota": "PROVATO, il migliore per l'uso di tutti i giorni: 28 comandi su 28, 53 prove su 53, vede le immagini, circa 3 secondi a risposta. Occupa circa 10 GB di scheda: per schede da 12-16 GB."},
+    {"nome": "gemma4:12b-it-qat", "gb": 7.2, "tipo": "intelligente",
+     "nota": "PROVATO: quasi come gemma4:12b (26 comandi su 28, 52 prove su 53) con 1 GB in meno di scheda, un po' più lento a scrivere. Per schede da 10-12 GB."},
+    {"nome": "gpt-oss:20b", "gb": 13.0, "tipo": "intelligente", "ruolo": "ragionamento",
+     "nota": "PROVATO: fortissimo con gli strumenti (27 su 28) e nel ragionamento, il più veloce a scrivere tra i grandi. Non vede le immagini. Occupa 13 GB: sta intero solo in una scheda da 16 GB."},
+    {"nome": "mimo-v2.6:9b-q4_K_M", "gb": 6.6, "tipo": "intelligente",
+     "nota": "PROVATO: preciso con gli strumenti (27 su 28) e vede le immagini, ma risponde in circa 5 secondi. Occupa circa 7 GB di scheda."},
+    {"nome": "granite4.2:8b", "gb": 5.3, "tipo": "intelligente",
+     "nota": "PROVATO: sobrio e preciso con i comandi di casa (26 su 28) in 7,5 GB di scheda. Non vede le immagini ed è più debole nelle prove di Palestra (41 su 53)."},
+    {"nome": "qwen3.5:4b", "gb": 3.3, "tipo": "veloce",
+     "nota": "PROVATO, il miglior piccolo: 26 comandi su 28 dopo un secondo tentativo, vede le immagini, meno di 2 secondi a risposta. Occupa 4,5 GB: per schede da 6 GB."},
+    {"nome": "qwen3.5:4b-mtp-q4_K_M", "gb": 4.1, "tipo": "veloce",
+     "nota": "PROVATO: come qwen3.5:4b ma un po' più veloce a scrivere; occupa 1 GB in più."},
+    {"nome": "lfm3:1.7b", "gb": 1.1, "tipo": "veloce",
+     "nota": "PROVATO, piccolissimo: 26 comandi su 28 in meno di un secondo e meno di 2 GB di scheda. Non vede le immagini e nel codice è debole: per PC modesti e comandi di casa."},
+    {"nome": "nemotron-3.5-bolt:e4b", "gb": 7.9, "tipo": "veloce",
+     "nota": "PROVATO: veloce (1,5 secondi) e buono in ragionamento e visione, ma con i comandi di casa sbaglia più spesso (21 su 28). Meglio per le chiacchiere che per la domotica."},
+    # --- provati e SCONSIGLIATI per la casa: a volte dicono «fatto» senza aver eseguito il comando
+    {"nome": "qwen3.5:9b", "gb": 6.6, "tipo": "intelligente", "nota": "PROVATO, sconsigliato per la casa: in 4 comandi su 28 ha detto «fatto» senza eseguire. Va bene solo per conversazione e immagini."},
+    {"nome": "gemma4:e4b-it-qat", "gb": 6.1, "tipo": "veloce", "nota": "PROVATO, sconsigliato per la casa: molto veloce ma esegue solo metà dei comandi e a volte dice «fatto» senza eseguire."},
+    # --- più grandi di 16 GB: non provati qui
+    {"nome": "qwen3.5:27b", "gb": 17.0, "tipo": "intelligente", "ruolo": "ragionamento", "nota": "Alibaba: per schede da 24 GB, strumenti e visione. Non provato con gli strumenti di Alisa."},
+    {"nome": "gemma4:26b", "gb": 18.0, "tipo": "intelligente", "ruolo": "ragionamento", "nota": "Google: per schede da 24 GB, strumenti e visione. La versione compressa provata su 16 GB non ha reso più di gemma4:12b."},
     {"nome": "phi4", "gb": 9.1, "tipo": "intelligente", "ruolo": "ragionamento", "nota": "Microsoft, 14B: forte nel ragionamento e nel codice; sta in una scheda da 12-16 GB."},
     {"nome": "deepseek-r1:14b", "gb": 9.0, "tipo": "intelligente", "ruolo": "ragionamento", "nota": "Ragionamento profondo a 14B: ideale su 16 GB (V100, 5080) per analisi lunghe; più lento nelle risposte."},
     {"nome": "qwen2.5-coder:14b", "gb": 9.0, "tipo": "intelligente", "nota": "Il migliore per il codice che entra in 16 GB: per il modo Programmatore su V100 e 5080."},
@@ -66,7 +82,7 @@ CATALOGO = [
 ]
 ORIGINI = (("qwen", "Alibaba (Cina)"), ("llama", "Meta (USA)"), ("gemma", "Google (USA)"), ("gpt-oss", "OpenAI (USA)"),
            ("deepseek", "DeepSeek (Cina)"), ("mistral", "Mistral AI (Francia)"), ("magistral", "Mistral AI (Francia)"),
-           ("phi", "Microsoft (USA)"), ("granite", "IBM (USA)"), ("smollm", "Hugging Face (USA/Francia)"), ("llava", "comunità open source"), ("minicpm", "OpenBMB (Cina)"))
+           ("phi", "Microsoft (USA)"), ("granite", "IBM (USA)"), ("smollm", "Hugging Face (USA/Francia)"), ("lfm", "Liquid AI (USA)"), ("nemotron", "NVIDIA (USA)"), ("mimo", "Xiaomi (Cina)"), ("llava", "comunità open source"), ("minicpm", "OpenBMB (Cina)"))
 
 
 def origine(modello: str) -> str:

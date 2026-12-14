@@ -6,7 +6,8 @@ Non scarica e non scrive niente da solo: restituisce un PIANO; chi lo accetta lo
 Regole di fondo (numeri dalla libreria ufficiale Ollama, quantizzazione Q4):
 - il modello deve stare INTERO nella VRAM con ~2-4 GB liberi per il contesto: fuori dalla scheda la velocità crolla (10-20 volte più lento);
 - su schede con meno di 3 GB, senza scheda dedicata o con grafica integrata si usa la RAM e il processore: modelli piccoli;
-- i modelli «nuovi» (qwen3.5, gemma4) sono nel catalogo ma NON preselezionati: con gli strumenti di Alisa non sono ancora provati a fondo.
+- i modelli provati a dicembre 2026 con gli strumenti di Alisa (gemma4:12b, qwen3.5:4b, lfm3:1.7b…) sono offerti come alternative in testa, ma NON preselezionati:
+  le prove sono state fatte su una sola scheda da 16 GB.
 """
 from __future__ import annotations
 
@@ -100,9 +101,12 @@ CLASSI = [
     (31, "Eccellente", "qwen3:32b", 20.0, 32768, True, "medium", True, "Il più capace tra quelli consigliati; con tanta memoria libera per lunghe conversazioni e codice."),
 ]
 ALTERNATIVE = {  # per classe (etichetta) → modelli da offrire come alternative nel wizard
-    "Equilibrata": ["qwen3:4b-instruct", "llama3.1:8b", "deepseek-r1:8b", "qwen2.5-coder:7b"],
-    "Potente": ["qwen3:8b", "phi4", "deepseek-r1:14b", "qwen2.5-coder:14b", "mistral-nemo"],
-    "Molto potente": ["qwen3:14b", "gpt-oss:20b", "gemma4:26b", "mistral-small3.2"],
+    # in testa quelli provati con gli strumenti di Alisa (dicembre 2026): vedi le note in modelli.CATALOGO
+    "Essenziale (poca memoria)": ["lfm3:1.7b"],
+    "Leggera": ["lfm3:1.7b", "qwen3.5:4b"],
+    "Equilibrata": ["qwen3.5:4b", "lfm3:1.7b", "qwen3:4b-instruct", "llama3.1:8b", "deepseek-r1:8b", "qwen2.5-coder:7b"],
+    "Potente": ["gemma4:12b", "gemma4:12b-it-qat", "granite4.2:8b", "qwen3:8b", "phi4", "deepseek-r1:14b", "qwen2.5-coder:14b", "mistral-nemo"],
+    "Molto potente": ["gemma4:12b", "gpt-oss:20b", "qwen3:14b", "gemma4:26b", "mistral-small3.2"],
     "Eccellente": ["qwen3:30b", "gpt-oss:20b", "qwen3.5:27b", "gemma4:31b"],
 }
 

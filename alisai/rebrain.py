@@ -33,7 +33,7 @@ log = logging.getLogger("rebrain")
 
 FILE = DATA / "rebrain.json"
 PRED = {"attivo": True, "max_min": 20, "cronologia_n": 300, "cronologia": True, "archivio": True, "log": True, "nas": True, "dispositivi": True,
-        "telegram": False, "auto": True, "ogni_ore": 24, "alias": "", "autonomia": 1, "modello": "", "ricco": False, "notte": True, "ora_notte": "03:00"}
+        "telegram": False, "auto": True, "ogni_ore": 24, "alias": "", "autonomia": 1, "modello": "", "ricco": False, "notte": True}
 LIVELLI = {0: "Manuale: decido tutto io", 1: "Prudente: applica da sola solo le proposte 🟢", 2: "Equilibrato: applica 🟢 e 🟡, chiede per le 🔴",
            3: "Autonomo: applica tutto, con avviso (annullabile)"}
 # una regola di tono dice cosa fare o non fare (o cosa qualcuno vuole): senza una di queste parole è solo un'osservazione
@@ -110,21 +110,20 @@ class Rebrain:
         threading.Thread(target=self._pianifica, daemon=True, name="rebrain-auto").start()
 
     def _pianifica(self):
-        """Parte da sola ogni N ore (scelte nelle impostazioni), ma solo con l'app aperta da qualche minuto e il modello libero."""
+        """Di giorno parte da sola ogni N ore (scelte nelle impostazioni), ma solo con l'app aperta da qualche minuto e il modello libero.
+        Di notte non decide lei: la fa partire il giro unico (notte.py), dopo il Sonno e prima della Palestra."""
         aperta_da = 0.0
         while True:
             time.sleep(45)
             try:
-                self._mappa_casa()   # prima del Rebrain, anche se poi la sessione salta perché qualcuno sta usando Alisa
-                if self._notte_ora():   # di notte parte da sola anche con l'app chiusa: è il lavoro «silenzioso» di Alisa
-                    self._say("Sessione notturna.")
-                    self.avvia(self._proprietario(), notturna=True)
-                    continue
                 if not self._app_aperta():
                     aperta_da = 0.0
                     continue
                 aperta_da = aperta_da or time.time()
                 if not (self._c("attivo") and self._c("auto")) or time.time() - aperta_da < 180 or (self.th and self.th.is_alive()):
+                    continue
+                from alisai import notte
+                if notte.occupata(self.core):   # un altro lavoro sta usando il modello (anche il giro della notte): si aspetta
                     continue
                 ultima = max([x.get("inizio", 0) for x in self.d["sessioni"]] or [0])
                 if time.time() - ultima >= max(1, int(self._c("ogni_ore") or 24)) * 3600:
@@ -133,51 +132,7 @@ class Rebrain:
             except Exception:  # noqa: BLE001
                 log.debug("rebrain: pianificazione", exc_info=True)
 
-    _mappa_giorno = ""
-
-    def _mappa_casa(self):
-        """Una volta al giorno, dall'ora notturna del Rebrain in poi: rilegge Home Assistant (nuovi, spariti, rinominati). Sola lettura."""
-        m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", str(self._c("ora_notte")))
-        h0 = int(m[1]) * 60 + int(m[2]) if m else 180
-        t = time.localtime()
-        giorno = time.strftime("%Y-%m-%d", t)
-        if self._mappa_giorno == giorno or not (h0 <= t.tm_hour * 60 + t.tm_min < h0 + 180):
-            return
-        self._mappa_giorno = giorno
-        from alisai.config import DATA
-        from alisai.tools.casa import _ha, aggiorna_mappa_notturna
-        try:
-            _ha()
-        except RuntimeError:   # Home Assistant non configurato: niente da leggere
-            return
-        esito = aggiorna_mappa_notturna()
-        (DATA / "casa_novita.txt").write_text(esito, encoding="utf-8")
-        log.info("casa: %s", esito)
-
     notturna = False
-
-    def _notte_ora(self) -> bool:
-        """Vero se è la finestra notturna (di base dalle 03:00 per tre ore), l'ultima sessione è di più di 20 ore fa e nessuno usa Alisa da mezz'ora."""
-        if not (self._c("attivo") and self._c("notte")) or (self.th and self.th.is_alive()):
-            return False
-        from alisai import notte
-        if notte.occupata(self.core) in ("palestra", "wiki", "maratona"):   # in fila: prima la Palestra (la sua misura serve al cancello), poi Rebrain, poi la Wiki
-            return False
-        m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", str(self._c("ora_notte")))
-        h0 = int(m[1]) * 60 + int(m[2]) if m else 180
-        t = time.localtime()
-        if not (h0 <= t.tm_hour * 60 + t.tm_min < h0 + 180):
-            return False
-        if time.time() - max([x.get("inizio", 0) for x in self.d["sessioni"]] or [0]) < 20 * 3600:
-            return False
-        try:
-            r = self.core.memory._q("SELECT MAX(quando) AS m FROM cronologia")
-            ultima = float(r[0]["m"] or 0) if r else 0.0
-        except Exception:  # noqa: BLE001
-            ultima = 0.0
-        if (time.time() - ultima) / 60 < 30:
-            return False
-        return notte.serve(self.core, "rebrain")[0]   # solo se c'è abbastanza di nuovo, e nella notte dei lavori pesanti
 
     # ---------------------------------------------------------------- archivio delle proposte
     def _carica(self) -> dict:

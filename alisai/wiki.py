@@ -573,42 +573,10 @@ class Wiki:
     def __init__(self, core):
         self.core = core
         self.th: threading.Thread | None = None
-        self.stato = {"attiva": False, "fase": "", "fine": 0}
-        threading.Thread(target=self._pianifica, daemon=True, name="wiki-notte").start()
+        self.stato = {"attiva": False, "fase": "", "fine": 0}   # di notte la fa partire il giro unico (notte.py), per ultima
 
     def _c(self, k, d):
         return self.core.cfg.get_path("wiki." + k, d)
-
-    def _inattiva_da_min(self) -> float:
-        try:
-            r = self.core.brain.memory._q("SELECT MAX(quando) AS m FROM cronologia")
-            q = float(r[0]["m"] or 0) if r else 0.0
-        except Exception:  # noqa: BLE001
-            q = 0.0
-        return (time.time() - q) / 60 if q else 9999.0
-
-    def _pianifica(self):
-        time.sleep(180)
-        ultimo_giorno, ultima_sett = "", ""
-        while True:
-            try:
-                time.sleep(60)
-                if self._c("attiva", True) not in (True, "true", "True", 1) or (self.th and self.th.is_alive()):
-                    continue
-                from alisai import notte
-                if notte.occupata(self.core) in ("palestra", "rebrain", "maratona"):
-                    continue
-                m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", str(self._c("ora", "04:30")))
-                h0 = int(m[1]) * 60 + int(m[2]) if m else 270
-                adesso = datetime.now()
-                n, oggi = adesso.hour * 60 + adesso.minute, f"{adesso:%Y-%m-%d}"
-                if h0 <= n < h0 + 180 and oggi != ultimo_giorno and self._inattiva_da_min() >= 30:
-                    ultimo_giorno = oggi
-                    self.avvia(settimana=(adesso.weekday() == 6 and f"{adesso:%G-%V}" != ultima_sett))
-                    if adesso.weekday() == 6:
-                        ultima_sett = f"{adesso:%G-%V}"
-            except Exception:  # noqa: BLE001
-                log.debug("wiki: pianificazione", exc_info=True)
 
     def avvia(self, settimana: bool = False) -> dict:
         if self.th and self.th.is_alive():

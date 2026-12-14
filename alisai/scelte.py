@@ -383,6 +383,8 @@ def cambia_voce(quale: str) -> str:
             return "Sono in «tutto locale»: la voce online resta spenta. Dimmi «torna come prima» se vuoi riaprirla."
         if corrente == "edge":
             return "Parlo già con la voce online di Edge."
+        if corrente == "polly":
+            return "Parlo già con una voce online, quella di Amazon Polly."
         if not motore_installato("edge"):
             return "La voce online (Edge) non è installata su questo computer, quindi resto con quella che ho."
         if not _conferma("Con la voce Edge il testo che pronuncio esce dal computer verso i server Microsoft. Confermi?"):
@@ -435,12 +437,14 @@ def tutto_locale() -> str:
     spento.append("FREE: " + ("era attivo, ora spento" if prima["free_era_pronto"] and prima["claude_uso"] == "free" else "ora spento" if prima["free_era_pronto"] else "non era configurato"))
     spento.append("Hermes: " + ("ora spento" if prima["hermes_era_pronto"] else "non era configurato"))
     # 2) la voce online manda il testo fuori: se serve passa a un motore locale
-    if prima["voce_tts"] == "edge":
+    #    (Edge = Microsoft; Polly = Amazon, che se non risponde ripiega su Edge: escono tutte e due)
+    if prima["voce_tts"] in ("edge", "polly"):
+        online, da_chi = (("Edge", "Microsoft") if prima["voce_tts"] == "edge" else ("Amazon Polly", "Amazon"))
         loc = next((m for m in ("kokoro", "piper", "sapi") if motore_installato(m)), None)
         if loc and not _applica_voce(core, loc):
-            spento.append(f"voce online Edge: ora parlo con {_NOME_MOTORE[loc]}")
+            spento.append(f"voce online {online}: ora parlo con {_NOME_MOTORE[loc]}")
         else:
-            resta.append("la voce è ancora quella online di Edge (non ho un motore locale pronto): il testo che dico passa da Microsoft")
+            resta.append(f"la voce è ancora quella online di {online} (non ho un motore locale pronto): il testo che dico passa da {da_chi}")
     core.save_impostazioni()
     core.broadcast({"type": "impostazioni", "tutto_locale": True, "claude": "off", "modalita": "locale"})
     try:

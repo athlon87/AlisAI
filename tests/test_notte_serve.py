@@ -28,6 +28,7 @@ class _Core:
 
 def _prepara(tmp_path, monkeypatch, sessioni=()):
     monkeypatch.setattr(notte, "FILE_SERVE", tmp_path / "notte_serve.json")
+    monkeypatch.setattr(notte, "FILE_PIANO", tmp_path / "notte_piano.json")
     monkeypatch.setattr(notte, "DATA", tmp_path)
     monkeypatch.setattr(palestra, "carica", lambda forza=False: {"regole": [], "corse": [], "proposte": []})
     monkeypatch.setattr(palestra, "tutti_i_casi", lambda: [1, 2, 3])
@@ -81,6 +82,8 @@ def test_giro_a_comando_parte_solo_se_libera_e_scrive_l_esito(tmp_path, monkeypa
     n = object.__new__(notte.Notte)
     n.core, studiato = core, []
     monkeypatch.setattr(n, "_studia", lambda adesso: studiato.append(adesso))
+    from alisai import mente
+    monkeypatch.setattr(mente, "_backend", lambda core, ruolo="mente": object())
     n._a_comando()                                                    # nessuna richiesta: non fa niente
     assert not notte.FILE_GIRO.exists()
     notte.FILE_ADESSO.write_text('{"lavori": ["sonno", "altro"]}', encoding="utf-8")

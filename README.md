@@ -1,30 +1,147 @@
-# AlisAI 1.9b
+# AlisAI
 
-> 🇬🇧 **AlisAI 1.9b** (13 December 2026), beta. This page is a snapshot of that release. AlisAI is an Italian-speaking home assistant; the full presentation in English is on the [project home page](../../). 🇮🇹 Made in Italy.
+🇬🇧 **English** · [Italiano](README.it.md)
 
-**AlisAI** («Alisa») è un'assistente personale per la casa che gira sul tuo computer o sul tuo server, in italiano, con modelli di linguaggio locali.
+**AlisAI** ("Alisa") is a personal home assistant that runs on your own computer or home server. She speaks and listens in Italian, remembers what you tell her, reads your documents, senses and controls your home, and uses **local** language models: by default nothing leaves your computer.
 
-> **Questa è la versione 1.9b del 13 dicembre 2026** (beta, sperimentale). La pagina fotografa il progetto com'era in quella versione. La presentazione completa, l'ultima versione e il confronto tra le versioni sono nella [pagina principale del progetto](../../).
+🇮🇹 **Made in Italy.** Designed, directed and tested in Italy, built with the help of Claude.
 
-## Cosa portava questa versione
-- Le correzioni che riceve vengono verificate e, se sono vere, diventano regole che restano.
-- Sceglie quali ricordi usare in base alla domanda; le regole dette da te restano sempre.
-- Ogni notte confronta la settimana con quella prima: quante correzioni, quante cose imparate.
-- Risposte più brevi.
-- L'interfaccia è divisa in pezzi: stessa pagina, ma ogni parte sta nel suo file.
+> **Status: beta, experimental.** AlisAI is designed and directed by one person, written largely with the help of AI, and tested by a few friends. It works, but expect rough edges. Reports and ideas are welcome: see [How to help](#how-to-help).
 
-L'elenco completo delle novità è in **[NOVITA.md](NOVITA.md)**.
+> **Language.** The assistant, her interface and most of the documentation are in **Italian**. This page is the English introduction.
 
-## Installarla
-La guida passo passo per questa versione è in **[LEGGIMI.md](LEGGIMI.md)**: un solo PC Windows oppure un server di casa con Docker.
+**On this page:** [What she can do](#what-she-can-do) · [Where it comes from](#where-it-comes-from) · [Try it](#try-it) · [Releases](#releases) · [Privacy](#privacy-in-a-few-lines) · [Documentation](#documentation) · [How to help](#how-to-help) · [License](#license) · [Support the project](#support-the-project)
 
-## Privacy
-Di base niente esce dal tuo computer. I valori di casa tua (indirizzi, nomi, chiavi) non stanno nel codice: restano in `config.yaml`, in `.env` e nella cartella `dati/`, sul tuo computer.
+## What she can do
+- **Chat and voice in Italian.** Local speech recognition (Whisper); local voices (Kokoro, Piper) or the Windows voice.
+- **Memory.** Memories, reminders, documents (also searched by meaning) and a personal wiki she tidies up at night.
+- **Learns from her mistakes.** The corrections she receives become rules; at night she trains, measures herself and keeps only the changes that improve the results.
+- **Home.** Through Home Assistant she senses what happens as it happens (who comes in, doorbell, cameras, power use, robots, parcels) and controls lights, plugs, climate and robots. She discovers the map of the home on her own: there is no specific home in the code.
+- **Tools.** Weather and news, web search, PC control, NAS files, network, Unraid server, photos (Immich) and videos (Jellyfin) if you already have them.
+- **Where you use her.** Web interface (also from your phone) with avatar, memory graph and panels; Discord voice; Telegram.
+- **A character of her own.** Ironic, homely, obedient: she does what you ask right away and does not end every sentence with a joke.
+- **Also on a modest PC.** You choose how large the model is: see [docs/HARDWARE_E_MODELLI.md](docs/HARDWARE_E_MODELLI.md) (in Italian).
 
-## Da dove nasce
-L'idea di AlisAI nasce guardando gli assistenti «alla Jarvis» fatti da altri, in particolare Jarvis Local di Mattia Esposito e i video di Zubair Trabzada (canale AI Workshop). È un progetto indipendente, scritto da zero: non contiene codice né materiali di quei progetti e non è collegato né approvato dai loro autori. Non è affiliato a Marvel né a Disney.
+## Where it comes from
+The idea for AlisAI was born while watching the "Jarvis-style" assistants built by others, in particular **Jarvis Local** by Mattia Esposito and the videos by **Zubair Trabzada** (AI Workshop channel). AlisAI is a kind of stepsister: same spark, different road.
 
-🇮🇹 **Made in Italy**: fatta interamente in Italia, con l'aiuto di Claude.
+| | The projects that inspired it | AlisAI |
+|---|---|---|
+| **Made for** | mostly work at the computer | the home and the people living in it |
+| **Language** | Italian (Jarvis Local), English (AI Workshop) | Italian |
+| **Where it runs** | on the PC (Jarvis Local) or mostly with online services (AI Workshop) | on your PC or your home server; online services are optional and off by default |
+| **Home** | not their focus | senses and controls the home through Home Assistant |
+| **How you get it** | by invitation or by following their courses | the code is here, readable by everyone |
 
-## Licenza
-AlisAI è software libero, distribuito con la licenza **GNU AGPL-3.0** (il testo è nel file [LICENSE](LICENSE)): puoi usarla, studiarla, modificarla e ridistribuirla. Se la distribuisci, o la offri ad altri come servizio in rete, devi rendere disponibile il codice delle tue modifiche con la stessa licenza. Il nome «AlisAI» e il logo restano del loro autore.
+This is not a ranking: these are projects with different goals, and the table only sums up what their authors say on their public pages (December 2026).
+
+**Independence.** AlisAI is an independent project, written from scratch: it contains no code or material from those projects and is not connected to or endorsed by their authors. It is not affiliated with Marvel or Disney: "Jarvis" here only names a kind of assistant, it is not the name of this project.
+
+**Who makes it.** AlisAI is designed, directed and tested by one person, who signs here as **DannyDanno**, who is not a professional programmer: the code is written largely by AI, under that person's direction.
+
+## Try it
+There are two ways. The step-by-step guide is in **[LEGGIMI.md](LEGGIMI.md)** (in Italian).
+
+| Way | For whom | What you need |
+|---|---|---|
+| **A single Windows PC** | you want to try it now, with no server | Windows 10 or 11, about 10 GB free, internet during setup. Better with an NVIDIA graphics card with 8 GB or more; it also works without, with a smaller model. |
+| **Home server with Docker** | you want it always on (Unraid, NAS, Linux) | a server with Docker; a graphics card for the larger models |
+
+In short, for the Windows PC: download a release from the table below, prepare the package with a script, double-click `INSTALLA.cmd` and follow the guided setup. Nothing is installed into Windows: everything stays in one folder, and to remove it you just delete the folder.
+
+> Ready-made packages ("download and run") are not attached to the releases yet: for now you start from the code, with the two commands explained in the guide.
+
+## Releases
+
+| Release | Date | In one line | Download |
+|---|---|---|---|
+| **1.9b** (latest) | 13 December 2026 | Learns from her mistakes | [zip](../../archive/refs/tags/1.9b.zip) · [code](../../tree/1.9b) |
+| 1.8b | 6 December 2026 | Senses the home in real time | [zip](../../archive/refs/tags/1.8b.zip) · [code](../../tree/1.8b) |
+| 1.7b | 4 December 2026 | Voice becomes conversation | [zip](../../archive/refs/tags/1.7b.zip) · [code](../../tree/1.7b) |
+| 1.6b | 4 November 2026 | Works at night too | [zip](../../archive/refs/tags/1.6b.zip) · [code](../../tree/1.6b) |
+
+The `main` branch holds the work in progress after the latest release: for a quiet life, download a release from the table. Each release has its own presentation page and its own guide.
+
+### What changed, release by release
+The full list is in **[NOVITA.md](NOVITA.md)** (in Italian). Here is the summary.
+
+**In progress, after 1.9b**
+- **The night is a single round.** One round at the time you choose, one job at a time; if it is interrupted it resumes where it was.
+- **"Riservatezza" (privacy) page.** It says plainly what stays at home and, for each way out, who receives the data and whether that way is open right now.
+
+**1.9b: learns from her mistakes**
+- The corrections she receives are checked and, if they are true, become rules that stay.
+- She chooses which memories to use based on the question; the rules you gave her always stay.
+- Every night she compares the week with the one before: how many corrections, how many things learned.
+- Shorter answers.
+- The interface is split into pieces: same page, but each part lives in its own file.
+
+**1.8b: senses the home**
+- She knows in real time what happens at home, notices it on her own and reports it with real data.
+- She knows what she has available (eyes, senses, voice, hands) and no longer says "I have no access" to what she has.
+- No longer sewn onto one home: names, addresses and devices are settings and data files, outside the code.
+- On Discord she is a presence: she talks with guests without revealing anything about the home.
+- Faster, with more voices to choose from; at night she learns on her own by rereading conversations.
+
+**1.7b: voice becomes conversation**
+- Call mode, Discord voice room and a tabletop voice device.
+- She does what she says: clear commands are really executed, and she no longer makes up actions or data.
+- Privacy and spending under control: "All local", permission centre, spending caps in euros.
+- Music, radio, files, photos and videos in one place.
+- Interface redone for the phone, and settings on three levels.
+
+**1.6b: works at night too**
+- Training, self-review and wiki run in a row at night; in the morning a single report arrives.
+- A new rule stays only if the 33 training tests improve.
+- The wiki is born: knowledge becomes a set of readable, editable text files.
+- Packages with an integrity check and no real configuration inside.
+- A sturdier interface on narrow windows and tablets.
+
+## Privacy, in a few lines
+- By default **nothing leaves your computer**: model, voice, memory and documents stay with you.
+- Only the features you turn on go out: web search and weather (the requests), the **Edge** voices (the text read aloud goes to an unofficial Microsoft service), Radio Browser, the download of models and voices, and an external AI service if you choose one.
+- Keys (tokens, API keys) stay only on your computer, in files you can read.
+- Error reports are off until you turn them on, and personal data is masked before they leave.
+- The values of your home (addresses, names, keys) never go into the code: they live in `config.yaml`, in `.env` and in the `dati/` folder, which stay on your computer.
+- What is NOT guaranteed: a language model can be wrong. AlisAI asks for confirmation before delicate actions, but you decide what to let her do.
+
+## Documentation
+Most documents are in Italian.
+
+| Topic | Where |
+|---|---|
+| This page in Italian | [README.it.md](README.it.md) |
+| Installation and first start | [LEGGIMI.md](LEGGIMI.md) |
+| What is new, and differences between releases | [NOVITA.md](NOVITA.md) |
+| What is planned | [ROADMAP.md](ROADMAP.md) |
+| Unraid server, step by step | [server/INSTALLA_SU_UNRAID.md](server/INSTALLA_SU_UNRAID.md) |
+| Home senses and Home Assistant | [docs/SENSI_DI_CASA.md](docs/SENSI_DI_CASA.md) |
+| Graphics cards and models | [docs/HARDWARE_E_MODELLI.md](docs/HARDWARE_E_MODELLI.md) |
+| Discord | [server/DISCORD.md](server/DISCORD.md) |
+| Rules for those who change the code (also with an AI) | [AGENTS.md](AGENTS.md) |
+
+## How to help
+- **Found a problem?** [Open an issue](../../issues/new?template=segnalazione_problema.md): release, what you did, what you expected. English is fine.
+- **Have an idea?** [Propose it](../../issues/new?template=idea.md): which problem it solves and how you imagine it.
+- **Want to write code?** Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). For large things open a proposal first, so you do not work for nothing.
+- **A vulnerability?** Not in public: follow [SECURITY.md](SECURITY.md).
+
+## Security
+By default AlisAI opens only on the computer where it runs. To use it from outside your home use your own VPN (for example Tailscale), always with the access key. Do not expose it directly to the internet.
+
+## License
+AlisAI is free software, released under the **GNU AGPL-3.0** license (the text is in the [LICENSE](LICENSE) file): you may use, study, modify and redistribute it. If you distribute it, or offer it to others as a network service, you must make the source code of your changes available under the same license. Notices about third-party components are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The name "AlisAI" and the logo remain their author's.
+
+## Support the project
+AlisAI is and stays usable **in full and for free**: no feature is paid, and none will be.
+
+Behind it there is one person, working on it in their spare time: evenings, nights and weekends spent designing it, testing it in their own home, fixing it and redoing it when it did not work. On top of that come real costs: the power for an always-on server, the graphics cards, the AI services used to write and test it.
+
+If AlisAI is useful to you, or you simply like the idea, a voluntary donation helps keep it alive and growing. It buys nothing and unlocks nothing: it is a thank you, and a way of saying "keep going".
+
+🚧 **Work in progress:** the way to donate will be listed here.
+
+Help that costs nothing counts too:
+- **a star** for the project here on GitHub, so that other people find it;
+- **an issue** when something does not work, or the story of how you installed it;
+- **telling** someone who might use it.

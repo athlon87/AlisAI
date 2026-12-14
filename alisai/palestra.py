@@ -20,7 +20,6 @@ import re
 import threading
 import time
 import uuid
-from datetime import datetime
 
 from alisai.config import DATA
 
@@ -534,8 +533,7 @@ class Palestra:
         self.stop_ev = threading.Event()
         self.th: threading.Thread | None = None
         self.stato = {"attiva": False, "fase": "", "inizio": 0, "fine": 0, "log": [], "ultimo": None}
-        self.ultimo_esito = None
-        threading.Thread(target=self._pianifica, daemon=True, name="palestra-notte").start()
+        self.ultimo_esito = None   # di notte la fa partire il giro unico (notte.py): qui non c'è più un orologio
 
     def _c(self, k, d):
         return self.core.cfg.get_path("palestra." + k, d)
@@ -552,30 +550,6 @@ class Palestra:
         except Exception:  # noqa: BLE001
             q = 0.0
         return (time.time() - q) / 60 if q else 9999.0
-
-    def _pianifica(self):
-        time.sleep(120)
-        while True:
-            try:
-                time.sleep(60)
-                if self._c("attiva", True) not in (True, "true", "True", 1) or (self.th and self.th.is_alive()):
-                    continue
-                from alisai import notte
-                if notte.occupata(self.core):   # Rebrain o Wiki stanno lavorando: si aspetta il proprio turno
-                    continue
-                m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", str(self._c("ora", "02:30")))
-                h0 = int(m[1]) * 60 + int(m[2]) if m else 150
-                adesso = datetime.now()
-                n = adesso.hour * 60 + adesso.minute
-                nella_finestra = h0 <= n < h0 + 240
-                ultima = max([c["t"] for c in carica()["corse"]] or [0])
-                if nella_finestra and time.time() - ultima > 20 * 3600 and self._inattiva_da_min() >= 30:
-                    if not notte.serve(self.core, "palestra")[0]:   # niente di cambiato, o non è la notte dei lavori pesanti
-                        continue
-                    if self.avvia(False).get("ok"):
-                        notte.fatto(self.core, "palestra")
-            except Exception:  # noqa: BLE001
-                log.debug("palestra: pianificazione", exc_info=True)
 
     def avvia(self, a_mano: bool = True) -> dict:
         if self.th and self.th.is_alive():

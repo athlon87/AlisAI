@@ -338,7 +338,7 @@ function iaMenu(forza) {   // tendina dell'IA esterna: servizi attivi, quello in
   const riga = (id, nome, nota, ok) => `<button type="button" class="ia-s ${att(id) ? "on" : ""}" data-id="${esc(id)}" ${loc || !ok ? "disabled" : ""}><i></i><span><b>${esc(nome)}</b><small>${esc(nota)}</small></span>${att(id) ? "<em>IN USO</em>" : ""}</button>`;
   const nomeP = (iaCloud || "Claude").split(" (")[0];
   m.innerHTML = `<h6>IA esterna</h6>` +
-    (loc ? `<div class="ia-avv"><b>🔒 Tutto locale</b> I servizi esterni sono spenti e nessun dato esce. Per riaprirli dì «torna come prima» oppure usa il Centro permessi.<button type="button" class="ia-link" id="ia-perm">Apri il Centro permessi</button></div>` : "") +
+    (loc ? `<div class="ia-avv"><b>🔒 Tutto locale</b> I servizi di IA esterni sono spenti: a ragionare è solo il cervello di casa. Ricerche su internet, meteo, Telegram e Discord restano aperti (vedi Impostazioni → Riservatezza). Per riaprirli dì «torna come prima» oppure usa il Centro permessi.<button type="button" class="ia-link" id="ia-perm">Apri il Centro permessi</button></div>` : "") +
     (claudeOk ? riga("paga", nomeP, "a pagamento: usa il modo qui sotto", true) : riga("paga", nomeP, "non collegato: " + (claudeMsg || "manca la chiave"), false)) +
     FREE.lista.map(x => riga(x.id, x.nome.split(" (")[0], "gratuito: esce solo la domanda, in automatico", true)).join("") +
     (FREE.lista.length ? "" : `<div class="ia-nota">Nessun servizio gratuito configurato.</div>`) +

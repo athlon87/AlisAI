@@ -2,9 +2,23 @@
 
 Qui c'è cosa è cambiato a ogni versione, dalla più recente alla più vecchia, e in fondo le differenze tra una versione e la successiva.
 
-**Versioni:** [1.9b](#19b--13-dicembre-2026) · [1.8b](#18b--6-dicembre-2026-aggiornata-con-i-lavori-fino-al-12-dicembre) · [1.7b](#17b--4-dicembre-2026-lavori-dal-4-novembre) · [1.6b](#16b--4-novembre-2026) · [1.5b](#15b--2-novembre-2026)
+**Versioni:** [Dopo la 1.9b](#dopo-la-19b--lavori-del-14-dicembre-2026-non-ancora-una-versione) · [1.9b](#19b--13-dicembre-2026) · [1.8b](#18b--6-dicembre-2026-aggiornata-con-i-lavori-fino-al-12-dicembre) · [1.7b](#17b--4-dicembre-2026-lavori-dal-4-novembre) · [1.6b](#16b--4-novembre-2026) · [1.5b](#15b--2-novembre-2026)
 
 **Differenze tra una versione e l'altra:** [1.8b → 1.9b](#differenze-18b--19b) · [1.7b → 1.8b](#differenze-17b--18b) · [1.6b → 1.7b](#differenze-16b--17b) · [1.5b → 1.6b](#differenze-15b--16b)
+
+## Dopo la 1.9b — lavori del 14 dicembre 2026 (non ancora una versione)
+
+### Memoria e apprendimento
+- **La notte è un giro unico.** Prima c'erano quattro orologi separati (Palestra, Rebrain, Wiki, Sonno), ognuno con la sua ora. Ora c'è un solo giro che parte all'ora scelta nel Sogno REM e fa un lavoro alla volta, sempre nello stesso ordine: Casa, Sonno, Rebrain, Palestra, Wiki.
+- **Finisce quello che comincia.** Il piano della notte resta scritto: se viene interrotta o riavviata riprende dal punto in cui era. Un lavoro che non riesce viene riprovato poche volte; quello che non finisce entro la mattina lo fa la notte dopo, anche se non è la notte dei lavori pesanti.
+- **Niente sprechi.** I lavori pesanti restano nella notte stabilita e solo se è cambiato qualcosa; un lavoro spento o che non serve viene saltato subito. Non comincia un lavoro se non c'è il tempo per finirlo, e il tempo lo stima da quanto è durato le ultime volte.
+- **Impara dal giro.** Se la Palestra trova prove che prima passavano e ora no, la notte dopo ricontrolla proprio quelle, una volta sola. Una Palestra fatta a metà non conta come fatta. Il rapporto del mattino dice cosa ha finito, cosa ha rimandato e perché.
+- Le impostazioni delle ore separate di Wiki e Rebrain non ci sono più: resta un'ora sola.
+- Provato con le prove automatiche e nella partenza del giro; un giro intero vero sul server è ancora da osservare.
+
+### Riservatezza
+- **Pagina «Riservatezza»** (Impostazioni → Avanzate). Dice in chiaro cosa resta sempre in casa e, per ogni via verso l'esterno, a chi vanno i dati, quali dati e se adesso è aperta: «esce», «solo se lo chiedi» o «non esce». Lo legge dallo stato vero del programma; non cambia niente (gli interruttori restano nel Centro permessi) e non mostra chiavi, token o indirizzi. In fondo conta le richieste uscite negli ultimi sette giorni e i dati nascosti.
+- **«Tutto locale» spegne anche la voce di Amazon.** Prima passava a una voce di casa solo se la voce era quella di Microsoft; con quella di Amazon il testo detto continuava a uscire. «Torna come prima» la rimette. Se non c'è una voce di casa pronta lo dice. La scritta che compare con «Tutto locale» acceso ora dice il vero: ricerche, meteo, Telegram e Discord restano aperti.
 
 ## 1.9b — 13 dicembre 2026
 

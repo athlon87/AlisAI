@@ -37,7 +37,7 @@ async function impApri(sez) {
   catch (e) { if (/proprietario/.test(e.message || "")) adminBox($("imp-corpo"), "Impostazioni", () => impApri(sez)); else $("imp-corpo").innerHTML = `<div class="avhelp">${esc(e.message || "Non riesco a leggere le impostazioni.")}</div>`; return; }
   livelloSet(IMP.dati.valori); webSend({ type: "modelli" }); impDisegna();
 }
-const SPEC = { "Cervello e modelli": ["Modi", "Modelli", "Computer di casa"], "Voce": ["Voice Studio", "Audio", "Parla con un'altra IA"], "Memoria e Mente": ["Mente", "Sogno REM", "Rebrain", "Palestra", "Wiki", "Dialogo con altre IA"], "Avanzate": ["Centro permessi", "Prestazioni", "Strumenti", "Diagnostica", "Diario", "Segnalazioni", "Componenti", "Toolkit IT", "Media", "MCP", "Accesso da fuori", "Il progetto"] };
+const SPEC = { "Cervello e modelli": ["Modi", "Modelli", "Computer di casa"], "Voce": ["Voice Studio", "Audio", "Parla con un'altra IA"], "Memoria e Mente": ["Mente", "Sogno REM", "Rebrain", "Palestra", "Wiki", "Dialogo con altre IA"], "Avanzate": ["Centro permessi", "Riservatezza", "Prestazioni", "Strumenti", "Diagnostica", "Diario", "Segnalazioni", "Componenti", "Toolkit IT", "Media", "MCP", "Accesso da fuori", "Il progetto"] };
 const impGrp = n => Object.keys(SPEC).find(g => SPEC[g].includes(n)) || n;
 const IMP_ICONE = { "Generale": "⚙", "Cervello e modelli": "🧠", "Claude e servizi esterni": "☁", "Voce": "🎙", "Memoria e Mente": "💭", "Casa": "🏠", "Canali": "💬", "Automazioni e avvisi": "🔔", "Avanzate": "🛠" };
 function impDisegna() {

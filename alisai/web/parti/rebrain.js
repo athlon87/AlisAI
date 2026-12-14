@@ -48,6 +48,7 @@ function impSpeciale(c) {
   if (IMP.sez === "Sogno REM") return impSognoPag(c);   // alisai/web/sogno.js
   if (IMP.sez === "Rebrain") return impRebrain(c);
   if (IMP.sez === "Centro permessi") return impPermessiPag(c);   // alisai/web/permessi.js
+  if (IMP.sez === "Riservatezza") return impRiservatezzaPag(c);   // alisai/web/riservatezza.js
   if (IMP.sez === "Palestra") return impPalestraPag(c);   // alisai/web/palestra.js
   if (IMP.sez === "Media" && window.impMediaPag) return impMediaPag(c);   // alisai/web/filemanager.js
   if (IMP.sez === "Wiki") return impWikiPag(c);   // alisai/web/wiki.js

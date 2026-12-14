@@ -307,6 +307,27 @@ class TuttoLocale(Base):
             self.assertIn("come prima", out2)
             self.assertIn("Edge", out2)
 
+    def test_spegne_anche_la_voce_di_amazon_e_la_rimette(self):
+        self.cfg["voce"]["tts"] = "polly"
+        out = scelte.tutto_locale()
+        self.assertEqual(self.cfg["voce"]["tts"], "kokoro")        # il testo detto non va più ad Amazon
+        self.assertIn("voce online Amazon Polly: ora parlo con Kokoro", out)
+        out2 = scelte.torna_come_prima()
+        self.assertEqual(self.cfg["voce"]["tts"], "polly")
+        self.assertIn("Amazon Polly", out2)
+
+    def test_voce_di_amazon_senza_voce_di_casa_lo_dice(self):
+        self.cfg["voce"]["tts"] = "polly"
+        self.installati = {"edge"}
+        out = scelte.tutto_locale()
+        self.assertEqual(self.cfg["voce"]["tts"], "polly")
+        self.assertIn("il testo che dico passa da Amazon", out)
+
+    def test_voce_di_casa_non_viene_toccata(self):
+        self.cfg["voce"]["tts"] = "piper"
+        scelte.tutto_locale()
+        self.assertEqual(self.cfg["voce"]["tts"], "piper")
+
     def test_gia_in_tutto_locale_e_niente_da_ripristinare(self):
         self.assertIn("niente da ripristinare", scelte.torna_come_prima())
         scelte.tutto_locale()

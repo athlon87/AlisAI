@@ -895,6 +895,15 @@ async def api_permessi_leggi(token: str = "", admin: str = ""):
     return await asyncio.to_thread(permessi.elenco, core)
 
 
+@app.get("/api/riservatezza")
+async def api_riservatezza(token: str = "", admin: str = ""):
+    """Riservatezza: cosa resta in casa e cosa esce, a chi e con quali dati (mai chiavi, token o indirizzi). Sola lettura, solo proprietario."""
+    if not _ok_imp(token, admin):
+        raise HTTPException(401)
+    from alisai import riservatezza
+    return await asyncio.to_thread(riservatezza.elenco, core)
+
+
 @app.post("/api/permessi")
 async def api_permessi_cambia(request: Request, token: str = "", admin: str = ""):
     if not _ok_imp(token, admin):
@@ -967,6 +976,11 @@ async def api_costi(token: str = "", admin: str = ""):
 @app.get("/costi.js")
 async def pagina_costi_js():
     return FileResponse(WEB / "costi.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/riservatezza.js")
+async def pagina_riservatezza_js():
+    return FileResponse(WEB / "riservatezza.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/permessi.js")
@@ -1877,7 +1891,7 @@ async def api_wiki(token: str = "", admin: str = "", pagina: str = ""):
             raise HTTPException(404)
     d = await asyncio.to_thread(wiki.stato)
     d["lavoro"] = wiki.get(core).stato
-    d["impostazioni"] = {"attiva": core.cfg.get_path("wiki.attiva", True), "ora": core.cfg.get_path("wiki.ora", "04:30"), "inbox": core.cfg.get_path("wiki.inbox", "")}
+    d["impostazioni"] = {"attiva": core.cfg.get_path("wiki.attiva", True), "ora": core.cfg.get_path("palestra.ora", "02:30"), "inbox": core.cfg.get_path("wiki.inbox", "")}
     return d
 
 

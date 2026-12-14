@@ -1,6 +1,7 @@
 """LA NOTTE DI ALISA: un solo rapporto la mattina invece di tre.
 
-Di notte lavorano da sole la Palestra (prove e regole), Rebrain (ordine nei ricordi, regole di tono provate dalla Palestra) e la Wiki (appunti in ordine).
+Di notte Alisa fa un giro solo, in fila e sempre nello stesso ordine: Sonno (impara dalla giornata), Rebrain (riordina i ricordi), Palestra (misura
+come risponde dopo aver imparato), Wiki (mette in ordine gli appunti). Un solo orologio, qui dentro; se un passo viene interrotto riprende da lì.
 Alle 07:30 (modificabile) arriva su Telegram UN messaggio con quello che è successo e, solo dove serve il tuo parere, pochi pulsanti:
   ✅ / ❌ per le regole proposte dalla Palestra e per le poche proposte di Rebrain che toccano ricordi esistenti,
   ↩ per annullare con un tocco ciò che Alisa ha applicato da sola.
@@ -13,7 +14,7 @@ import logging
 import re
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from alisai.config import DATA
 
@@ -37,6 +38,8 @@ def occupata(core) -> str:
     """Quale lavoro notturno sta girando adesso («palestra», «rebrain», «wiki»), o vuoto: i lavori si mettono in fila, non si pestano i piedi sul modello."""
     if _M is not None and _M.th and _M.th.is_alive():
         return "maratona"
+    if _R is not None and _R.is_alive() and _passo_ora.get("nome") in ("sonno", "casa"):   # lo studio del giro notturno usa il modello come gli altri
+        return "sonno"
     try:
         from alisai import palestra, rebrain, wiki
         for nome, oggetto in (("palestra", palestra.get(core)), ("rebrain", rebrain.get(core)), ("wiki", wiki.get(core))):
@@ -110,9 +113,10 @@ def _novita_rebrain(core) -> tuple[int, int]:
             int(m._q("SELECT COUNT(*) c FROM cronologia WHERE ruolo='utente' AND quando > ?", (ultima,))[0]["c"]))
 
 
-def serve(core, lavoro: str, adesso: datetime | None = None) -> tuple[bool, str]:
+def serve(core, lavoro: str, adesso: datetime | None = None, ogni_notte: bool = False) -> tuple[bool, str]:
     """(si fa stanotte?, perché). `lavoro`: «palestra» o «rebrain». Se non si fa, il motivo finisce nel rapporto del mattino.
-    Con `notte.solo_se_serve: false` tutto torna come prima (ogni notte)."""
+    Con `notte.solo_se_serve: false` tutto torna come prima (ogni notte). `ogni_notte`: il lavoro era dovuto dalla notte prima
+    (interrotto o rimandato), quindi non aspetta la notte dei lavori pesanti; resta il controllo «c'è qualcosa di nuovo?»."""
     if core.cfg.get_path("notte.solo_se_serve", True) in (False, "false", "False", 0):
         return True, ""
     adesso = adesso or datetime.now()
@@ -120,7 +124,7 @@ def serve(core, lavoro: str, adesso: datetime | None = None) -> tuple[bool, str]
         g = int(core.cfg.get_path("notte.giorno_pesante", 2))   # 0 = lunedì … 6 = domenica; -1 = ogni notte (ma sempre solo se serve)
     except (TypeError, ValueError):
         g = 2
-    notte_giusta = g < 0 or adesso.weekday() == g % 7
+    notte_giusta = g < 0 or ogni_notte or adesso.weekday() == g % 7
     aspetto = f"aspetto la notte di {GIORNI[g % 7]}"
     si, motivo = True, ""
     try:
@@ -188,9 +192,142 @@ def attivita(core) -> dict | None:
                 return r
         if m:
             return {"nome": "Notte di lavoro", "fase": str(m.get("fase", ""))[:90], "da": m.get("inizio", 0), "giro": m.get("giro", 0), "giri": m.get("giri", 0)}
+        if _R is not None and _R.is_alive() and _passo_ora.get("nome"):
+            return {"nome": NOMI_PASSI.get(_passo_ora["nome"], "Notte"), "fase": FASI_PASSI.get(_passo_ora["nome"], ""), "da": _passo_ora.get("da", 0) or time.time()}
     except Exception:  # noqa: BLE001
         log.debug("notte: attivita", exc_info=True)
     return None
+
+
+# ---------------------------------------------------------------- il giro unico della notte
+# Prima c'erano quattro orologi (Palestra, Rebrain, Wiki, più il Sonno qui dentro), ognuno con la sua ora e la sua finestra: la Palestra
+# poteva misurare prima che il Sonno avesse imparato, e un lavoro interrotto (riavvio, qualcuno in stanza, modello spento) saltava in
+# silenzio, anche per una settimana. Adesso c'è un piano solo, scritto su file: dall'ora di «Sogno REM» i passi si fanno uno alla volta,
+# sempre in quest'ordine, e ciò che non finisce resta dovuto: riprende nella stessa notte o, se non c'è più tempo, in quella dopo.
+PASSI = ("casa", "sonno", "rebrain", "palestra", "wiki")   # casa = rilettura di Home Assistant (sola lettura, senza modello)
+NOMI_PASSI = {"casa": "Casa", "sonno": "Sonno", "rebrain": "Rebrain", "palestra": "Palestra", "wiki": "Wiki"}
+FASI_PASSI = {"casa": "rileggo i dispositivi di casa", "sonno": "ripasso la giornata", "rebrain": "riordino i ricordi", "palestra": "mi metto alla prova", "wiki": "ordino gli appunti"}
+STIMA = {"casa": 1, "sonno": 15, "rebrain": 15, "palestra": 15, "wiki": 5}   # minuti: valgono finché non c'è una durata misurata nelle notti prima
+DECISI = ("fatto", "saltato", "rimandato")
+FILE_PIANO = DATA / "notte_piano.json"
+_R: threading.Thread | None = None   # il passo in corso
+_passo_ora: dict = {}
+
+
+def _piano_leggi() -> dict:
+    try:
+        d = json.loads(FILE_PIANO.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        d = {}
+    return d if isinstance(d, dict) else {}
+
+
+def _piano_scrivi(d: dict) -> None:
+    try:
+        tmp = FILE_PIANO.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(FILE_PIANO)
+    except OSError:
+        log.debug("notte: piano non scritto", exc_info=True)
+
+
+def _minuti(testo, pred: int) -> int:
+    m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", str(testo or ""))
+    return int(m[1]) * 60 + int(m[2]) if m and int(m[1]) < 24 and int(m[2]) < 60 else pred
+
+
+def finestra(cfg, adesso: datetime) -> tuple[str, float] | None:
+    """(notte, fine) se adesso si può lavorare, altrimenti None. Comincia all'ora di «Sogno REM» (`palestra.ora`: è l'unica ora che conta) e dura
+    cinque ore, ma si chiude all'ora del rapporto se arriva prima: la mattina il racconto dev'essere completo. La notte prende il nome dal giorno in cui comincia."""
+    h0 = _minuti(cfg.get_path("palestra.ora", "02:30"), 150)
+    try:
+        lunga = max(60, min(600, int(float(cfg.get_path("notte.durata_ore", 5)) * 60)))
+    except (TypeError, ValueError):
+        lunga = 300
+    fino_al_rapporto = (_minuti(cfg.get_path("notte.rapporto_ora", "07:30"), 450) - h0) % 1440
+    if 30 <= fino_al_rapporto < lunga:
+        lunga = fino_al_rapporto
+    for giorni_fa in (0, 1):   # la finestra di oggi, o quella cominciata ieri sera e ancora aperta
+        inizio = datetime(adesso.year, adesso.month, adesso.day) - timedelta(days=giorni_fa) + timedelta(minutes=h0)
+        if inizio <= adesso < inizio + timedelta(minutes=lunga):
+            return f"{inizio:%Y-%m-%d}", (inizio + timedelta(minutes=lunga)).timestamp()
+    return None
+
+
+def _stima(piano: dict, nome: str) -> float:
+    """Quanti minuti serve di solito quel passo: la mediana delle ultime cinque notti in cui è finito. Serve a non cominciare ciò che non farebbe in tempo a finire."""
+    m = [float(v["passi"][nome]["minuti"]) for v in piano.get("storia") or [] if ((v.get("passi") or {}).get(nome) or {}).get("stato") == "fatto" and v["passi"][nome].get("minuti")][-5:]
+    return sorted(m)[len(m) // 2] if m else STIMA[nome]
+
+
+def _sigla(f) -> str:
+    return str(f["id"] if isinstance(f, dict) else f)
+
+
+def _confronto(ult: dict, prec: dict | None) -> dict:
+    """Cosa è cambiato tra due misure complete della Palestra: le prove che passavano e ora no, e quelle tornate a posto. Solo le sigle delle prove."""
+    falliti = sorted(_sigla(f) for f in ult.get("falliti") or [])
+    e = {"passate": ult.get("passate"), "totale": ult.get("totale"), "falliti": falliti[:12], "peggiorate": [], "tornate": []}
+    if prec and prec.get("ok_ids") is not None and prec.get("totale") == ult.get("totale"):
+        ok_prima, ok_ora = {str(i) for i in prec["ok_ids"]}, {str(i) for i in ult.get("ok_ids") or []}
+        e["peggiorate"] = [i for i in falliti if i in ok_prima][:12]
+        e["tornate"] = sorted(_sigla(f) for f in prec.get("falliti") or [] if _sigla(f) in ok_ora)[:12]
+    return e
+
+
+def _chiudi(piano: dict) -> dict:
+    """La notte è finita (tutti i passi decisi, o finestra chiusa). Ciò che non è finito resta dovuto alla notte dopo, e il giro entra nella storia:
+    le durate servono a stimare quanto tempo ci vuole, e se dopo aver imparato qualche prova è peggiorata la Palestra si rifà una volta per capire se è un caso."""
+    passi, domani = piano.setdefault("passi", {}), {}
+    for nome in PASSI:
+        p = passi.setdefault(nome, {"stato": "da fare"})
+        if p.get("stato") not in DECISI:
+            p.update(stato="rimandato", motivo=p.get("motivo") or piano.get("attesa") or "la notte è finita prima")
+        if p["stato"] == "rimandato" and nome in ("rebrain", "palestra"):   # gli altri passi si rifanno comunque ogni notte
+            domani[nome] = {"motivo": p.get("motivo", "")}
+    pal = (passi["palestra"].get("esito") or {}) if passi["palestra"]["stato"] == "fatto" else {}
+    if pal.get("peggiorate") and not ((piano.get("dovuti") or {}).get("palestra") or {}).get("forza"):   # un solo ricontrollo: niente catene
+        domani["palestra"] = {"motivo": f"ricontrollo di {len(pal['peggiorate'])} prove peggiorate", "forza": True, "prove": pal["peggiorate"]}
+    voce = {"notte": piano.get("notte"), "passi": {n: {k: p[k] for k in ("stato", "minuti", "motivo") if k in p} for n, p in passi.items()}}
+    if pal:
+        voce["palestra"] = {k: pal.get(k) for k in ("passate", "totale", "peggiorate", "tornate", "confermate")}
+    piano.update(chiusa=True, fine_giro=time.time(), attesa="", domani=domani, storia=((piano.get("storia") or []) + [voce])[-30:])
+    log.info("notte: giro del %s chiuso (%s)%s", piano.get("notte"), ", ".join(f"{n} {passi[n]['stato']}" for n in PASSI),
+             "; dovuti alla prossima notte: " + ", ".join(domani) if domani else "")
+    return piano
+
+
+def giro_righe(imparato_stanotte: bool = False) -> tuple[list[str], bool]:
+    """Per il rapporto del mattino: com'è andato il giro. (righe, c'è qualcosa che vale la pena sapere)."""
+    piano = _piano_leggi()
+    if not piano.get("notte") or time.time() - piano.get("inizio", 0) > RECENTE:
+        return [], False
+    passi, righe, da_sapere = piano.get("passi") or {}, [], False
+    fatti = [f"{NOMI_PASSI[n]} {max(1, round(passi[n].get('minuti', 0)))} min" for n in PASSI if n != "casa" and (passi.get(n) or {}).get("stato") == "fatto"]
+    if fatti:
+        righe.append("🌙 Giro della notte, in fila: " + " → ".join(fatti))
+    for n in PASSI:
+        p = passi.get(n) or {}
+        if p.get("stato") in ("rimandato", "incompleto"):
+            da_sapere = True
+            righe.append(f"⏸ {NOMI_PASSI[n]} non finito: {p.get('motivo') or 'interrotto'}. Lo riprendo la prossima notte, non va perso.")
+        elif p.get("stato") in ("da fare", "in corso") and not piano.get("chiusa"):
+            da_sapere = True
+            righe.append(f"⏳ {NOMI_PASSI[n]}: {'sta ancora lavorando' if p.get('stato') == 'in corso' else 'non ancora cominciato'}" + (f" ({piano['attesa']})" if piano.get("attesa") else ""))
+    pal = ((passi.get("palestra") or {}).get("esito") or {}) if (passi.get("palestra") or {}).get("stato") == "fatto" else {}
+    dov = ((piano.get("dovuti") or {}).get("palestra") or {}).get("prove") or []
+    if pal.get("confermate"):
+        da_sapere = True
+        righe.append("⚠ Confermato: " + ", ".join(pal["confermate"][:6]) + " falliscono per la seconda notte di fila, non è un caso. Vanno sistemate.")
+    elif dov and pal:
+        righe.append("✔ Le prove peggiorate ieri notte sono tornate a posto: era un caso.")
+    if pal.get("peggiorate"):
+        da_sapere = True
+        righe.append(f"⚠ {len(pal['peggiorate'])} prove che passavano ora falliscono (" + ", ".join(pal["peggiorate"][:6]) + ")."
+                     + (" Può dipendere da ciò che ho imparato stanotte (qui sopra)." if imparato_stanotte else "") + " La prossima notte le riprovo per capire se è un caso.")
+    if pal.get("tornate") and not dov:
+        righe.append("✔ Tornate a posto: " + ", ".join(pal["tornate"][:6]))
+    return righe, da_sapere
 
 
 def componi(core) -> dict:
@@ -277,6 +414,9 @@ def componi(core) -> dict:
     if wk or attesa:
         novita = True
         righe.append(f"📚 Wiki: {len(wk)} pagine nuove o aggiornate" + (f", {attesa} appunti ancora in attesa" if attesa else ""))
+    gr, da_sapere = giro_righe(bool(lz or (reb and reb["applicate"])))
+    righe += gr
+    novita = novita or da_sapere
     for s in saltati():   # non è un guasto: è una scelta, e si dice (da sola non fa partire il messaggio)
         righe.append(f"💤 Saltato perché non serviva · {s}")
     if prop or (reb and reb["da_decidere"]):
@@ -527,12 +667,14 @@ class Notte:
                 time.sleep(60)
                 self._a_comando()
                 self._veglia()
-                self._sonno()
+                self._notturno()
                 if self.core.cfg.get_path("notte.telegram", True) not in (True, "true", "True", 1):
                     continue
                 m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", str(self.core.cfg.get_path("notte.rapporto_ora", "07:30")))
                 h0 = int(m[1]) * 60 + int(m[2]) if m else 450
                 adesso = datetime.now()
+                if _R is not None and _R.is_alive() and adesso.hour * 60 + adesso.minute < h0 + 40:   # l'ultimo passo sta finendo: il racconto aspetta, così è completo
+                    continue
                 if h0 <= adesso.hour * 60 + adesso.minute < h0 + 240 and _leggi().get("ultimo") != f"{adesso:%Y-%m-%d}":
                     esito = invia(self.core)
                     log.info("notte: %s", esito)
@@ -567,7 +709,7 @@ class Notte:
 
     def _a_comando(self):
         """Il giro notturno fatto partire a mano: chi amministra il server scrive `notte_adesso.json` nella cartella dei dati
-        (per esempio {"lavori": ["sonno", "palestra", "rebrain"]}) e il giro parte appena Alisa è libera, a qualunque ora.
+        (per esempio {"lavori": ["sonno", "rebrain", "palestra"]}; valgono gli stessi passi del giro della notte) e il giro parte appena Alisa è libera, a qualunque ora.
         L'avanzamento sta in `notte_giro.json`. La richiesta scade dopo tre ore."""
         global _G
         if not FILE_ADESSO.exists() or (_G and _G.is_alive()):
@@ -586,7 +728,7 @@ class Notte:
             _giro_scrivi({"stato": "in attesa", "motivo": attesa, "t": time.time()})
             return
         FILE_ADESSO.unlink(missing_ok=True)
-        lavori = [x for x in (d.get("lavori") or ["sonno", "palestra", "rebrain"]) if x in ("sonno", "palestra", "rebrain")]
+        lavori = [x for x in (d.get("lavori") or ["sonno", "rebrain", "palestra"]) if x in PASSI]
         _G = threading.Thread(target=self._giro, args=(lavori,), daemon=True, name="notte-giro")
         _G.start()
 
@@ -597,23 +739,10 @@ class Notte:
             st["passo"], t0 = nome, time.time()
             _giro_scrivi(st)
             try:
-                if nome == "sonno":
-                    self._studia(datetime.now())
-                    so = _leggi().get("sonno", {})
-                    esito = {"imparate": so.get("n_imparate", 0), "conversazioni": so.get("conv", {}).get("n", 0), "da_conversazioni": so.get("conv", {}).get("n_imparate", 0),
-                             "correzioni_viste": so.get("lezioni", {}).get("viste", 0), "regole": len(so.get("lezioni", {}).get("regole", []))}
-                else:
-                    from alisai import palestra, rebrain
-                    ogg = palestra.get(self.core) if nome == "palestra" else rebrain.get(self.core)
-                    r = ogg.avvia(False) if nome == "palestra" else ogg.avvia(str(self.core.cfg.get("nome_utente") or "l'utente"), notturna=True)
-                    esito = {"ok": bool(r.get("ok")), "errore": str(r.get("errore", ""))[:80]}
-                    if r.get("ok"):
-                        fine = time.time() + 90 * 60
-                        time.sleep(3)
-                        while ogg.th and ogg.th.is_alive() and time.time() < fine:
-                            time.sleep(5)
-                        fatto(self.core, nome)
-                esito["minuti"] = round((time.time() - t0) / 60, 1)
+                stato, esito = self._esegui(nome)
+                esito = {**esito, "minuti": round((time.time() - t0) / 60, 1)}
+                if stato != "fatto":
+                    esito["stato"] = stato
             except Exception as e:  # noqa: BLE001
                 log.warning("giro a comando: %s non riuscito", nome, exc_info=True)
                 esito = {"ok": False, "errore": type(e).__name__}
@@ -622,20 +751,189 @@ class Notte:
         st.update(stato="finito", fine=time.time(), passo="")
         _giro_scrivi(st)
 
-    def _sonno(self):
-        """Studio notturno: le frasi di Discord messe da parte di giorno diventano ricordi, e il diario di casa del giorno diventa un riassunto."""
-        adesso = datetime.now()
-        if not (2 * 60 + 30 <= adesso.hour * 60 + adesso.minute < 6 * 60 + 30):
+    # ------------------------------------------------------------ il giro unico della notte
+    def _libera(self) -> str:
+        """Perché adesso non si può lavorare (vuoto = via libera): un lavoro alla volta, mai mentre qualcuno la sta usando."""
+        o = occupata(self.core)
+        if o:
+            return f"sta già lavorando ({o})"
+        if _G is not None and _G.is_alive():
+            return "c'è un giro fatto partire a mano"
+        if self._in_voce():
+            return "era in una stanza vocale"
+        if self._ferma_da_min() < 30:
+            return "qualcuno la stava usando"
+        return ""
+
+    def _spento(self, nome: str) -> str:
+        """Perché quel passo non si fa per scelta di chi la usa (vuoto = si fa)."""
+        c, si = self.core.cfg.get_path, (True, "true", "True", 1)
+        if nome == "palestra" and c("palestra.attiva", True) not in si:
+            return "spenta nelle impostazioni"
+        if nome == "rebrain" and not (c("rebrain.attivo", True) in si and c("rebrain.notte", True) in si):
+            return "spento nelle impostazioni"
+        if nome == "wiki" and c("wiki.attiva", True) not in si:
+            return "spenta nelle impostazioni"
+        return ""
+
+    def _non_serve(self, piano: dict, nome: str, adesso: datetime) -> str:
+        """Perché stanotte quel passo non serve (vuoto = serve). Nessuno di questi controlli accende il modello."""
+        if nome == "sonno":
+            return "già fatto oggi" if _leggi().get("sonno_ultimo") == f"{adesso:%Y-%m-%d}" else ""
+        if nome in ("palestra", "rebrain"):
+            dov = (piano.get("dovuti") or {}).get(nome)
+            if dov and dov.get("forza"):   # il ricontrollo dopo un peggioramento: si fa e basta, una volta
+                return ""
+            si, motivo = serve(self.core, nome, adesso, ogni_notte=bool(dov))
+            return "" if si else (motivo or "non serviva")
+        return ""
+
+    def _notturno(self, adesso: datetime | None = None):
+        """Chiamato ogni minuto. Fa partire il prossimo passo del giro, uno alla volta e nell'ordine di PASSI; quello che non serve o è spento
+        si decide subito, senza aspettare. Il piano sta su file: dopo un riavvio si riparte dal passo rimasto a metà."""
+        global _R
+        if _R is not None and _R.is_alive():
             return
-        st = _leggi()
-        if st.get("sonno_ultimo") == f"{adesso:%Y-%m-%d}":
-            return
-        dc = getattr(self.core, "discord", None)
-        if dc is not None and getattr(dc, "_vc", None) is not None:   # qualcuno è ancora in stanza con lei: la V100 serve alle risposte
-            return
-        if occupata(self.core):   # palestra, rebrain o wiki stanno usando il modello: si riprova tra un minuto
-            return
-        self._studia(adesso)
+        adesso = adesso or datetime.now()
+        piano, fin = _piano_leggi(), finestra(self.core.cfg, adesso)
+        prima = json.dumps(piano, sort_keys=True, default=str)
+        if fin is None or piano.get("notte") != fin[0]:
+            if piano.get("notte") and not piano.get("chiusa"):
+                piano = _chiudi(piano)
+            if fin is not None:
+                piano = {"notte": fin[0], "inizio": adesso.timestamp(), "passi": {n: {"stato": "da fare"} for n in PASSI}, "attesa": "",
+                         "dovuti": piano.get("domani") or {}, "storia": piano.get("storia") or [], "wiki_sett": piano.get("wiki_sett", "")}
+                log.info("notte: comincia il giro del %s%s", fin[0], " (dovuti da ieri: " + ", ".join(piano["dovuti"]) + ")" if piano["dovuti"] else "")
+        if fin is not None and not piano.get("chiusa"):
+            ora, parte = adesso.timestamp(), ""
+            for nome in PASSI:
+                p = piano["passi"].setdefault(nome, {"stato": "da fare"})
+                if p["stato"] == "in corso":   # il programma è stato riavviato a metà di questo passo: si riprende da qui
+                    p.update(stato="incompleto", motivo="interrotto da un riavvio", riprova=0)
+                if p["stato"] in DECISI:
+                    continue
+                if p["stato"] == "incompleto" and p.get("tentativi", 0) >= 3:
+                    p["stato"] = "rimandato"
+                    continue
+                motivo = self._spento(nome) or self._non_serve(piano, nome, adesso)
+                if motivo:
+                    p.update(stato="saltato", motivo=motivo)
+                    continue
+                if ora + _stima(piano, nome) * 60 > fin[1]:
+                    p.update(stato="rimandato", motivo=p.get("motivo") or f"non c'era più tempo (servono circa {max(1, round(_stima(piano, nome)))} minuti)")
+                    continue
+                if p["stato"] == "incompleto" and ora < p.get("riprova", 0):
+                    piano["attesa"] = f"riprovo {NOMI_PASSI[nome]} tra qualche minuto"
+                    break
+                piano["attesa"] = "" if nome == "casa" else self._libera()   # la rilettura di casa non usa il modello: non aspetta nessuno
+                if not piano["attesa"]:
+                    parte = nome
+                break
+            else:
+                piano = _chiudi(piano)
+            if parte:
+                p = piano["passi"][parte]
+                p.update(stato="in corso", t0=time.time(), tentativi=p.get("tentativi", 0) + 1)
+                _piano_scrivi(piano)
+                _R = threading.Thread(target=self._passo, args=(parte, fin[1]), daemon=True, name="notte-" + parte)
+                _R.start()
+                return
+        if json.dumps(piano, sort_keys=True, default=str) != prima:
+            _piano_scrivi(piano)
+
+    def _passo(self, nome: str, fine: float):
+        """Un passo del giro, nel suo filo: lo fa, e scrive nel piano com'è andata."""
+        t0 = time.time()
+        _passo_ora.update(nome=nome, da=t0)
+        log.info("notte: %s comincia", NOMI_PASSI[nome])
+        try:
+            stato, esito = self._esegui(nome, fine)
+        except Exception as e:  # noqa: BLE001
+            log.warning("notte: %s non riuscito", nome, exc_info=True)
+            stato, esito = "incompleto", {"motivo": f"errore ({type(e).__name__})"}
+        finally:
+            _passo_ora.clear()
+        piano = _piano_leggi()
+        p = piano.setdefault("passi", {}).setdefault(nome, {})
+        p.update(stato=stato, t1=time.time(), minuti=round((time.time() - t0) / 60, 1), esito={k: v for k, v in esito.items() if k != "motivo"})
+        p.pop("motivo", None)
+        if esito.get("motivo"):
+            p["motivo"] = str(esito["motivo"])[:120]
+        if stato == "incompleto":
+            p["riprova"] = time.time() + 600   # non subito: se il modello non risponde, tra dieci minuti può essere tornato
+        _piano_scrivi(piano)
+        log.info("notte: %s %s in %.1f minuti%s", NOMI_PASSI[nome], stato, p["minuti"], f" ({p['motivo']})" if p.get("motivo") else "")
+
+    @staticmethod
+    def _attendi(ogg, fine: float):
+        th = ogg.th
+        while th is not None and th.is_alive() and time.time() < fine:
+            th.join(5)
+
+    def _esegui(self, nome: str, fine: float = 0) -> tuple[str, dict]:
+        """Fa un passo fino in fondo e dice com'è andata: («fatto» | «saltato» | «incompleto», esito). Lo usano il giro della notte e quello a comando.
+        «incompleto» vuol dire che va ripreso: non partito (modello non raggiungibile), o fermato a metà."""
+        t0 = time.time()
+        if nome == "casa":
+            from alisai.tools.casa import _ha, aggiorna_mappa_notturna
+            try:
+                _ha()
+            except RuntimeError:   # Home Assistant non configurato: niente da leggere
+                return "saltato", {"motivo": "Home Assistant non è collegato"}
+            testo = aggiorna_mappa_notturna()
+            (DATA / "casa_novita.txt").write_text(testo, encoding="utf-8")
+            log.info("casa: %s", testo)
+            return "fatto", {}
+        if nome == "sonno":
+            from alisai import mente
+            if mente._backend(self.core) is None:   # senza modello lo studio non impara niente e segnerebbe la giornata come studiata
+                return "incompleto", {"ok": False, "errore": "modello non raggiungibile", "motivo": "il modello non rispondeva"}
+            self._studia(datetime.now())
+            so = _leggi().get("sonno", {})
+            return "fatto", {"imparate": so.get("n_imparate", 0), "conversazioni": so.get("conv", {}).get("n", 0), "da_conversazioni": so.get("conv", {}).get("n_imparate", 0),
+                             "correzioni_viste": so.get("lezioni", {}).get("viste", 0), "regole": len(so.get("lezioni", {}).get("regole", []))}
+        from alisai import palestra, rebrain, wiki
+        if nome == "palestra":
+            ogg = palestra.get(self.core)
+            complete = [c for c in palestra.carica(True)["corse"] if c.get("completa")]
+            r = ogg.avvia(False)
+            if not r.get("ok"):
+                return "incompleto", {"ok": False, "errore": str(r.get("errore", ""))[:80], "motivo": str(r.get("errore", "non partita"))[:80]}
+            self._attendi(ogg, time.time() + 100 * 60)
+            corse = palestra.carica(True)["corse"]
+            ult = corse[-1] if corse and corse[-1].get("t", 0) >= int(t0) - 5 else None
+            if ogg.th is not None and ogg.th.is_alive() or not ult or not ult.get("completa"):
+                return "incompleto", {"ok": True, "errore": "", "motivo": "le prove si sono fermate a metà"}
+            fatto(self.core, "palestra")   # solo adesso: una misura a metà non vale come fatta
+            esito = _confronto(ult, complete[-1] if complete else None)
+            da_ricontrollare = ((_piano_leggi().get("dovuti") or {}).get("palestra") or {}).get("prove") or []
+            if da_ricontrollare:
+                esito["confermate"] = [i for i in da_ricontrollare if i in esito["falliti"]]
+            return "fatto", {"ok": True, "errore": "", **esito}
+        if nome == "rebrain":
+            ogg = rebrain.get(self.core)
+            r = ogg.avvia(str(self.core.cfg.get("nome_utente") or "l'utente"), notturna=True)
+            if not r.get("ok"):
+                return "incompleto", {"ok": False, "errore": str(r.get("errore", ""))[:80], "motivo": str(r.get("errore", "non partito"))[:80]}
+            self._attendi(ogg, time.time() + 90 * 60)
+            if ogg.th is not None and ogg.th.is_alive():
+                return "incompleto", {"ok": True, "errore": "", "motivo": "non ha finito in un'ora e mezza"}
+            sm = ogg.sommario_notte() or {}
+            return "fatto", {"ok": True, "errore": "", "applicate": len(sm.get("applicate") or []), "scartate": len(sm.get("scartate") or []), "da_decidere": len(sm.get("da_decidere") or [])}
+        if nome == "wiki":
+            ogg, adesso = wiki.get(self.core), datetime.now()
+            settimana = adesso.weekday() == 6 and _piano_leggi().get("wiki_sett") != f"{adesso:%G-%V}"   # la domenica, una volta: il riepilogo della settimana
+            r = ogg.avvia(settimana=settimana)
+            if not r.get("ok"):
+                return "incompleto", {"ok": False, "errore": str(r.get("errore", ""))[:80], "motivo": str(r.get("errore", "non partita"))[:80]}
+            self._attendi(ogg, time.time() + 60 * 60)
+            fase = str(ogg.stato.get("fase", ""))
+            if ogg.th is not None and ogg.th.is_alive() or fase.startswith("errore"):
+                return "incompleto", {"ok": True, "errore": "", "motivo": fase[:80] or "non ha finito in un'ora"}
+            if settimana:
+                _piano_scrivi({**_piano_leggi(), "wiki_sett": f"{adesso:%G-%V}"})
+            return "fatto", {"ok": True, "errore": "", "nota": fase[:80]}
+        return "saltato", {"motivo": "passo sconosciuto"}
 
     def _studia(self, adesso):
         """Lo studio vero e proprio (di notte, o subito nel giro a comando)."""
