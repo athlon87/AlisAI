@@ -51,6 +51,20 @@ VOCI = [
     # ---- Cervello
     ("cervello.ollama_server_ragionamento", "Cervello", "Ragionamento (thinking)", "bool", None,
      "Il modello «pensa» prima di rispondere: usa meglio gli strumenti ma è più lento. Disattivalo per risposte rapide.", False),
+    ("cervello.scelta_modello", "Cervello", "Scelta automatica del modello", "scelta",
+     [["spenta", "Spenta"], ["pensa", "Solo quando serve pensare"], ["veloce", "Veloce per le chiacchiere"], ["forte", "Anche il modello forte (solo per iscritto)"]],
+     "Alisa decide frase per frase quanto impegno serve. «Solo quando serve pensare»: stesso modello, ragiona solo per conti, logica e richieste in più passaggi. "
+     "«Veloce per le chiacchiere»: in più, le battute brevi le prende un modello piccolo che resta in memoria accanto al principale. "
+     "«Anche il modello forte»: in più, per codice e richieste scritte lunghe e difficili carica il modello forte al posto del principale (qualche secondo di attesa), poi rimette il principale. "
+     "A voce il modello non cambia mai, e tutto ciò che riguarda la casa resta sempre al modello principale. Ogni cambio finisce nel registro con il suo motivo.", False),
+    ("cervello.modello_veloce", "Cervello", "Modello veloce (chiacchiere)", "testo", None,
+     "Il nome del modello piccolo, come compare nella pagina Modelli. Vuoto: quel livello resta spento. Serve che il server possa tenere due modelli in memoria.", False),
+    ("cervello.modello_forte", "Cervello", "Modello forte (richieste scritte difficili)", "testo", None,
+     "Il nome del modello forte, come compare nella pagina Modelli. Vuoto: quel livello resta spento.", False),
+    ("cervello.modello_forte_vede", "Cervello", "Il modello forte vede le immagini", "bool", None,
+     "Spento: se alla richiesta è allegata una foto risponde il modello principale.", False),
+    ("cervello.modelli_caricabili", "Cervello", "Modelli che il server tiene in memoria insieme", "numero", [1, 4, 1],
+     "Deve corrispondere a quanto è impostato sul server dei modelli. Con 1 il modello veloce resta spento: usarlo vorrebbe dire scaricare ogni volta il principale.", False),
     ("cervello.ollama_server_contesto", "Cervello", "Memoria della conversazione (token)", "numero", [2048, 32768, 1024],
      "Quanto testo il modello tiene a mente. Più alto = ricorda di più ma usa più VRAM e RAM.", False),
     ("cervello.max_turni_memoria", "Cervello", "Scambi ricordati", "numero", [2, 40, 1], "Quanti messaggi recenti rimandare al modello.", False),
@@ -324,7 +338,7 @@ VOCI = [
 ]
 
 # valori usati quando nessuno ha ancora scelto (devono coincidere con quelli di alisai/sentinelle.py)
-PREDEFINITI = {"notte.solo_se_serve": True, "modi.auto": True, "sensi.attivo": True, "sensi.vista": True, "sensi.iniziativa": True, "sensi.casse": True, "sensi.cassa": "", "sensi.citofono_tv": "", "sensi.citofono_suono": True, "sensi.citofono_foto": True, "sensi.citofono_spegni": True, "sensi.citofono_torna": True, "sensi.echo": True, "sensi.luogo": True, "chiamata.attiva": True, "chiamata.con": "io", "chiamata.tasto": "altra_ia", "chiamata.obiettivo": "rispondere_meglio", "costi.attivo": True, "costi.cambio": 0.92, "sentinelle.attive": True, "sentinelle.silenzio_da": "22:30", "sentinelle.silenzio_a": "07:30", "sentinelle.riepilogo_ora": "08:00",
+PREDEFINITI = {"cervello.scelta_modello": "spenta", "cervello.modelli_caricabili": 1, "cervello.modello_forte_vede": False, "notte.solo_se_serve": True, "modi.auto": True, "sensi.attivo": True, "sensi.vista": True, "sensi.iniziativa": True, "sensi.casse": True, "sensi.cassa": "", "sensi.citofono_tv": "", "sensi.citofono_suono": True, "sensi.citofono_foto": True, "sensi.citofono_spegni": True, "sensi.citofono_torna": True, "sensi.echo": True, "sensi.luogo": True, "chiamata.attiva": True, "chiamata.con": "io", "chiamata.tasto": "altra_ia", "chiamata.obiettivo": "rispondere_meglio", "costi.attivo": True, "costi.cambio": 0.92, "sentinelle.attive": True, "sentinelle.silenzio_da": "22:30", "sentinelle.silenzio_a": "07:30", "sentinelle.riepilogo_ora": "08:00",
                "sentinelle.meteo.attiva": True, "sentinelle.meteo.ogni_min": 60, "sentinelle.traffico.attiva": False, "sentinelle.traffico.ogni_min": 15,
                "sentinelle.traffico.fasce": "06:30-09:30,16:30-19:30", "sentinelle.consegne.attiva": True, "sentinelle.consegne.ogni_min": 30,
                "sentinelle.mail.attiva": True, "sentinelle.mail.ogni_min": 10, "sentinelle.calendari.attiva": True, "sentinelle.calendari.anticipo_min": 60,
@@ -387,6 +401,11 @@ SPOSTA = {
     "cervello.claude_privacy": ("Claude e servizi esterni", "Privacy: cosa esce"),
     "cervello.hermes_privacy": ("Claude e servizi esterni", "Privacy: cosa esce"),
     "governor.scheda_pc_sempre": ("Cervello e modelli", "Scheda video"),
+    "cervello.scelta_modello": ("Cervello e modelli", "Scelta automatica del modello"),
+    "cervello.modello_veloce": ("Cervello e modelli", "Scelta automatica del modello"),
+    "cervello.modello_forte": ("Cervello e modelli", "Scelta automatica del modello"),
+    "cervello.modello_forte_vede": ("Cervello e modelli", "Scelta automatica del modello"),
+    "cervello.modelli_caricabili": ("Cervello e modelli", "Scelta automatica del modello"),
     "governor.solo_principale": ("Cervello e modelli", "Scheda video"),
     "voce.ascolto_sempre": ("Voce", "Riconoscimento vocale (ascolto)"),
     "voce.hey_alisa": ("Voce", "Riconoscimento vocale (ascolto)"),
@@ -490,6 +509,9 @@ def leggi(cfg) -> dict:
         if k in NASCOSTE:
             continue
         g, sotto = _gruppo_di(k, sez)
+        if k == "cervello.scelta_modello":   # la riga con la memoria occupata dalla combinazione scelta (calcolata dal cervello o al salvataggio)
+            from alisai import livelli
+            spieg = spieg + (" Adesso: " + livelli.riga() if livelli.riga() else " La memoria occupata dalla combinazione compare qui dopo il primo salvataggio.")
         sezioni.setdefault(g, []).append({"k": k, "et": et, "tipo": tipo, "opz": opz, "nota": spieg, "riavvio": riavvio, "sotto": sotto,
                                            "cons": CONSIGLIATI.get(k), "lab": e_da_lab(k, sez), "se_accesa": k in SE_ACCESA, "raccolta": k in CHIAVI_RACCOLTE, "base": k in BASE_VOCI})
         if tipo == "segreto":
@@ -564,6 +586,12 @@ def applica_subito(core, v: dict):
             b.keep_alive_server = str(v["cervello.tieni_in_memoria_server"])
         if "cervello.claude_uso" in v:
             core.set_claude_policy(str(v["cervello.claude_uso"]))
+        if any(k in v for k in ("cervello.scelta_modello", "cervello.modello_veloce", "cervello.modello_forte", "cervello.modelli_caricabili")):
+            try:   # ricalcola subito «ci sta / non ci sta» per la combinazione appena scelta
+                from alisai import livelli
+                livelli.stato(core, forza=True)
+            except Exception:  # noqa: BLE001
+                log.debug("stato della scelta automatica", exc_info=True)
         if "cervello.ollama_server_ragionamento" in v:
             core.server_ollama.think = v["cervello.ollama_server_ragionamento"] in (True, "true", "True")
         if "cervello.ollama_server_contesto" in v:

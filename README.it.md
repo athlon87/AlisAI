@@ -63,6 +63,7 @@ L'elenco completo è in **[NOVITA.md](NOVITA.md)**. Qui il riassunto.
 
 **In lavorazione, dopo la 1.9b**
 - **La notte è un giro unico.** Un solo giro all'ora che scegli, un lavoro alla volta; se viene interrotto riprende da dove era.
+- **Scelta automatica del modello.** Tre livelli, decisi frase per frase: il modello piccolo per le cose semplici, quello grande solo quando serve. Spenta di partenza.
 - **Pagina «Riservatezza».** Dice in chiaro cosa resta in casa e, per ogni via verso l'esterno, a chi vanno i dati e se adesso è aperta.
 
 **1.9b: impara dai propri errori**

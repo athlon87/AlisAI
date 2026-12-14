@@ -14,7 +14,7 @@ import requests
 
 from alisai import chiamata as chiam
 from alisai import chiamata_appr as appr
-from alisai import coscienza, guardia, modi, stile
+from alisai import coscienza, guardia, livelli, modi, stile
 from alisai.tools import Registry
 
 log = logging.getLogger("brain")
@@ -1245,7 +1245,10 @@ class Brain:
             for backend in locali:
                 try:
                     with self._lease(backend.label, backend.model, chi):
-                        answer = self._ask_ollama(backend, messages, on_status, can_escalate=use_claude or free_on)
+                        try:
+                            answer = self._ask_ollama(backend, messages, on_status, can_escalate=use_claude or free_on)
+                        finally:
+                            self._dopo_livello(backend)
                     break
                 except Exception:  # noqa: BLE001
                     log.exception("motore %s fallito", backend.label)
@@ -1436,6 +1439,65 @@ class Brain:
                     brain.attivi.pop(self.k, None)
                 brain.on_change()
         return _L()
+
+    def _scelta_automatica(self, backend, modo, modello, pensa, tools, testo, vocale, in_chiamata, foto):
+        """Impostazioni → «Scelta automatica del modello»: per QUESTA frase decide ragionamento (1), modello veloce (2) o modello forte (3).
+        Restituisce (modello, ragiona, strumenti). Spenta, o in dubbio, lascia tutto com'era. A voce il modello sulla scheda non cambia mai."""
+        self._tl.livello = 0
+        try:
+            sc = livelli.scelta(self.cfg)
+            if (sc == "spenta" or in_chiamata or getattr(self._tl, "palestra", False) or getattr(self._tl, "lavoro", "")
+                    or modo.get("senza_strumenti") or modello != backend.model or not isinstance(backend, OllamaHTTP)):
+                return modello, pensa, tools   # lavori notturni, chiamate e modi che hanno già scelto un loro modello non si toccano
+            core = self.reg.context.get("app")
+            srv = getattr(core, "server_ollama", None)
+            st = livelli.stato(core) if sc != "pensa" and srv is not None and backend is srv else livelli.VUOTO   # i modelli veloce e forte vivono sulla scheda del server
+            casa = bool(modi.CASA_AUTO.search(testo) or modi.parola_di_casa(testo))
+            with self._lease_lock:
+                occupato = self._in_uso.get(backend.label, 0) > 1
+            liv, motivo = livelli.decidi(testo, sc, vocale=vocale, casa=casa, foto=foto, ha_veloce=bool(st["veloce"]), veloce_residente=st["veloce_attivo"],
+                                         ha_forte=st["forte_attivo"], forte_vede=st["forte_vede"], occupato=occupato)
+            from alisai.modelli import supporta_think
+            if liv == 3:
+                modello = st["forte"]
+                pensa = supporta_think(modello)
+                tools = [s for s in tools if self._gruppo_strumento(s["function"]["name"]) != "casa"]   # il modello forte non comanda la casa: analisi, codice, domande difficili
+            elif liv == 2:
+                modello, pensa, tools = st["veloce"], False, []   # chiacchiera: nessuno strumento, nessun ragionamento
+            elif liv == 1 and not vocale:
+                pensa = bool(backend.think or supporta_think(modello))
+            self._tl.livello = liv
+            prima = getattr(self, "_livello_prec", 0)
+            if liv != prima or ", ma " in motivo:   # anche quando il forte servirebbe ma si rinuncia (scheda occupata, foto)
+                livelli.registra(prima, liv, motivo, modello if liv >= 2 else "")
+                self._livello_prec = liv
+        except Exception:  # noqa: BLE001
+            log.debug("scelta automatica del modello", exc_info=True)
+        return modello, pensa, tools
+
+    def _gruppo_strumento(self, nome: str) -> str:
+        t = self.reg.tools.get(nome)
+        return t.func.__module__.rsplit(".", 1)[-1] if t is not None else ""
+
+    def _dopo_livello(self, backend) -> None:
+        """Dopo una risposta del modello forte il principale torna in memoria da solo dopo un paio di minuti senza altre richieste difficili: la prossima frase a voce non deve aspettare il cambio."""
+        if not livelli.torna_al_principale(getattr(self._tl, "livello", 0)):
+            return
+        self._tl.livello = 0
+
+        def rimetti():
+            try:
+                backend.chat({"model": backend.model, "messages": [], "stream": False, "keep_alive": self._ka(backend)})
+                log.info("scelta automatica: modello principale %s rimesso in memoria", backend.model)
+            except Exception:  # noqa: BLE001
+                log.debug("ritorno al modello principale", exc_info=True)
+        vecchio = getattr(self, "_torna_timer", None)
+        if vecchio is not None:
+            vecchio.cancel()   # un'altra richiesta difficile è appena finita: il conto riparte
+        attesa = float(self.cfg.get_path("cervello.forte_torna_dopo_s", 120) or 0)
+        self._torna_timer = threading.Timer(max(0.0, attesa), rimetti)
+        self._torna_timer.daemon = True
+        self._torna_timer.start()
 
     def _diagnosi_payload(self, payload: dict) -> None:
         """Solo per capire la velocità: se esiste dati/diagnosi_payload, l'ultima richiesta al modello si salva lì accanto (resta sul server, non va da nessuna parte)."""
@@ -1737,6 +1799,8 @@ class Brain:
         modello = modi.modello_per(self.reg.context.get("app"), backend, modo) or backend.model   # es. Programmatore: qwen3:14b se è installato sul PC, altrimenti il solito
         if modello != backend.model:
             log.info("modo %s: modello %s al posto di %s", modo["id"], modello, backend.model)
+        modello, pensa, tools = self._scelta_automatica(backend, modo, modello, pensa, tools, clean_user, vocale, bool(oc),
+                                                        "[Foto allegata" in last_user_str or any(m.get("images") for m in messages[-1:]))
         if chiam.altro_interlocutore(oc) and chiam.chiede_della_casa(self.cfg, clean_user) and not chiam.chiede_copione(clean_user):   # casa, famiglia, dispositivi, rete…: con un'altra IA non si risponde col modello (inventerebbe)
             prec_c = [m["content"] for m in messages if m.get("role") == "assistant" and isinstance(m.get("content"), str)][-3:]
             log.info("chiamata: domanda sulla casa/persone/dispositivi: rifiuto in carattere senza interrogare il modello")
@@ -1795,6 +1859,8 @@ class Brain:
             else:
                 risp = backend.chat(payload)
             msg = risp["message"]
+            if giro == 0 and getattr(self._tl, "livello", 0) >= 2:
+                livelli.nota_cambio(modello, risp.get("load_duration"))
             self._conta(risp, msg, backend, modello, pensa)
             calls = msg.get("tool_calls") or []
             if not calls and servono_dati and not usati and not tools and (oc or self.modo().get("senza_strumenti")) and chiam.chiede_azione_sistema(clean_user):

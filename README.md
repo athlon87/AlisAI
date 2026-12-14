@@ -67,6 +67,7 @@ The full list is in **[NOVITA.md](NOVITA.md)** (in Italian). Here is the summary
 
 **In progress, after 1.9b**
 - **The night is a single round.** One round at the time you choose, one job at a time; if it is interrupted it resumes where it was.
+- **Automatic model choice.** Three levels, decided sentence by sentence: the small model for simple things, the large one only when needed. Off by default.
 - **"Riservatezza" (privacy) page.** It says plainly what stays at home and, for each way out, who receives the data and whether that way is open right now.
 
 **1.9b: learns from her mistakes**
