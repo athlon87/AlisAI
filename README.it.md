@@ -2,7 +2,7 @@
 
 🇮🇹 **Italiano** · [English](README.md)
 
-![Schermata principale di AlisAI: l'avatar di Alisa al centro, i motori a sinistra, il pannello di casa a destra](docs/immagini/pc-principale.png)
+![Il cervello di Alisa in 3D: ricordi, carattere, strumenti e casa in un grafo in cui si può girare e volare](docs/immagini/pc-cervello-3d.png)
 
 **AlisAI** («Alisa») è un'assistente personale per la casa che gira sul tuo computer o sul tuo server. Parla e ascolta in italiano, ricorda quello che le dici, legge i tuoi documenti, sente e comanda la casa, e usa modelli di linguaggio **locali**: di base niente esce dal tuo computer.
 
@@ -28,9 +28,9 @@ Scattate su un'istanza di prova vuota: nessuna casa collegata, nessun dato perso
 
 ![Il layout «Cervello»: il grafo di ciò che Alisa sa e sa fare](docs/immagini/pc-cervello.png)
 
-Lo stesso cervello in 3D: ci si gira intorno, si ingrandisce e si vola dentro un nodo.
+**La schermata principale.** Alisa al centro, i motori a sinistra, il pannello di casa a destra.
 
-![Il cervello in 3D](docs/immagini/pc-cervello-3d.png)
+![Schermata principale di AlisAI](docs/immagini/pc-principale.png)
 
 | Una conversazione | Gli avatar |
 |---|---|

@@ -2,7 +2,7 @@
 
 🇬🇧 **English** · [Italiano](README.it.md)
 
-![AlisAI main screen: Alisa's avatar in the centre, engines on the left, home panel on the right](docs/immagini/pc-principale.png)
+![Alisa's brain in 3D: memories, character, tools and home as a graph you can orbit and fly into](docs/immagini/pc-cervello-3d.png)
 
 **AlisAI** ("Alisa") is a personal home assistant that runs on your own computer or home server. She speaks and listens in Italian, remembers what you tell her, reads your documents, senses and controls your home, and uses **local** language models: by default nothing leaves your computer.
 
@@ -32,9 +32,9 @@ Taken on an empty test instance: no home connected, no personal data.
 
 ![The "Cervello" (brain) layout: a graph of what Alisa knows and can do](docs/immagini/pc-cervello.png)
 
-The same brain in 3D: you can orbit around it, zoom and fly into a node.
+**The main screen.** Alisa in the centre, the engines on the left, the home panel on the right.
 
-![The brain in 3D](docs/immagini/pc-cervello-3d.png)
+![AlisAI main screen](docs/immagini/pc-principale.png)
 
 | A conversation | Avatars |
 |---|---|
