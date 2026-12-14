@@ -1,6 +1,6 @@
 # Regole del progetto AlisAI (valgono sempre)
 
-Leggi prima `AGENTS.md`, `RESOCONTO_AlisAI_1.5b.md` e `HANDOFF.md` nella radice del progetto. Qui le regole che non si discutono:
+Leggi prima `AGENTS.md` nella radice del progetto. Qui le regole che non si discutono:
 
 1. **L'interfaccia è `alisai/web/index.html` (scheletro) più i pezzi in `alisai/web/parti/` (oltre 600 KB in tutto): non leggerli mai tutti di fila.** Il server inserisce ogni pezzo dove trova il segnaposto `/*#parte nome*/`. Apri `docs/INDICE_index_html.md` per trovare funzioni e sezioni, poi usa Grep o leggi solo il pezzo o l'intervallo di righe che serve.
 2. **Non toccare la modalità `mini`** quando cambi `pannelli.js`, `sezioni.js`, `toolkit.js` o i CSS: le disposizioni personalizzate devono essere ignorate nel mini.

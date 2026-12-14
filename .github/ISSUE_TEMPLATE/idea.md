@@ -2,7 +2,7 @@
 name: Propongo un'idea
 about: Una funzione nuova o un miglioramento
 title: ""
-labels: idea
+labels: enhancement
 ---
 
 **Che problema vuoi risolvere?**

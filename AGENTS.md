@@ -1,6 +1,5 @@
 # Istruzioni Agente — AlisAI 1.9b
 
-@[Resoconto Architettura](RESOCONTO_AlisAI_1.5b.md)
 @[Novità tra le versioni](NOVITA.md)
 
 ## Regole Tassative
@@ -28,6 +27,6 @@
 
 ## Dove stanno le cose
 - Regole sempre valide anche per Antigravity: `.agents/rules/alisai.md` · procedure ripetibili: `.agents/workflows/`.
-- Architettura e stato: `RESOCONTO_AlisAI_1.5b.md` · differenze tra le versioni: `NOVITA.md` · cronologia di lavoro: `HANDOFF.md` (solo sul PC di sviluppo, non nel repository) · indice del monolite: `docs/INDICE_index_html.md`.
+- Differenze tra le versioni: `NOVITA.md` · cronologia di lavoro: `HANDOFF.md` (solo sul PC di sviluppo, non nel repository) · indice del monolite: `docs/INDICE_index_html.md`.
 - Codice: `alisai/` (Python), `alisai/web/` (interfaccia), `alisai/tools/` (strumenti di Alisa), `server/` (script di costruzione e deploy), `tests/` (due script di prova Discord).
 - Cartelle enormi da **non indicizzare**: `.venv/`, `strumenti/` (7 GB), `dati/`, `voci/`, `android/app/build/`.
