@@ -2,6 +2,8 @@
 
 🇬🇧 **English** · [Italiano](README.it.md)
 
+![AlisAI main screen: Alisa's avatar in the centre, engines on the left, home panel on the right](docs/immagini/pc-principale.png)
+
 **AlisAI** ("Alisa") is a personal home assistant that runs on your own computer or home server. She speaks and listens in Italian, remembers what you tell her, reads your documents, senses and controls your home, and uses **local** language models: by default nothing leaves your computer.
 
 🇮🇹 **Made in Italy.** Designed, directed and tested in Italy, built with the help of Claude.
@@ -21,6 +23,26 @@
 - **Where you use her.** Web interface (also from your phone) with avatar, memory graph and panels; Discord voice; Telegram.
 - **A character of her own.** Ironic, homely, obedient: she does what you ask right away and does not end every sentence with a joke.
 - **Also on a modest PC.** You choose how large the model is: see [docs/HARDWARE_E_MODELLI.md](docs/HARDWARE_E_MODELLI.md) (in Italian).
+
+## Screenshots
+
+Taken on an empty test instance: no home connected, no personal data.
+
+**Alisa's brain.** Memories, character, tools and home as a graph you can explore.
+
+![The "Cervello" (brain) layout: a graph of what Alisa knows and can do](docs/immagini/pc-cervello.png)
+
+| A conversation | Avatars |
+|---|---|
+| ![A short conversation with Alisa](docs/immagini/pc-conversazione.png) | ![Four of the built-in avatars: orb, ring, cube and brain](docs/immagini/pc-avatar.png) |
+
+| "Mente" (mind): what she has learned | "Sogno REM": her work during the night |
+|---|---|
+| ![The Mente page: memories and rules, all editable](docs/immagini/pc-mente.png) | ![The Sogno REM page: what Alisa does at night and what she may decide alone](docs/immagini/pc-sogno-rem.png) |
+
+| "Modi" (modes) | "Riservatezza" (privacy) |
+|---|---|
+| ![The Modi page: Assistant, Programmer, Human, Study, Silent](docs/immagini/pc-modi.png) | ![The privacy page: what stays at home and what goes out](docs/immagini/pc-riservatezza.png) |
 
 ## Where it comes from
 The idea for AlisAI was born while watching the "Jarvis-style" assistants built by others, in particular **Jarvis Local** by Mattia Esposito and the videos by **Zubair Trabzada** (AI Workshop channel). AlisAI is a kind of stepsister: same spark, different road.

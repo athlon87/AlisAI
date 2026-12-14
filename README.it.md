@@ -2,6 +2,8 @@
 
 🇮🇹 **Italiano** · [English](README.md)
 
+![Schermata principale di AlisAI: l'avatar di Alisa al centro, i motori a sinistra, il pannello di casa a destra](docs/immagini/pc-principale.png)
+
 **AlisAI** («Alisa») è un'assistente personale per la casa che gira sul tuo computer o sul tuo server. Parla e ascolta in italiano, ricorda quello che le dici, legge i tuoi documenti, sente e comanda la casa, e usa modelli di linguaggio **locali**: di base niente esce dal tuo computer.
 
 > **Stato: beta, sperimentale.** È ideata e diretta da una persona sola, scritta in gran parte con l'aiuto dell'intelligenza artificiale e provata da pochi amici. Funziona, ma aspettati spigoli. Segnalazioni e idee sono benvenute: vedi [Come dare una mano](#come-dare-una-mano).
@@ -17,6 +19,26 @@
 - **Dove la usi.** Interfaccia web (anche dal telefono) con avatar, grafo della memoria e pannelli; Discord a voce; Telegram.
 - **Un carattere suo.** Ironica, di casa, obbediente: fa subito quello che le chiedi e non chiude ogni frase con una battuta.
 - **Anche su un PC modesto.** Scegli tu quanto è grande il modello: vedi [docs/HARDWARE_E_MODELLI.md](docs/HARDWARE_E_MODELLI.md).
+
+## Immagini
+
+Scattate su un'istanza di prova vuota: nessuna casa collegata, nessun dato personale.
+
+**Il cervello di Alisa.** Ricordi, carattere, strumenti e casa in un grafo che si può esplorare.
+
+![Il layout «Cervello»: il grafo di ciò che Alisa sa e sa fare](docs/immagini/pc-cervello.png)
+
+| Una conversazione | Gli avatar |
+|---|---|
+| ![Una breve conversazione con Alisa](docs/immagini/pc-conversazione.png) | ![Quattro degli avatar inclusi: orbe, anello, cubo e cervello](docs/immagini/pc-avatar.png) |
+
+| «Mente»: quello che ha imparato | «Sogno REM»: il lavoro della notte |
+|---|---|
+| ![La pagina Mente: ricordi e regole, tutti modificabili](docs/immagini/pc-mente.png) | ![La pagina Sogno REM: cosa fa Alisa di notte e cosa può decidere da sola](docs/immagini/pc-sogno-rem.png) |
+
+| «Modi» | «Riservatezza» |
+|---|---|
+| ![La pagina Modi: Assistente, Programmatore, Umana, Studio, Silenziosa](docs/immagini/pc-modi.png) | ![La pagina Riservatezza: cosa resta in casa e cosa esce](docs/immagini/pc-riservatezza.png) |
 
 ## Da dove nasce
 L'idea di AlisAI nasce guardando gli assistenti «alla Jarvis» fatti da altri, in particolare **Jarvis Local** di Mattia Esposito e i video di **Zubair Trabzada** (canale AI Workshop). AlisAI è una specie di sorellastra: stessa scintilla, strada diversa.
