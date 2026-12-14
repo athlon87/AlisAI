@@ -28,6 +28,10 @@ Scattate su un'istanza di prova vuota: nessuna casa collegata, nessun dato perso
 
 ![Il layout «Cervello»: il grafo di ciò che Alisa sa e sa fare](docs/immagini/pc-cervello.png)
 
+Lo stesso cervello in 3D: ci si gira intorno, si ingrandisce e si vola dentro un nodo.
+
+![Il cervello in 3D](docs/immagini/pc-cervello-3d.png)
+
 | Una conversazione | Gli avatar |
 |---|---|
 | ![Una breve conversazione con Alisa](docs/immagini/pc-conversazione.png) | ![Quattro degli avatar inclusi: orbe, anello, cubo e cervello](docs/immagini/pc-avatar.png) |
@@ -39,6 +43,10 @@ Scattate su un'istanza di prova vuota: nessuna casa collegata, nessun dato perso
 | «Modi» | «Riservatezza» |
 |---|---|
 | ![La pagina Modi: Assistente, Programmatore, Umana, Studio, Silenziosa](docs/immagini/pc-modi.png) | ![La pagina Riservatezza: cosa resta in casa e cosa esce](docs/immagini/pc-riservatezza.png) |
+
+**Sul telefono.** L'app Android mostra la stessa interfaccia, adattata allo schermo piccolo: la vista compatta con Alisa, la pagina «Mente» e la pagina «Riservatezza». (Scattate a misura di telefono sull'istanza di prova, non su un telefono vero.)
+
+![AlisAI a misura di telefono: vista compatta, pagina Mente, pagina Riservatezza](docs/immagini/telefono.png)
 
 ## Da dove nasce
 L'idea di AlisAI nasce guardando gli assistenti «alla Jarvis» fatti da altri, in particolare **Jarvis Local** di Mattia Esposito e i video di **Zubair Trabzada** (canale AI Workshop). AlisAI è una specie di sorellastra: stessa scintilla, strada diversa.

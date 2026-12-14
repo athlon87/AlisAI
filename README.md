@@ -32,6 +32,10 @@ Taken on an empty test instance: no home connected, no personal data.
 
 ![The "Cervello" (brain) layout: a graph of what Alisa knows and can do](docs/immagini/pc-cervello.png)
 
+The same brain in 3D: you can orbit around it, zoom and fly into a node.
+
+![The brain in 3D](docs/immagini/pc-cervello-3d.png)
+
 | A conversation | Avatars |
 |---|---|
 | ![A short conversation with Alisa](docs/immagini/pc-conversazione.png) | ![Four of the built-in avatars: orb, ring, cube and brain](docs/immagini/pc-avatar.png) |
@@ -43,6 +47,10 @@ Taken on an empty test instance: no home connected, no personal data.
 | "Modi" (modes) | "Riservatezza" (privacy) |
 |---|---|
 | ![The Modi page: Assistant, Programmer, Human, Study, Silent](docs/immagini/pc-modi.png) | ![The privacy page: what stays at home and what goes out](docs/immagini/pc-riservatezza.png) |
+
+**On the phone.** The Android app shows the same interface, adapted to a small screen: the compact view with Alisa, the "Mente" page and the privacy page. (Taken at phone size on the test instance, not on a real device.)
+
+![AlisAI at phone size: compact view, Mente page, privacy page](docs/immagini/telefono.png)
 
 ## Where it comes from
 The idea for AlisAI was born while watching the "Jarvis-style" assistants built by others, in particular **Jarvis Local** by Mattia Esposito and the videos by **Zubair Trabzada** (AI Workshop channel). AlisAI is a kind of stepsister: same spark, different road.
