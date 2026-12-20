@@ -312,6 +312,13 @@ def _prova(ip: str, porta: int, via: str = "/") -> dict:
             d = {"finestra": r.status_code < 400 and not r.headers.get("X-Frame-Options") and (csp is None or "*" in csp[1].split()),
                  "accesso": r.status_code == 401 or bool(re.search(r"/(login|signin|sign-in|auth)\b", str(getattr(r, "url", "")), re.I)),
                  "errore": "chiave" if r.status_code == 401 and "json" in r.headers.get("Content-Type", "") else ""}
+            va = r.status_code < 400
+        if va:   # c'è chi risponde solo all'indirizzo numerico e rifiuta i nomi (per esempio quello di Tailscale): va aperto col numero
+            try:
+                with requests.get(f"http://{ip or '127.0.0.1'}:{porta}{via}", headers={"Host": f"nome-di-prova.ts.net:{porta}"}, timeout=2.5, stream=True) as r:
+                    d["numero"] = r.status_code in (400, 403, 421)
+            except requests.RequestException:
+                pass
     except requests.Timeout:
         return {"finestra": False, "accesso": False, "errore": ""}   # lento: forse si sta ancora avviando, non si ricorda
     except requests.RequestException:

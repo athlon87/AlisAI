@@ -23,7 +23,8 @@
   /* L'indirizzo con cui questo dispositivo raggiunge un programma: lo stesso della pagina se il programma risponde anche lì (così il browser si ricorda l'accesso), se no quello di casa o di Tailscale. */
   const tail = h => /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) || /\.ts\.net$/i.test(h);
   const scegli = l => { const h = location.hostname; if (!l || !l.length) return ""; if (l.includes("*") || l.includes(h) || /\.ts\.net$/i.test(h) && l.some(tail)) return h; return l.find(i => tail(i) === tail(h)) || l[0]; };
-  window.suiteDove = x => { const h = scegli(x.indirizzi); let via = x.via || "/"; if (x.url) { if (!h) return x.url; const u = new URL(x.url); via = u.pathname + u.hash; } return link(h || x.indirizzo, +x.porta, x.https).slice(0, -1) + via; };
+  const numerico = x => [...(x.indirizzi || []), x.indirizzo].filter(i => /^[\d.]+$/.test(i || "")).sort((a, b) => (tail(b) === tail(location.hostname)) - (tail(a) === tail(location.hostname)))[0];   // per chi rifiuta i nomi
+  window.suiteDove = x => { const h = x.numero && !/^[\d.]+$/.test(location.hostname) && numerico(x) || scegli(x.indirizzi); let via = x.via || "/"; if (x.url) { if (!h) return x.url; const u = new URL(x.url); via = u.pathname + u.hash; } return link(h || x.indirizzo, +x.porta, x.https).slice(0, -1) + via; };
   window.suiteTail = tail;
 
   window.impSuitePag = c => SuiteVista(c, { viva: () => IMP.sez === "Suite" && !IMP.q, riapri: () => impApri("Suite") });

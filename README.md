@@ -66,9 +66,9 @@ On the phone the same desktop becomes a single column, with the sticky notes rig
 |---|---|
 | ![The Modi page: Assistant, Programmer, Human, Study, Silent](docs/immagini/pc-modi.png) | ![The privacy page: what stays at home and what goes out](docs/immagini/pc-riservatezza.png) |
 
-**On the phone.** The Android app shows the same interface, adapted to a small screen: the compact view with Alisa, the "Mente" page and the privacy page. (Taken at phone size on the test instance, not on a real device.)
+**On the phone.** The Android app 2.1: first start with the QR code, Alisa, a conversation and the "Altro" (more) menu. The five buttons at the bottom open Alisa, Casa (home), Desktop, Sistemi (systems) and Altro. (Taken at phone size on an empty test instance, not on a real device; the conversation is made up.)
 
-![AlisAI at phone size: compact view, Mente page, privacy page](docs/immagini/telefono.png)
+![The AlisAI app on the phone: first start with the QR code, Alisa's screen, a conversation, the Altro menu](docs/immagini/telefono.png)
 
 ## Where it comes from
 The idea for AlisAI was born while watching the "Jarvis-style" assistants built by others, in particular **Jarvis Local** by Mattia Esposito and the videos by **Zubair Trabzada** (AI Workshop channel). AlisAI is a kind of stepsister: same spark, different road.

@@ -53,6 +53,8 @@ def _pulita(c) -> dict | None:
         except ValueError:
             return None
         return {**out, "nome": nome, "url": url} if nome and p.scheme in ("http", "https") and p.hostname else None
+    if _RX_ID.match(str(c.get("pila") or "")):   # post-it impilati: stessa pila, stesso mucchio
+        out["pila"] = str(c["pila"])
     return {**out, "testo": str(c.get("testo", ""))[:MAX_TESTO], "colore": _num(c.get("colore"), 0, 5, 0), "x": _num(c.get("x"), 0, 10_000, 120),
             "y": _num(c.get("y"), 0, 10_000, 120), "w": _num(c.get("w"), 160, 900, 230), "h": _num(c.get("h"), 120, 900, 210)}
 

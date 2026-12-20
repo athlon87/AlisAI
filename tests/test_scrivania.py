@@ -34,6 +34,11 @@ def test_un_post_it_tolto_non_torna():
     assert len(c) == 1 and c[0]["via"] and "testo" not in c[0]
 
 
+def test_i_post_it_impilati_restano_impilati():
+    c = scrivania.cose([nota(pila="p-mucchio1"), nota(id="n-altra", pila="../x"), nota(id="n-sola", pila="")])
+    assert {x["id"]: x.get("pila") for x in c} == {"n-prova": "p-mucchio1", "n-altra": None, "n-sola": None}
+
+
 def test_solo_siti_e_misure_valide():
     s = lambda u: {"id": "s-" + str(abs(hash(u))), "tipo": "sito", "t": ORA, "nome": "x", "url": u}  # noqa: E731
     c = scrivania.cose([s("https://esempio.it/"), s("javascript:alert(1)"), s("file:///etc/passwd"), {"id": "../x", "tipo": "nota"}, nota(w=99999, x="boh", html="<b>")])

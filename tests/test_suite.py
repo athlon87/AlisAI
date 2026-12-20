@@ -211,3 +211,18 @@ def test_spento_chiave_e_accesso(monkeypatch):
     d = prova(risposta(200, url="http://x/login.html"))
     assert d["accesso"] and d["finestra"] and not d["errore"]
     suite._finestre.clear()
+
+
+def test_chi_rifiuta_i_nomi_si_apre_col_numero(monkeypatch):
+    """Certi programmi rispondono solo all'indirizzo numerico e danno errore 400 se aperti col nome Tailscale."""
+    class R:
+        def __init__(s, codice): s.status_code, s.headers, s.url = codice, {}, ""
+        def __enter__(s): return s
+        def __exit__(s, *a): return False
+    def get(url, headers=None, **k):
+        return R(400 if headers and ":3010" in url else 200)
+    monkeypatch.setattr(suite.requests, "get", get)
+    suite._finestre.clear()
+    assert suite._prova("100.64.0.1", 3010)["numero"] is True and suite._prova("100.64.0.1", 3010)["finestra"] is True
+    assert not suite._prova("100.64.0.1", 3001).get("numero")
+    suite._finestre.clear()
