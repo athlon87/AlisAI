@@ -70,7 +70,7 @@ def gestisci(msg: dict, registry) -> dict | None:
     if m == "initialize":
         v = p.get("protocolVersion") if p.get("protocolVersion") in VERSIONI else VERSIONI[0]
         return {"jsonrpc": "2.0", "id": i, "result": {"protocolVersion": v, "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": "AlisAI", "version": "1.9b"},
+                "serverInfo": {"name": "AlisAI", "version": "2.0b"},
                 "instructions": "Questi sono gli strumenti dell'assistente domestica AlisAI (casa, rete, Toolkit IT, note…). Chiama tools/list per l'elenco."}}
     if m == "ping":
         return {"jsonrpc": "2.0", "id": i, "result": {}}

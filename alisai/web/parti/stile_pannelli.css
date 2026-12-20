@@ -167,6 +167,12 @@
   .weather .d b { display: block; font: 600 16px var(--ui); color: var(--text); text-transform: capitalize; }
   .wicon { width: 58px; height: 58px; }
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .cores { display: grid; grid-template-columns: repeat(auto-fill, minmax(7px, 1fr)); gap: 2px; height: 26px; margin: 6px 0 2px; }
+  .cores i { position: relative; display: block; background: rgba(var(--c-rgb), .08); border-radius: 2px; overflow: hidden; }
+  .cores u { position: absolute; left: 0; right: 0; bottom: 0; background: var(--c); opacity: .75; transition: height .6s; }
+  .cores i.medio u { background: var(--warn); } .cores i.alto u { background: var(--bad, #ff4d5e); }
+  body.mini .cores, body.noMeters .node .cores { display: none; }
+  .tile-g { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px; font: 600 10px var(--mono); letter-spacing: .15em; text-transform: uppercase; color: var(--muted); } .tile-g:first-child { margin-top: 0; } .tile-g span { letter-spacing: .05em; }
   .tile { border: 1px solid var(--line); border-radius: 5px; padding: 10px; cursor: pointer; background: rgba(4,16,26,.6);
           transition: .25s; position: relative; overflow: hidden; user-select: none; }
   .tile .ic { width: 22px; height: 22px; margin-bottom: 6px; opacity: .55; transition: .25s; }

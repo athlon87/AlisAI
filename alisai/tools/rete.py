@@ -1,6 +1,8 @@
 """Rete di casa: scansione dispositivi, porte, Wake-on-LAN, ping (gira sul server, rete host)."""
 from __future__ import annotations
 
+import logging
+import math
 import re
 import shutil
 import socket
@@ -9,7 +11,11 @@ import time
 import xml.etree.ElementTree as ET
 from datetime import datetime
 
+import requests
+
 from alisai.tools import REGISTRY, tool
+
+log = logging.getLogger("rete")
 
 
 def _mem():
@@ -71,6 +77,79 @@ def rete_dispositivi(filtro: str = "") -> str:
     rows = _mem().devices(filtro)
     return "\n".join(f"{r['ip']}  {_label(r)}  ({r['produttore'] or '?'}, {r['mac']}), visto "
                      f"{datetime.fromtimestamp(r['ultimo']):%d/%m %H:%M}" for r in rows[:80]) or "Nessun dispositivo."
+
+
+def _stati_ap() -> dict[str, dict]:
+    """Le voci dell'access point in Home Assistant, senza prefisso (sola lettura). Il prefisso si cambia con `rete.access_point`."""
+    from alisai.tools import casa
+    url, h = casa._ha()
+    r = requests.get(f"{url}/api/states", headers=h, timeout=10)
+    r.raise_for_status()
+    pref = str(REGISTRY.context["cfg"].get_path("rete.access_point", "") or "access_point").strip("_") + "_"
+    voci = {}
+    for s in r.json():
+        dominio, _, nome = s["entity_id"].partition(".")
+        if dominio in ("sensor", "binary_sensor") and nome.startswith(pref):
+            voci[nome[len(pref):]] = s
+    return voci
+
+
+@tool("Stato del Wi-Fi di casa (access point): dispositivi collegati, traffico, radio, latenza. "
+      "Per 'come sta il Wi-Fi', 'quanti sono sul Wi-Fi', 'chi è collegato al Wi-Fi'. Legge da Home Assistant.",
+      elenco="true per avere anche i nomi dei dispositivi collegati al Wi-Fi")
+def rete_access_point(elenco: bool = False) -> str:
+    try:
+        voci = _stati_ap()
+    except (requests.RequestException, RuntimeError, ValueError) as e:
+        log.warning("access point: lettura da Home Assistant fallita: %s", type(e).__name__)
+        return "Non riesco a leggere lo stato del Wi-Fi da Home Assistant."
+    if not voci:
+        return "Nessun access point trovato in Home Assistant."
+
+    def num(nome: str) -> float | None:
+        try:
+            v = float(voci[nome]["state"])
+        except (KeyError, TypeError, ValueError):   # voce assente, «unavailable», «unknown»
+            return None
+        return v if math.isfinite(v) else None
+
+    def it(v: float) -> str:
+        return f"{v:.1f}".removesuffix(".0").replace(".", ",")
+
+    online = voci.get("online", {}).get("state")
+    if online == "off":
+        return "L'access point del Wi-Fi non risponde: risulta spento o scollegato."
+    righe = ["Access point online." if online == "on" else "Non so se l'access point è raggiungibile: lo stato non è disponibile."]
+    clienti = num("client_wi_fi")
+    if clienti is not None:
+        righe.append(f"{int(clienti)} dispositivi collegati al Wi-Fi.")
+    giu, su = num("download"), num("upload")
+    if giu is not None or su is not None:
+        righe.append("Traffico adesso: " + ", ".join(f"{n} {it(v)} Mbit/s" for n, v in (("download", giu), ("upload", su)) if v is not None) + ".")
+    radio = [(v, n) for k, n in (("radio_2_4_ghz", "2,4 GHz"), ("radio_5_ghz", "5 GHz"), ("radio_6_ghz", "6 GHz")) if (v := num(k)) is not None]
+    if radio and max(radio)[0] > 0:
+        righe.append(f"Radio più usata: {max(radio)[1]} ({it(max(radio)[0])} Mbit/s).")
+    if (cavo := num("collegamento")) is not None:
+        righe.append(f"Collegamento via cavo: {it(cavo)} Mbit/s.")
+    qualita = [f"{n} {it(v)}{u}" for k, n, u in (("latenza", "latenza", " ms"), ("perdita_pacchetti", "pacchetti persi", "%"), ("jitter", "jitter", " ms"))
+               if (v := num(k)) is not None]
+    if qualita:
+        righe.append("Qualità: " + ", ".join(qualita) + ".")
+    if elenco:
+        macs = (voci.get("dati_snmp", {}).get("attributes") or {}).get("mac_clienti")
+        if isinstance(macs, list):
+            noti = {_mac(r["mac"]): _label(r) for r in _mem().devices()}
+            nomi = [noti.get(_mac(m), "sconosciuto") for m in macs]
+            ignoti = nomi.count("sconosciuto")
+            righe.append("Collegati: " + (", ".join(sorted(n for n in nomi if n != "sconosciuto")) or "nessuno con un nome")
+                         + (f"; {ignoti} non riconosciut{'o' if ignoti == 1 else 'i'}" if ignoti else "") + ".")
+        else:
+            righe.append("L'elenco dei dispositivi collegati non è disponibile.")
+    return "\n".join(righe)
+
+
+def _mac(m) -> str:
+    return re.sub(r"[^0-9a-f]", "", str(m).lower())
 
 
 @tool("Dà un nome riconoscibile a un dispositivo della rete (es. 'TV sala', 'telefono di Giulia').",

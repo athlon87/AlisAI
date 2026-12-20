@@ -91,12 +91,12 @@ def _free(core):
 def _hermes(core):
     b = core.brain
     privato = _si(core, "cervello.hermes_privacy", True)
-    cosa = "Solo la domanda del momento." if privato else "La domanda e la conversazione."
+    cosa = ("Solo la domanda del momento" if privato else "La domanda e la conversazione") + ", e il testo delle ricerche che gli affidi, anche quelle ricorrenti."
     chi = "Il server Hermes che hai indicato tu"
     if b.tutto_locale:
         return SPENTO, chi, cosa, BLOCCO
     if b.hermes_disponibile:
-        return ESCE, chi, cosa, "Esce di casa solo se quel server non è in casa"
+        return ESCE, chi, cosa, "Il programma può stare in casa, ma di solito il suo modello è su internet: considera che esce"
     return SPENTO, chi, cosa, "Non configurato"
 
 

@@ -81,20 +81,27 @@ In breve, per il PC Windows: scarichi una versione dalla tabella qui sotto, prep
 
 | Versione | Data | In una riga | Scarica |
 |---|---|---|---|
-| **1.9b** (ultima) | 13 dicembre 2026 | Impara dai propri errori | [zip](../../archive/refs/tags/1.9b.zip) · [codice](../../tree/1.9b) |
+| **2.0b** (ultima) | 20 dicembre 2026 | Un posto dove lavorare | [zip](../../archive/refs/tags/2.0b.zip) · [codice](../../tree/2.0b) |
+| 1.9b | 13 dicembre 2026 | Impara dai propri errori | [zip](../../archive/refs/tags/1.9b.zip) · [codice](../../tree/1.9b) |
 | 1.8b | 6 dicembre 2026 | Sente la casa in tempo reale | [zip](../../archive/refs/tags/1.8b.zip) · [codice](../../tree/1.8b) |
 | 1.7b | 4 dicembre 2026 | La voce diventa conversazione | [zip](../../archive/refs/tags/1.7b.zip) · [codice](../../tree/1.7b) |
 | 1.6b | 4 novembre 2026 | Lavora anche di notte | [zip](../../archive/refs/tags/1.6b.zip) · [codice](../../tree/1.6b) |
 
-Il ramo `main` contiene il lavoro in corso dopo l'ultima versione: per un uso tranquillo scarica una versione dalla tabella. Ogni versione ha la sua pagina di presentazione e la sua guida.
+Il ramo `main` può contenere lavoro in corso dopo l'ultima versione: per un uso tranquillo scarica una versione dalla tabella. Ogni versione ha la sua pagina di presentazione e la sua guida.
 
 ### Cosa è cambiato, versione per versione
 L'elenco completo è in **[NOVITA.md](NOVITA.md)**. Qui il riassunto.
 
-**In lavorazione, dopo la 1.9b**
-- **La notte è un giro unico.** Un solo giro all'ora che scegli, un lavoro alla volta; se viene interrotto riprende da dove era.
-- **Scelta automatica del modello.** Tre livelli, decisi frase per frase: il modello piccolo per le cose semplici, quello grande solo quando serve. Spenta di partenza.
-- **Pagina «Riservatezza».** Dice in chiaro cosa resta in casa e, per ogni via verso l'esterno, a chi vanno i dati e se adesso è aperta.
+**2.0b: un posto dove lavorare**
+- **Modalità desktop.** Programmi, file e appunti in finestre, come in un computer, con archiviazione del server in sola lettura, servizi e Negozio.
+- **Parla con chi suona al citofono.** Se nessuno risponde, accoglie corrieri e visitatori, prende i messaggi e avvisa i telefoni di casa. Da sola non apre mai e non dice se la casa è vuota.
+- **Vede dalla videocamera.** In conversazione può guardare il fotogramma del momento, tenuto solo in memoria.
+- **Risponde subito.** Il testo compare mentre lo scrive e la prima frase della voce è pronta in anticipo.
+- **Hermes fa le ricerche lunghe** (sperimentale: nessuna ricerca vera ancora provata; spento senza chiave).
+- **Suite.** Programmi per lavorare (PDF, lavagna, attività, codice, utilità) da scaricare e usare sul proprio server.
+- **Pannello di casa più ordinato.** Telecamere senza doppioni e comandi raggruppati per tipo.
+- **«Come sta il Wi-Fi?»** Legge i dati dell'access point da Home Assistant.
+- **La notte è un giro unico**, **scelta automatica del modello** (spenta di partenza) e **pagina «Riservatezza»**.
 
 **1.9b: impara dai propri errori**
 - Le correzioni che riceve vengono verificate e, se sono vere, diventano regole che restano.

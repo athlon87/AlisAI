@@ -1,11 +1,11 @@
-﻿# AlisAI 1.9b - disinstallazione. Versione portatile: non c'è niente da togliere da Windows. Basta cancellare questa cartella.
+﻿# AlisAI 2.0b - disinstallazione. Versione portatile: non c'è niente da togliere da Windows. Basta cancellare questa cartella.
 # Questo script lo fa per te, dopo aver chiesto conferma; nulla viene cancellato senza il tuo sì.
 param([switch]$ProvaASecco)
 $ErrorActionPreference = "Stop"
 $cartella = $PSScriptRoot
 function Mb($p) { if (Test-Path $p) { [math]::Round((Get-ChildItem $p -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1MB) } else { 0 } }
 Write-Host ""
-Write-Host "  AlisAI 1.9b - disinstallazione" -ForegroundColor Cyan
+Write-Host "  AlisAI 2.0b - disinstallazione" -ForegroundColor Cyan
 Write-Host "  Tutto sta dentro: $cartella" -ForegroundColor DarkGray
 Write-Host "    programma e Python:   $(Mb (Join-Path $cartella 'python')) MB" -ForegroundColor DarkGray
 Write-Host "    Ollama e i modelli:   $((Mb (Join-Path $cartella 'ollama')) + (Mb (Join-Path $cartella 'dati\modelli_ollama'))) MB" -ForegroundColor DarkGray

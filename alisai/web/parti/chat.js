@@ -34,7 +34,7 @@ function add(role, text, extra = "", opts = {}) {
       a.appendChild(t); const dl = document.createElement("a"); dl.className = "fdl"; dl.href = u + "&scarica=1"; dl.textContent = "⬇ Scarica"; dl.onclick = ev => ev.stopPropagation();
       const w = document.createElement("div"); w.className = "fw"; w.appendChild(a); w.appendChild(dl); fx.appendChild(w); }
     d.appendChild(fx); }
-  if (role === "alisai" && opts.type) { body.className = "cur"; let i = 0; const step = Math.max(1, Math.round(text.length / 120));
+  if (role === "alisai" && opts.type) { body.className = "cur"; let i = 0; const step = Math.max(1, Math.round(text.length / 40));
     const tick = () => { i = Math.min(text.length, i + step); body.textContent = text.slice(0, i); $("log").scrollTop = $("log").scrollHeight;
       if (i < text.length) setTimeout(tick, 14); else { body.className = ""; ricco(body, text); } }; tick(); }
   else { body.textContent = text; ricco(body, text); }
@@ -54,6 +54,13 @@ function add(role, text, extra = "", opts = {}) {
   if (role === "user" && !opts.quando) ragCrea(opts.rid || ("r" + Date.now()), text, d);
   $("log").scrollTop = $("log").scrollHeight;
 }
+/* risposta che si scrive in diretta: una bozza provvisoria nella chat, sostituita dal messaggio definitivo (che è passato dai controlli) */
+let BOZZA = null;
+function bozza(e) {
+  if (!BOZZA || BOZZA.rid !== e.rid) { bozzaVia(); const d = document.createElement("div"), b = document.createElement("div"); d.className = "msg alisai bozza"; b.className = "cur"; d.appendChild(b); $("log").appendChild(d); BOZZA = { rid: e.rid, el: d, b }; }
+  BOZZA.b.textContent = (e.text || "").replace(/\*\*|^#+ /gm, ""); $("log").scrollTop = $("log").scrollHeight;
+}
+function bozzaVia() { if (!BOZZA) return false; BOZZA.el.remove(); BOZZA = null; return true; }   // true se c'era: il definitivo appare subito, senza riscriversi da capo
 /* ---------------- traccia ragionamenti in tempo reale (triangolino ▸ sotto la richiesta + pannello laterale Dx/Sx) ---------------- */
 const RAG = { map: new Map(), cur: null, sideRid: null, lato: store.get("rag_lato") || "" };
 function ragLatoDefault() {

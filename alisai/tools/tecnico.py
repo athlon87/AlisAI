@@ -203,7 +203,8 @@ def rete_ip_pubblico() -> str:
 @tool("Mostra lo stato del Wi-Fi del PC (rete, segnale, velocità di collegamento). Solo su Windows.")
 def rete_wifi() -> str:
     if not WIN:
-        return "Il server è collegato via cavo: nessun Wi-Fi da controllare qui. Usa il test sul PC."
+        from alisai.tools import rete   # il server è via cavo: il Wi-Fi che interessa è quello dell'access point di casa
+        return rete.rete_access_point()
     return _sh(["netsh", "wlan", "show", "interfaces"], 15)[:2500] or "Nessuna scheda Wi-Fi attiva."
 
 

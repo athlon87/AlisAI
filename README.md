@@ -85,20 +85,27 @@ In short, for the Windows PC: download a release from the table below, prepare t
 
 | Release | Date | In one line | Download |
 |---|---|---|---|
-| **1.9b** (latest) | 13 December 2026 | Learns from her mistakes | [zip](../../archive/refs/tags/1.9b.zip) · [code](../../tree/1.9b) |
+| **2.0b** (latest) | 20 December 2026 | A place to work | [zip](../../archive/refs/tags/2.0b.zip) · [code](../../tree/2.0b) |
+| 1.9b | 13 December 2026 | Learns from her mistakes | [zip](../../archive/refs/tags/1.9b.zip) · [code](../../tree/1.9b) |
 | 1.8b | 6 December 2026 | Senses the home in real time | [zip](../../archive/refs/tags/1.8b.zip) · [code](../../tree/1.8b) |
 | 1.7b | 4 December 2026 | Voice becomes conversation | [zip](../../archive/refs/tags/1.7b.zip) · [code](../../tree/1.7b) |
 | 1.6b | 4 November 2026 | Works at night too | [zip](../../archive/refs/tags/1.6b.zip) · [code](../../tree/1.6b) |
 
-The `main` branch holds the work in progress after the latest release: for a quiet life, download a release from the table. Each release has its own presentation page and its own guide.
+The `main` branch may hold work in progress after the latest release: for a quiet life, download a release from the table. Each release has its own presentation page and its own guide.
 
 ### What changed, release by release
 The full list is in **[NOVITA.md](NOVITA.md)** (in Italian). Here is the summary.
 
-**In progress, after 1.9b**
-- **The night is a single round.** One round at the time you choose, one job at a time; if it is interrupted it resumes where it was.
-- **Automatic model choice.** Three levels, decided sentence by sentence: the small model for simple things, the large one only when needed. Off by default.
-- **"Riservatezza" (privacy) page.** It says plainly what stays at home and, for each way out, who receives the data and whether that way is open right now.
+**2.0b: a place to work**
+- **Desktop mode.** Programs, files and notes in windows, like a computer, with read-only server storage, services and a Store.
+- **Talks to whoever rings the intercom.** If nobody answers, she greets couriers and visitors, takes messages and notifies the household phones. She never opens on her own and never says whether the home is empty.
+- **Sees through the camera.** During a conversation she can look at the current frame, kept in memory only.
+- **Answers right away.** Text appears as it is written, and the first spoken sentence is prepared in advance.
+- **Hermes does the long searches** (experimental: no real search tested yet; off without a key).
+- **Suite.** Work programs (PDF, whiteboard, tasks, code, utilities) to download and use on your own server.
+- **Tidier home panel.** No duplicate cameras, controls grouped by type.
+- **"How is the Wi-Fi?"** Reads the access point data from Home Assistant.
+- **The night is a single round**, **automatic model choice** (off by default) and the **"Riservatezza" (privacy) page**.
 
 **1.9b: learns from her mistakes**
 - The corrections she receives are checked and, if they are true, become rules that stay.

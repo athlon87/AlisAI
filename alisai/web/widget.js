@@ -157,18 +157,19 @@ function dwCasa(el) {
   const sez = el.querySelector(".sect:has(#tiles)"); if (!sez) return;
   if (!sez.querySelector(".dw-filtri")) {
     const f = document.createElement("div"); f.className = "dw-filtri";
-    f.innerHTML = `<input type="text" placeholder="Cerca un dispositivo…" id="dw-q">` + [["tutti", "Tutti"], ["on", "Accesi"], ["luci", "Luci"], ["prese", "Prese"], ["altro", "Altro"]].map(([k, t]) => `<button data-f="${k}" class="${DW.filtro === k ? "on" : ""}">${t}</button>`).join("");
+    f.innerHTML = `<input type="text" placeholder="Cerca un dispositivo…" id="dw-q">` + [["tutti", "Tutti"], ["on", "Accesi"], ...Object.entries(window.CASA_TIPI_CORTI || {})].map(([k, t]) => `<button data-f="${k}" class="${DW.filtro === k ? "on" : ""}">${t}</button>`).join("");
     sez.insertBefore(f, $("tiles")); const r = document.createElement("div"); r.className = "dw-riep"; r.id = "dw-riep"; sez.insertBefore(r, f);
     f.querySelector("input").oninput = e => { DW.q = e.target.value.toLowerCase(); dwFiltra(); };
     f.querySelectorAll("button").forEach(b => b.onclick = () => { DW.filtro = b.dataset.f; f.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); dwFiltra(); });
   }
-  const luci = casa.filter(x => x.id.startsWith("light.")), prese = casa.filter(x => x.id.startsWith("switch.")), altro = casa.length - luci.length - prese.length;
-  const riep = $("dw-riep"); if (riep) riep.innerHTML = casa.length ? `<span>Luci <b>${luci.filter(x => x.on).length}/${luci.length}</b></span><span>Prese <b>${prese.filter(x => x.on).length}/${prese.length}</b></span>${altro ? `<span>Altro <b>${altro}</b></span>` : ""}<span>Allarmi <b>${(T.sicurezza || []).filter(s => s.on).length}</b></span>` : "";
+  const di = t => casa.filter(x => (x.tipo || (x.id.startsWith("light.") ? "luce" : "altro")) === t), conta = (t, nome) => { const g = di(t); return g.length ? `<span>${nome} <b>${g.filter(x => x.on).length}/${g.length}</b></span>` : ""; };   // le tipologie le decide il server (casa_pannello.comandi_per_tipo)
+  sez.querySelectorAll(".dw-filtri button[data-f]").forEach(b => { if (!["tutti", "on"].includes(b.dataset.f)) b.hidden = !di(b.dataset.f).length; });   // solo i filtri delle tipologie che ci sono
+  const riep = $("dw-riep"); if (riep) riep.innerHTML = casa.length ? Object.entries(window.CASA_TIPI_CORTI || {}).map(([t, n]) => conta(t, n)).join("") + `<span>Allarmi <b>${(T.sicurezza || []).filter(s => s.on).length}</b></span>` : "";
   dwFiltra();
 }
 function dwFiltra() {
-  const tipo = id => id.startsWith("light.") ? "luci" : id.startsWith("switch.") ? "prese" : "altro";
-  document.querySelectorAll("#tiles .tile").forEach(t => { const nm = (t.querySelector(".nm") || {}).textContent || "", ok = (!DW.q || nm.toLowerCase().includes(DW.q)) && (DW.filtro === "tutti" || (DW.filtro === "on" ? t.classList.contains("on") : tipo(t.dataset.id) === DW.filtro)); t.style.display = ok ? "" : "none"; });
+  document.querySelectorAll("#tiles .tile").forEach(t => { const nm = (t.querySelector(".nm") || {}).textContent || "", ok = (!DW.q || nm.toLowerCase().includes(DW.q)) && (DW.filtro === "tutti" || (DW.filtro === "on" ? t.classList.contains("on") : t.dataset.tipo === DW.filtro)); t.style.display = ok ? "" : "none"; });
+  document.querySelectorAll("#tiles .tile-g").forEach(g => { g.style.display = [...document.querySelectorAll(`#tiles .tile[data-tipo="${g.dataset.tipo}"]`)].some(t => t.style.display !== "none") ? "" : "none"; });   // un titolo senza tessere visibili non serve
 }
 
 /* ---------- Videosorveglianza: colonne, aggiornamento, indirizzi tuoi ---------- */

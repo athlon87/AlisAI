@@ -60,7 +60,7 @@ SENZA_NOME = {"riavvia", "restart", "firmware", "identify", "identifica"}   # vo
 def _registro(url: str, h: dict) -> dict:
     """Ciò che Home Assistant sa di ogni voce oltre al suo nome: il dispositivo a cui appartiene, la stanza e le altre voci
     dello stesso dispositivo. Serve a trovare le cose come le chiama chi abita la casa: un relè che si chiama col codice di
-    fabbrica ma ha il pulsante «Cancellino» si trova cercando «cancellino». Sola lettura, tenuto un minuto."""
+    fabbrica ma ha il pulsante «Portoncino» si trova cercando «portoncino». Sola lettura, tenuto un minuto."""
     import time
     if _REGISTRO["url"] == url and time.time() - _REGISTRO["t"] < REGISTRO_S:
         return _REGISTRO["dati"]
@@ -168,7 +168,7 @@ def _resolve(target: str, url: str, h: dict) -> list[str]:
     # tutte le parole del nome compaiono -> corrispondenza sicura (anche più entità: «cucina» = tutte le luci in cucina)
     words = [w for w in name.split() if w not in GENERICHE] or name.split()
     hits = [e for e, k in keys.items() if words and all(w in k for w in words)]
-    if not hits and words:   # non è nel nome della voce: lo si cerca nel dispositivo e nelle sue altre voci (pulsante «Cancellino» → il suo relè)
+    if not hits and words:   # non è nel nome della voce: lo si cerca nel dispositivo e nelle sue altre voci (pulsante «Portoncino» → il suo relè)
         reg = _registro(url, h)
         altri = {e: _altro_testo(reg.get(e, {})) for e in keys}
         hits = [e for e, k in altri.items() if all(w in f"{keys[e]} {k}".split() for w in words)]
@@ -182,7 +182,7 @@ def _resolve(target: str, url: str, h: dict) -> list[str]:
             hits = [e for e in area.split(",") if e.startswith(want_domain + ".")]
         except requests.RequestException:
             pass
-    if not hits:   # quasi il nome che gli hai dato tu («cancello» per «cancellino»)
+    if not hits:   # quasi il nome che gli hai dato tu («cantinette» per «cantinetta»)
         scelti = _nomi_scelti()
         vicino = difflib.get_close_matches(_senza_articolo(name), list(scelti), n=1, cutoff=0.8)
         hits = [e for e in (scelti[vicino[0]] if vicino else []) if e in ids]
@@ -284,7 +284,7 @@ def casa_dispositivi(filtro: str = "") -> str:
         voluti = set()
     reg = _registro(url, h) if f else {}
     fn = _senza_articolo(f)
-    for nome_scelto, voci in (_nomi_scelti().items() if f else ()):   # «cancellino», «studio»: il nome che gli hai dato tu
+    for nome_scelto, voci in (_nomi_scelti().items() if f else ()):   # «portoncino», «studio»: il nome che gli hai dato tu
         if fn and (fn == nome_scelto or fn in nome_scelto.split()):
             voluti |= set(voci)
     altri = {e: _altro_testo(d) for e, d in reg.items()}
@@ -655,6 +655,9 @@ def guarda_telecamera(telecamera: str = "", domanda: str = "Descrivi cosa si ved
     cams = [s for s in states if s["entity_id"].startswith("camera.")]
     if not cams:
         return "In Home Assistant non c'è ancora nessuna telecamera configurata."
+    from alisai import casa_pannello, casa_registro   # le stesse del pannello: mai due volte la stessa telecamera
+    utili = {x["id"] for x in casa_pannello.telecamere_utili(states, casa_pannello._mappa(), casa_registro.leggi(states))}
+    cams = [s for s in cams if s["entity_id"] in utili] or cams
     if telecamera:
         n = _norm(telecamera)
         cams = [s for s in cams if n in _norm(s["entity_id"]) or n in _norm(s["attributes"].get("friendly_name", ""))] or cams
@@ -706,7 +709,7 @@ def ha_ws(*comandi: dict) -> list:
     url, h = _ha()
     ws_url = url.replace("http", "ws", 1) + "/api/websocket"
     out = []
-    with connect(ws_url, open_timeout=10) as ws:
+    with connect(ws_url, open_timeout=10, max_size=32 * 2**20) as ws:   # il registro di una casa grande supera 1 MB
         ws.recv()
         ws.send(json.dumps({"type": "auth", "access_token": h["Authorization"].split()[1]}))
         if json.loads(ws.recv()).get("type") != "auth_ok":

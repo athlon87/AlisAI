@@ -76,3 +76,26 @@ def test_audio_pronto_scartato_se_la_risposta_e_cambiata():
     buf, finito, errore = bot._scarica_voce(_voce(chiesti), "Da qui non posso accendere la luce, mi dispiace davvero tanto.")
     assert finito.wait(2) and not errore
     assert b"PRONTA" not in bytes(buf) and chiesti == ["Da qui non posso accendere la luce, mi dispiace davvero tanto."]
+
+
+def test_pezzi_per_la_voce_dell_app():
+    from alisai.voice import pezzi_voce
+    t = "Guarda: stasera la casa è tranquilla; io pure. E tu come stai? Racconta un po', che sono curiosa."
+    p = pezzi_voce(t)
+    assert p == ["Guarda: stasera la casa è tranquilla; io pure.", "E tu come stai? Racconta un po', che sono curiosa."]
+    assert pezzi_voce("Ok. Fatto.") == ["Ok. Fatto."]
+    lungo = " ".join(f"Questa è la frase numero {i} di una risposta lunga." for i in range(12))
+    pz = pezzi_voce(lungo)
+    assert " ".join(pz) == lungo and all(len(x) <= 240 for x in pz) and len(pz) < 12
+
+
+def test_tono_unico_per_tutti_i_pezzi():
+    from alisai import voice
+    v = voice.Voice.__new__(voice.Voice)
+    v.cfg = {"tono_auto": True, "velocita": 1.0}
+    import threading
+    v._tono_tl = threading.local()
+    intera = "Mi dispiace tanto, tesoro. Domani andrà meglio."
+    assert v._prosodia("Domani andrà meglio.") != v._prosodia(intera)
+    v._tono_tl.da = intera
+    assert v._prosodia("Domani andrà meglio.") == v._prosodia(intera)

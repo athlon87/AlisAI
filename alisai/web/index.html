@@ -231,6 +231,7 @@
     <button class="legion" id="legion-btn" title="Tutte le schede insieme sulla stessa domanda">✦ ULTRA ISTINTO</button>
     <div class="who" id="who">OSPITE</div>
     <button class="ib hb" id="cfg-btn" data-g="vista" title="Personalizza colori, dimensioni e posizioni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg><span>PERSONALIZZA</span></button>
+    <button class="ib hb" id="scr-btn" data-g="vista" title="Modalità desktop: programmi, post-it e strumenti per lavorare con Alisa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M7 8h4M7 11.5h7"/></svg><span>DESKTOP</span></button>
     <button class="ib hb" id="lay-btn" data-g="vista" title="Cambia layout: Classico / Dashboard / Sinapsi (rete) / Chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="14" width="8" height="7" rx="1.5"/></svg><span>LAYOUT</span></button>
     <button class="ib hb" id="ava-sw" data-g="vista" title="Un clic: avatar successivo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg><span>AVATAR</span></button>
     <button class="ib hb sep" id="it-btn" data-g="str" title="Strumenti da tecnico: ping, traceroute, DNS, speedtest e test completo di rete, casa, PC e server"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><span>TECNICO</span></button>
@@ -330,7 +331,7 @@
     <div class="sect" id="s-energia" hidden><h4>Consumi</h4><div id="h-energia"></div></div>
     <div class="sect" id="s-temps" hidden><h4>Temperature</h4><div id="h-temps"></div></div>
     <div class="sect" id="s-novita" hidden><h4>Dispositivi</h4><div id="h-novita"></div></div>
-    <div class="sect"><h4>Luci e prese</h4><div class="tiles" id="tiles"></div></div>
+    <div class="sect"><h4>Luci, prese e interruttori</h4><div class="tiles" id="tiles"></div></div>
     </div>
   </aside>
 </div>
@@ -389,7 +390,7 @@ if (utente) { document.title = `AlisAI · ${utente}`; $("who").textContent = ute
 
 /* ======================= sequenza di avvio ======================= */
 (function boot() {
-  const lines = ["ALISAI  v5.0  —  avvio sistemi", "", "› collegamento al nucleo SERVER ........ ok",
+  const lines = ["ALISAI  v2.0b  —  avvio sistemi", "", "› collegamento al nucleo SERVER ........ ok",
     "› matrice neurale ..................... ok", "› sensori domestici .................... ok",
     "› secondo cervello .................... ok", "› riconoscimento identità ..... " + (utente || "ospite").toUpperCase(), "",
     "Bentornato" + (utente ? ", " + utente : "") + "."];
@@ -623,6 +624,7 @@ function connect() {
     if (e.code === 4401) { $("login").style.display = "grid"; return; } setTimeout(connect, 3000); };
   ws.onmessage = ev => {
     const e = JSON.parse(ev.data);
+    if (["message", "bozza", "alert", "reminder"].includes(e.type)) document.dispatchEvent(new CustomEvent("alisa-evento", { detail: e }));   // la piccola Alisa della scrivania
     switch (e.type) {
       case "info": if ("lab" in e) labSet(e.lab); if ("tutto_locale" in e) ttLocaleSet(e.tutto_locale); claudeStato(e.claude_ok !== false, e.claude_msg || ""); freeLista(e.free_servizi, e.free); if (e.cloud) { iaCloud = e.cloud; $("cloud-lbl").parentNode.title = "Quando usare l'IA esterna (" + e.cloud + "): OFF = mai, CHIEDI = ti chiede ogni volta, AUTO = decide da sola per le domande difficili"; document.documentElement.dataset.cloud = e.cloud; } { const st = !!e.standalone, mac = e.sistema === "darwin", et = st ? (mac ? "MAC" : "PC") : "SERVER"; $("l-srv").textContent = et; $("l-srv").title = st ? "AlisAI gira su questo computer" : "Connessione al server AlisAI (" + (e.srv_nome || "NAS") + ")"; $("l-pc").style.display = st ? "none" : ""; $("l-pc").classList.toggle("on", !!e.pc_online); $("l-pc").classList.toggle("off", !e.pc_online); const tb = document.querySelector('#sys-tabs button[data-t="t-srv"]'); if (tb) tb.textContent = et; if (e.srv_nome && $("srv-name")) $("srv-name").textContent = String(e.srv_nome).toUpperCase(); } renderPending(e.pending || []); claudeSw(e.claude);
         $("legion-btn").classList.toggle("on", !!e.legion); document.body.classList.toggle("ultra", !!e.legion); if (e.legion) ultraBoot(); break;
@@ -654,6 +656,7 @@ function connect() {
       case "pc": $("l-pc").classList.toggle("on", e.online); $("l-pc").classList.toggle("off", !e.online); break;
       case "telemetria": telemetry(e); break;
       case "ragionamento": ragPasso(e); break;
+      case "bozza": bozza(e); break;   // il testo mentre viene scritto
       case "state": if (e.state === "thinking" && e.detail) ragStato(e.detail, e.rid); if (document.body.dataset.state !== "speaking" || e.state !== "idle") setState(e.state, e.detail); break;
       case "message":
         if (e.role === "user") {
@@ -661,11 +664,11 @@ function connect() {
           const imgs = lastThumbs.length && al.length ? lastThumbs : [];
           const docs = al.filter(n => !/\.(jpe?g|png|gif|webp|heic|bmp)$/i.test(n));
           add("user", e.text, "", { thumbs: imgs, docs, meta: e.from === "pc" ? "DAL PC" : "", rid: e.rid }); if (imgs.length) lastThumbs = [];
-        } else if (e.role === "alisai") { ragFine(e.rid, e.stats, !!e.claude); add("alisai", e.text, e.claude ? "daclaude" : "", { type: true, files: e.files, stats: e.stats }); if (e.stats) { SB.st = e.stats; SB.tin += e.stats.tin || 0; SB.tout += e.stats.tout || 0; SB.n++; sbarAgg(); } blip(1320, .09); if (e.final !== false) { sgBolla(e.text, sgFonte ? "via " + sgFonte.replace(/_/g, " ") : ""); sgRisposta(!!e.claude); }
+        } else if (e.role === "alisai") { ragFine(e.rid, e.stats, !!e.claude); add("alisai", e.text, e.claude ? "daclaude" : "", { type: !bozzaVia(), files: e.files, stats: e.stats }); if (e.stats) { SB.st = e.stats; SB.tin += e.stats.tin || 0; SB.tout += e.stats.tout || 0; SB.n++; sbarAgg(); } blip(1320, .09); if (e.final !== false) { sgBolla(e.text, sgFonte ? "via " + sgFonte.replace(/_/g, " ") : ""); sgRisposta(!!e.claude); }
           if (!e.audio && !e.stream_audio) { talkUntil = Date.now() + Math.min(12000, 600 + e.text.length * 45); subtitle(e.text, true); }   // senza audio: solo stima
           if (e.final) { play(e.audio, e.text); notify(e.text); }
           if (e.final !== false) setTimeout(cvAgg, 700); }   // titolo automatico e peso del contesto
-        else add(e.role, e.text);
+        else { bozzaVia(); add(e.role, e.text); }
         break;
       case "alert": add("system", "⚠ " + e.text, "alert"); notify(e.text); chime([988, 1318, 988], .1, .14); react("notifica", 2600); break;
       case "reminder": add("system", "⏰ " + e.text, "alert"); notify("Promemoria: " + e.text); chime([784, 988, 1318], .11, .15); react("notifica", 2600); break;
@@ -785,6 +788,9 @@ connect();
 <script src="/widget.js?v=__BUILD__"></script>
 <script src="/componenti.js?v=__BUILD__"></script>
 <script src="/accesso.js?v=__BUILD__"></script>
+<script src="/suite.js?v=__BUILD__"></script>
+<script src="/scrivania_strumenti.js?v=__BUILD__"></script>
+<script src="/scrivania.js?v=__BUILD__"></script>
 <script src="/risorse.js?v=__BUILD__"></script>
 <script src="/toolkit.js?v=__BUILD__"></script>
 <script src="/pannelli.js?v=__BUILD__"></script>

@@ -11,9 +11,12 @@ import ipaddress
 import json
 import logging
 import os
+import re
+import secrets
 import socket
 import threading
 import time
+import zipfile
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
@@ -32,7 +35,7 @@ WEB = Path(__file__).parent / "web"
 _lock = threading.Lock()
 
 MIRROR_RADIO = ["https://de1.api.radio-browser.info", "https://nl1.api.radio-browser.info", "https://at1.api.radio-browser.info"]
-UA = {"User-Agent": "AlisAI/1.9b (assistente personale)"}
+UA = {"User-Agent": "AlisAI/2.0b (assistente personale)"}
 MAX_VOCI = 2000
 
 FOTO = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic", ".tif", ".tiff"}
@@ -389,6 +392,132 @@ def _origine(s: str, id: str, orig: bool, mini: bool, range_h: str | None) -> Re
     raise HTTPException(404, "sorgente non disponibile")
 
 
+# ------------------------------------------------------------------ più file insieme: uno zip creato mentre si scarica (niente copie su disco)
+MAX_ZIP, _zip = 5000, {}
+
+
+def _nome_zip(nome: str) -> str:
+    """Nome sicuro dentro lo zip: niente percorsi assoluti, risalite o caratteri che Windows rifiuta."""
+    pezzi = [re.sub(r'[\x00-\x1f<>:"|?*]', "_", x).strip(" .") for x in str(nome).replace("\\", "/").split("/")]
+    return "/".join(x[:150] for x in pezzi if x) or "file"
+
+
+def prepara_zip(nas, s: str, voci: list) -> dict:
+    """voci: [{id, tipo, nome}]. Le cartelle (solo NAS) entrano con tutto il contenuto visibile. Ritorna la chiave per scaricare, valida 15 minuti."""
+    if s not in ("nas", "immich", "jellyfin") or not isinstance(voci, list) or not voci:
+        raise HTTPException(400, "niente da scaricare")
+    if s == "nas" and nas is None:
+        raise HTTPException(404, "il NAS non e' collegato")
+    righe, presi, totale = [], set(), 0
+
+    def metti(nome: str, fonte, size: int = 0):
+        nonlocal totale
+        if len(righe) >= MAX_ZIP:
+            raise HTTPException(413, f"Troppi file: al massimo {MAX_ZIP} per volta.")
+        nome, n = _nome_zip(nome), 2
+        radice, punto, est = nome.rpartition(".") if "." in nome.rsplit("/", 1)[-1] else (nome, "", "")
+        while nome.lower() in presi:
+            nome, n = f"{radice} ({n}){punto}{est}", n + 1
+        presi.add(nome.lower())
+        righe.append((nome, fonte))
+        totale += size
+
+    for v in voci[:MAX_ZIP]:
+        id = str((v or {}).get("id", ""))
+        if not id:
+            continue
+        if s != "nas":
+            if v.get("tipo") != "cartella":
+                metti(str(v.get("nome") or id), id)
+            continue
+        if v.get("tipo") != "cartella":
+            f = nas.ammesso(id)
+            if f is not None:
+                metti(f.name, f, f.stat().st_size)
+            continue
+        base = _radice_dir(nas, id)
+        if base is None or not _rel(nas, base):   # la radice intera no
+            continue
+        for d, cartelle, files in os.walk(base):
+            cartelle[:] = sorted(x for x in cartelle if not x.startswith(".") and not os.path.islink(os.path.join(d, x)))
+            for nome in sorted(files):
+                f = Path(d) / nome
+                if nome.startswith(".") or f.is_symlink() or (vero := nas.ammesso(str(f))) is None:
+                    continue
+                metti(f"{base.name}/{f.relative_to(base).as_posix()}", vero, vero.stat().st_size)
+    if not righe:
+        raise HTTPException(404, "niente da scaricare")
+    ora = time.time()
+    for k in [k for k, v in _zip.items() if ora - v[0] > 900]:
+        _zip.pop(k, None)
+    chiave = secrets.token_urlsafe(18)
+    _zip[chiave] = (ora, s, righe)
+    return {"chiave": chiave, "file": len(righe), "size": totale}
+
+
+class _Tubo:
+    """Quello che lo zip scrive, pronto da spedire: in memoria resta solo l'ultimo pezzo."""
+    def __init__(self):
+        self.pezzi = []
+
+    def write(self, b):
+        self.pezzi.append(bytes(b))
+        return len(b)
+
+    def flush(self):
+        pass
+
+    def prendi(self) -> bytes:
+        b, self.pezzi = b"".join(self.pezzi), []
+        return b
+
+
+async def flusso_zip(s: str, righe: list):
+    import asyncio
+    tubo, saltati = _Tubo(), []
+
+    async def leggi(fonte):
+        if isinstance(fonte, Path):
+            with open(fonte, "rb") as f:
+                while b := await asyncio.to_thread(f.read, 262144):
+                    yield b
+            return
+        r = await _run(_origine, s, fonte, True, False, None)
+        try:
+            async for b in r.body_iterator:
+                yield b
+        finally:
+            if r.background:
+                await r.background()
+
+    with zipfile.ZipFile(tubo, "w", zipfile.ZIP_STORED) as z:   # foto, video e PDF sono già compressi: ricomprimerli costa e non serve
+        for nome, fonte in righe:
+            try:
+                grande, quando = False, time.localtime()
+                if isinstance(fonte, Path):
+                    st = fonte.stat()
+                    grande, quando = st.st_size > 1_900_000_000, time.localtime(st.st_mtime)
+                corpo = leggi(fonte)
+                primo = await anext(corpo, b"")   # se il file non si apre lo si sa qui, prima di metterlo nello zip
+            except (OSError, HTTPException):
+                saltati.append(nome)
+                continue
+            info = zipfile.ZipInfo(nome, (max(1980, quando.tm_year), *quando[1:6]))
+            info.external_attr = 0o644 << 16
+            with z.open(info, "w", force_zip64=grande or not isinstance(fonte, Path)) as dentro:
+                dentro.write(primo)
+                yield tubo.prendi()
+                try:
+                    async for b in corpo:
+                        dentro.write(b)
+                        yield tubo.prendi()
+                except (OSError, requests.RequestException):
+                    saltati.append(nome + " (incompleto)")
+        if saltati:
+            z.writestr("File non scaricati.txt", "Questi file non si sono potuti leggere:\r\n" + "\r\n".join(saltati))
+    yield tubo.prendi()
+
+
 # ------------------------------------------------------------------ analisi di una foto: SOLO modello locale (mai cloud)
 def _bytes_foto(nas, s: str, id: str) -> tuple[bytes, str, str]:
     """(byte JPEG ridotti, nome, cartella). Solleva HTTPException se non si puo' (riservato, non foto, troppo grande)."""
@@ -463,7 +592,7 @@ def descrivi_foto(nas, cfg, s: str, id: str) -> dict:
 
 
 # ------------------------------------------------------------------ route
-def registra(app, ok, nas_fn, cfg_fn=lambda: {}):
+def registra(app, ok, nas_fn, cfg_fn=lambda: {}, ok_imp=lambda token, admin="": False):
     """ok(token) -> bool ; nas_fn_() -> NasIndex | None ; cfg_fn() -> configurazione"""
 
     def auth(token: str):
@@ -494,6 +623,10 @@ def registra(app, ok, nas_fn, cfg_fn=lambda: {}):
             _min["n"] = NasIndex(DATA / "media_nas.db", radici)
         return _min["n"]
 
+    from alisai import file_azioni
+    file_azioni.registra(app, ok, ok_imp, nas_fn_)
+    app.state.nas_fn = nas_fn_   # lo stesso accesso ai file per chi ci salva qualcosa (hermes.py)
+
     for nome in ("player.js", "filemanager.js"):
         def _mk(n=nome):
             async def js():
@@ -502,11 +635,11 @@ def registra(app, ok, nas_fn, cfg_fn=lambda: {}):
         app.add_api_route("/" + nome, _mk(), methods=["GET"])
 
     @app.get("/api/media/stato")
-    async def media_stato(token: str = ""):
+    async def media_stato(token: str = "", admin: str = ""):
         auth(token)
         c = carica()
         nas = nas_fn_()
-        return {"nas": nas is not None, "immich": configurato("immich"), "jellyfin": configurato("jellyfin"),
+        return {"nas": nas is not None, "scrive": nas is not None and ok_imp(token, admin) and file_azioni.scrivibile(nas), "immich": configurato("immich"), "jellyfin": configurato("jellyfin"),
                 "immich_url": _servizio("immich")["url"], "jellyfin_url": _servizio("jellyfin")["url"], "jellyfin_utente": _servizio("jellyfin")["utente"],
                 "preferiti": c.get("radio_preferiti", []), "ultima": c.get("ultima", {})}
 
@@ -587,6 +720,22 @@ def registra(app, ok, nas_fn, cfg_fn=lambda: {}):
             inline = f.suffix.lower() in INLINE and not scarica
             return FileResponse(f, filename=f.name, content_disposition_type="inline" if inline else "attachment")   # Starlette gestisce Range (seek)
         return await _run(_origine, s, id, bool(orig), False, request.headers.get("range"))
+
+    @app.post("/api/media/zip")
+    async def media_zip(request: Request, token: str = ""):
+        """{s, voci: [{id, tipo, nome}]} -> {chiave, file, size}: poi si scarica con GET /api/media/zip?k=chiave."""
+        auth(token)
+        d = await request.json()
+        return await _run(prepara_zip, nas_fn_(), str(d.get("s", "nas")), d.get("voci"))
+
+    @app.get("/api/media/zip")
+    async def media_zip_scarica(token: str = "", k: str = ""):
+        auth(token)
+        v = _zip.get(k)   # resta valida: alcuni telefoni chiedono lo stesso indirizzo due volte
+        if v is None or time.time() - v[0] > 900:
+            raise HTTPException(404, "scaduto: scegli di nuovo i file")
+        nome = f"Alisa {time.strftime('%Y-%m-%d %H.%M')}.zip"
+        return StreamingResponse(flusso_zip(v[1], v[2]), media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{nome}"', "Cache-Control": "no-store"})
 
     @app.get("/api/media/dove")
     async def media_dove(token: str = "", p: str = ""):

@@ -127,6 +127,7 @@ def _cpu_pc() -> dict:
         d = {
             "uso": uso,
             "core_max": core_max,
+            "core": [round(x) for x in per_core],   # ogni singolo core, per il pannello
             "core_fisici": psutil.cpu_count(logical=False) or psutil.cpu_count() or 1,
             "thread": psutil.cpu_count(logical=True) or 1,
             "freq_ghz": ghz,
@@ -351,7 +352,7 @@ class ClientApp(VoiceMixin):
         finally:
             self._tts_wait.pop(rid, None)
 
-    def _remote_tts(self, testo: str) -> bytes:
+    def _remote_tts(self, testo: str, tono_da: str | None = None) -> bytes:
         """Voce del server (Kokoro sullo Xeon): così PC, telefono e app hanno la stessa voce."""
         if not self.connected.is_set():
             raise RuntimeError("server non collegato")
@@ -359,7 +360,7 @@ class ClientApp(VoiceMixin):
         slot = [threading.Event(), None]
         self._tts_wait[rid] = slot
         try:
-            self._send({"type": "tts", "id": rid, "testo": testo})
+            self._send({"type": "tts", "id": rid, "testo": testo, **({"tono_da": tono_da[:1500]} if tono_da else {})})
             if not slot[0].wait(20) or not slot[1].get("audio"):
                 raise RuntimeError("voce del server non arrivata")
             return base64.b64decode(slot[1]["audio"])

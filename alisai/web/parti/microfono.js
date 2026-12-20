@@ -26,6 +26,7 @@ async function toggleMic() {
       if (!spoke || blob.size < 2000) { setState("idle", "non ho sentito nulla"); const inCh = typeof chiamataAttiva === "function" && chiamataAttiva(); if (convCont && (inCh || ++convVuoti < 3)) setTimeout(toggleMic, inCh ? 1200 : 300); else convVuoti = 0; return; }   // in chiamata continua ad ascoltare anche dopo pause lunghe: a chiudere e' solo l'utente
       convVuoti = 0; ws.send(JSON.stringify({ type: "audio", data: await readB64(blob), mime: rec.mimeType, conv: !!convCont, ai: window.__chiamataAI || "" })); setState("thinking", "invio audio");
     };
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "scalda" }));   // l'orecchio del server si prepara mentre parli
     rec.start(); stopVoice(); $("mic").classList.add("rec"); setState("listening", "parla pure"); if (!chiamataAttiva() && AUDIO.cfg.chime) chime([880, 1320], .09, .14);
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
   } catch (err) {

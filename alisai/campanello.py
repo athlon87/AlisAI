@@ -92,6 +92,11 @@ class Campanello:
         if not self.acceso() or (self.attivo() and time.time() - self.nato < RISUONA_S):
             return
         self.n = max(int(time.time()), self.n + 1)
+        try:
+            from alisai import livelli
+            livelli.serve_il_principale("campanello")
+        except Exception:  # noqa: BLE001
+            pass
         self.nato, self.foto_da, self.chi_testo, self.oratore = time.time(), foto_da, "", ""
         self.visti, self._foto, self._suoni = set(), (0.0, None), {}
         log.info("citofono: avviso ai dispositivi")

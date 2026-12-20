@@ -89,6 +89,36 @@ def decidi(testo: str, scelta_utente: str = "spenta", vocale: bool = False, casa
     return 0, ""
 
 
+URGENTE_S = 180.0              # dopo il citofono o la videocamera, per tre minuti niente modello forte
+_urgente: dict = {"t": 0.0, "motivo": "", "ritorno": None}
+
+
+def serve_il_principale(motivo: str) -> None:
+    """Citofono, campanello, videocamera: chi parla adesso usa il modello principale e non può aspettare che si ricarichi.
+    Se il modello forte è ancora in memoria il principale torna subito (non dopo i soliti due minuti), e per un po' il forte non scatta."""
+    import time
+    _urgente.update(t=time.time(), motivo=motivo)
+    ritorno = _urgente["ritorno"]
+    if ritorno is not None:
+        _urgente["ritorno"] = None
+        log.info("scelta automatica: %s, rimetto subito il modello principale", motivo)
+        try:
+            ritorno()
+        except Exception:  # noqa: BLE001
+            log.debug("ritorno immediato al modello principale", exc_info=True)
+
+
+def principale_richiesto(secondi: float = URGENTE_S) -> str:
+    """Il motivo, se citofono o videocamera hanno chiesto il principale da poco (vuoto altrimenti)."""
+    import time
+    return _urgente["motivo"] if _urgente["t"] and time.time() - _urgente["t"] < secondi else ""
+
+
+def quando_serve_il_principale(ritorno) -> None:
+    """Il cervello lascia qui come rimettere il principale finché nella scheda c'è il modello forte (None quando è già tornato)."""
+    _urgente["ritorno"] = ritorno
+
+
 def torna_al_principale(livello_prima: int) -> bool:
     """Dopo una risposta del modello forte il principale va rimesso in memoria subito, così la prossima frase a voce non aspetta il cambio."""
     return livello_prima == 3

@@ -20,7 +20,7 @@ log = logging.getLogger("permessi")
 CARTE = [
     ("claude", "Servizi esterni", "☁", "Claude e servizio esterno", "Per le domande difficili. Connesso = ti chiedo prima di usarlo; spento = solo se me lo ordini tu.", "claude", ""),
     ("free", "Servizi esterni", "🆓", "FREE (IA gratuita)", "Un servizio gratuito già configurato, con la sola domanda: mai ricordi né dati di casa.", "free", ""),
-    ("hermes", "Servizi esterni", "🪽", "Hermes (server di casa)", "L'IA esterna FREE del tuo server. Si spegne da sola con «Tutto locale»; la chiave si gestisce in Impostazioni.", "lettura", "hermes"),
+    ("hermes", "Servizi esterni", "🪽", "Hermes (server di casa)", "L'IA esterna FREE del tuo server: risponde e fa ricerche lunghe o ricorrenti sul web. Si spegne da sola con «Tutto locale»; la chiave si gestisce in Impostazioni.", "lettura", "hermes"),
     ("maestro", "Servizi esterni", "🎓", "Regole dalla Palestra a un'IA esterna", "Spento: le regole le scrive il modello di casa. Acceso: può chiederle a un servizio esterno.", "bool", "palestra.maestro_esterno"),
     ("discord", "Canali", "🎮", "Discord", "Il bot risponde ai messaggi e alle stanze vocali.", "bool", "discord.attivo"),
     ("discord_pc", "Canali", "🖥", "Discord · comandare PC e server", "Azioni sul computer e sul server da Discord.", "bool", "discord.perm_pc"),

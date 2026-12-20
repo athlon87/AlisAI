@@ -1,6 +1,6 @@
-﻿# Costruisce la cartella "AlisAI 1.9b" (versione per un solo PC Windows, senza Unraid) pronta da dare a un amico.
-# Uso:  powershell -File server\costruisci_beta.ps1 -Dest "$env:USERPROFILE\Desktop\AlisAI-1.9b" [-Versione 1.9b]
-param([string]$Dest = "$env:USERPROFILE\Desktop\AlisAI-1.9b", [string]$SegnalaUrl = "", [string]$SegnalaChiave = "", [string]$Versione = "1.9b")
+﻿# Costruisce la cartella "AlisAI 2.0b" (versione per un solo PC Windows, senza Unraid) pronta da dare a un amico.
+# Uso:  powershell -File server\costruisci_beta.ps1 -Dest "$env:USERPROFILE\Desktop\AlisAI-2.0b" [-Versione 2.0b]
+param([string]$Dest = "$env:USERPROFILE\Desktop\AlisAI-2.0b", [string]$SegnalaUrl = "", [string]$SegnalaChiave = "", [string]$Versione = "2.0b")
 $ErrorActionPreference = "Stop"
 $src = Split-Path -Parent $PSScriptRoot
 $e = New-Object Text.UTF8Encoding($false)
@@ -33,7 +33,10 @@ if ($SegnalaUrl -and $SegnalaChiave) { [IO.File]::WriteAllText("$Dest\dati\confi
 # domande rapide adatte a un PC singolo
 # la pagina è index.html più i pezzi in web\parti (il server li ricuce): i testi si cercano in tutti
 $pagina = @("$Dest\alisai\web\index.html") + @(Get-ChildItem "$Dest\alisai\web\parti" -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
-$coppiePagina = @(@("ALISAI  v5.0", "ALISAI  $Versione"), @("collegamento al nucleo SERVER", "collegamento al nucleo locale"), @('<span id="srv-name">SERVER</span>', '<span id="srv-name">QUESTO PC</span>'), @('<span id="l-srv" class="led">SERVER</span><span id="l-pc" class="led off">PC</span>', '<span id="l-srv" class="led">PC</span><span id="l-pc" class="led off" style="display:none">PC</span>'), @('data-t="t-srv">SERVER</button>', 'data-t="t-srv">PC</button>'), @("CPU SERVER ·", "PROCESSORE ·"), @("TERMINALE · SERVER", "TERMINALE"))
+# la scritta d'avvio porta il numero della versione: si cerca quella che c'è, qualunque sia
+$scritta = [regex]::Match([IO.File]::ReadAllText($pagina[0], $e), "ALISAI  v[0-9]+\.[0-9]+[a-z]?").Value
+if (-not $scritta) { $scritta = "ALISAI  v?" }   # non trovata: lo dice l'avviso qui sotto
+$coppiePagina = @(@($scritta, "ALISAI  v$Versione"), @("collegamento al nucleo SERVER", "collegamento al nucleo locale"), @('<span id="srv-name">SERVER</span>', '<span id="srv-name">QUESTO PC</span>'), @('<span id="l-srv" class="led">SERVER</span><span id="l-pc" class="led off">PC</span>', '<span id="l-srv" class="led">PC</span><span id="l-pc" class="led off" style="display:none">PC</span>'), @('data-t="t-srv">SERVER</button>', 'data-t="t-srv">PC</button>'), @("CPU SERVER ·", "PROCESSORE ·"), @("TERMINALE · SERVER", "TERMINALE"))
 $viste = @{}
 foreach ($idx in $pagina) {
   $h = [IO.File]::ReadAllText($idx, $e)

@@ -402,6 +402,8 @@ class Sensi:
         if isinstance(m["temp_interne"], str):   # si può dare anche una regola (regex) al posto dell'elenco
             rx = m["temp_interne"]
             m["temp_interne"] = [e for e in sorted(self.stati) if re.search(rx, e)]
+        from alisai import casa_pannello, casa_registro   # i gradi misurati, mai quelli impostati sulla valvola
+        m["temp_interne"] = casa_pannello.temperature_misurate(m["temp_interne"], {e: {**x, "entity_id": e} for e, x in self.stati.items()}, casa_registro.leggi())
         for tc in m["telecamere"].values():
             tc.setdefault("prefisso", "")
             tc.setdefault("nome", "la telecamera")
@@ -643,6 +645,12 @@ class Sensi:
         b = getattr(self.core, "server_ollama", None)
         if b is None or not b.available() or not self._vede(b):
             return ""
+        try:   # durante un dialogo al citofono il modello serve a lei: niente descrizioni che la rallentino
+            from alisai import citofono_dialogo
+            if citofono_dialogo.stato()["attivo"]:
+                return ""
+        except Exception:  # noqa: BLE001
+            pass
         try:
             ka = self.core.brain._ka(b)
         except Exception:  # noqa: BLE001

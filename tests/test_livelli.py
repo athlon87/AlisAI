@@ -126,6 +126,7 @@ def cervello():
     srv = OllamaHTTP("server", "http://finto.invalid", "principale:1b", think=False)
     b = Brain(cfg, mock.MagicMock(), REGISTRY, backends=[srv])
     b._tl.palestra, b._tl.lavoro, b._tl.chi = False, "", ""
+    L._urgente.update(t=0.0, motivo="", ritorno=None)   # altre prove (citofono, videocamera) possono aver lasciato il segnale acceso
     st = {**L.VUOTO, "scelta": "forte", "veloce": "piccolo:1b", "forte": "grande:9b", "veloce_attivo": True, "forte_attivo": True}
     with mock.patch.dict(REGISTRY.context, {"app": SimpleNamespace(server_ollama=srv, cfg=cfg)}), \
             mock.patch.object(L, "stato", lambda core, **k: st), mock.patch("alisai.modi.parola_di_casa", lambda t: False), \
@@ -208,3 +209,50 @@ def test_stato_legge_dal_server_e_dice_se_ci_sta():
         st = L.stato(core, forza=True)
     assert not st["veloce_attivo"] and not st["forte_attivo"] and "nessun cambio di modello" in st["testo"]
     L._stato.update(t=0.0, dati=None)
+
+
+# ---------------------------------------------------------------- citofono, campanello e videocamera vengono prima del modello forte
+@pytest.fixture
+def senza_urgenze():
+    L._urgente.update(t=0.0, motivo="", ritorno=None)
+    yield
+    L._urgente.update(t=0.0, motivo="", ritorno=None)
+
+
+def test_dopo_il_citofono_il_forte_non_scatta(cervello, senza_urgenze, caplog):
+    b, srv, cfg, _ = cervello
+    L.serve_il_principale("citofono")
+    with caplog.at_level(logging.INFO, logger="alisai.livelli"):
+        m, pensa, _ = _scegli(b, srv, CODICE_LUNGO)
+    assert (m, pensa, b._tl.livello) == ("principale:1b", True, 1)
+    assert any("citofono in corso" in r.message for r in caplog.records)
+    L._urgente["t"] -= L.URGENTE_S + 1                     # passati tre minuti: il forte torna disponibile
+    assert _scegli(b, srv, CODICE_LUNGO)[0] == "grande:9b"
+
+
+def test_il_citofono_rimette_subito_il_principale(cervello, senza_urgenze):
+    b, srv, cfg, _ = cervello
+    cfg["cervello"]["forte_torna_dopo_s"] = 600            # di solito aspetterebbe dieci minuti
+    chiamate = []
+    srv.chat = lambda payload, **k: chiamate.append(payload["model"]) or {"message": {"content": ""}}
+    _scegli(b, srv, CODICE_LUNGO)
+    b._dopo_livello(srv)
+    assert not chiamate and L._urgente["ritorno"] is not None
+    L.serve_il_principale("videocamera")
+    for _ in range(50):
+        if chiamate:
+            break
+        import time
+        time.sleep(0.02)
+    assert chiamate == ["principale:1b"] and L._urgente["ritorno"] is None
+    assert not b._torna_timer.is_alive() or b._torna_timer.finished.is_set()
+    L.serve_il_principale("citofono")                      # niente in memoria da rimettere: nessuna chiamata in più
+    assert chiamate == ["principale:1b"]
+
+
+def test_ganci_di_citofono_campanello_e_videocamera():
+    import inspect
+    from alisai import campanello, citofono_dialogo, core
+    assert 'serve_il_principale("citofono")' in inspect.getsource(citofono_dialogo.Dialogo.__init__)
+    assert 'serve_il_principale("campanello")' in inspect.getsource(campanello)
+    assert 'serve_il_principale("videocamera")' in inspect.getsource(core)

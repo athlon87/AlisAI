@@ -76,9 +76,9 @@ class ProveNomi(unittest.TestCase):
         self.assertEqual(self.trova("switch.portoncino"), ["switch.rele_ab12cd34"])
 
     def test_il_nome_scelto_vince_e_vale_anche_se_quasi_giusto(self):
-        self.scelti = {"cancellino": ["switch.misuratore_cd34"]}
-        self.assertEqual(self.trova("il cancellino"), ["switch.misuratore_cd34"])
-        self.assertEqual(self.trova("cancello"), ["switch.misuratore_cd34"])
+        self.scelti = {"cantinetta": ["switch.misuratore_cd34"]}
+        self.assertEqual(self.trova("la cantinetta"), ["switch.misuratore_cd34"])
+        self.assertEqual(self.trova("cantinette"), ["switch.misuratore_cd34"])
 
     def test_una_stanza_resta_le_sue_luci_e_non_gli_interruttori_del_robot(self):
         self.assertEqual(sorted(self.trova("light.cucina")), ["light.cucina_soffitto", "light.cucina_striscia"])

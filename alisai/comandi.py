@@ -5,6 +5,7 @@
 frase normale (così passa da tutti i controlli di privacy e conferma), oppure None se il comando non è mio.
 """
 import logging
+import re
 import subprocess
 
 log = logging.getLogger("alisai.comandi")
@@ -13,7 +14,7 @@ log = logging.getLogger("alisai.comandi")
 ELENCO = [
     ("aiuto", "", "Elenco di tutti i comandi"),
     ("claude", "domanda | auto | chiedi | off | free", "Chiede a Claude (o ne cambia l'uso: auto, chiedi, off; free = solo servizi gratuiti)"),
-    ("hermes", "domanda", "Chiede a Hermes (servizio esterno isolato, separato da Claude: niente strumenti né dati di casa)"),
+    ("hermes", "domanda", "Chiede a Hermes (servizio esterno isolato: niente strumenti né dati di casa). «/hermes cerca …» per una ricerca lunga, «/hermes lavori» per sapere a che punto è"),
     ("modo", "nome", "Come si comporta AlisAI: Assistente, Programmatore, Umana, Casa, Studio… (senza nome: l'elenco e quello attuale)"),
     ("instinct", "on | off", "Ultra Istinto: tutte le schede insieme sulle domande difficili"),
     ("restart", "", "Riavvia AlisAI (chiede conferma)"),
@@ -157,6 +158,10 @@ def esegui(core, client, text: str):
         if not arg:
             return ("risposta", "Scrivi /hermes e la domanda. È un servizio esterno isolato (server di casa): "
                                  "riceve solo la domanda, mai i tuoi dati di casa né gli strumenti.")
+        if re.match(r"(?:cerca|ricerca|lavoro)\b", arg, re.I):   # /hermes cerca …: lavoro lungo, con avviso alla fine
+            return ("testo", "fai fare a Hermes " + re.sub(r"^lavoro\b[: ]*", "", arg, flags=re.I))
+        if arg.lower() in ("lavori", "stato"):
+            return ("testo", "a che punto è Hermes")
         return ("testo", "chiedi a Hermes, " + arg)   # servizio dedicato, separato da Claude: passa comunque dallo scudo privacy
     if cmd == "modo":   # /modo [nome]: stesso modo per app, Telegram e Discord della stessa persona
         from alisai import modi

@@ -208,12 +208,31 @@ def disks_info(con_smart: bool = False) -> list[dict]:
     return out
 
 
+def _dischi_problemi(testo: str | None = None) -> str:
+    """Conta solo i dischi montati che non stanno bene. Unraid segna come «disabilitato» e
+    «non valido» anche un posto vuoto (per esempio la seconda parità non montata): non è un guasto."""
+    try:
+        disks = _ini(testo if testo is not None else host("cat /var/local/emhttp/disks.ini"))
+    except Exception:
+        return "stato dei singoli dischi non leggibile"
+    montati = {n: d for n, d in disks.items() if d.get("device")}
+    male = [f"{n} ({d.get('status', '?')})" for n, d in montati.items() if d.get("status", "") != "DISK_OK"]
+    vuoti = [n for n, d in disks.items() if not d.get("device") and d.get("status", "") not in ("DISK_NP", "")]
+    if male:
+        testo_out = f"ATTENZIONE, dischi con problemi: {', '.join(male)}"
+    else:
+        testo_out = f"tutti i {len(montati)} dischi montati sono a posto"
+    if vuoti:
+        testo_out += (f" (posti vuoti, non sono guasti: {', '.join(vuoti)}; "
+                      "è normale che Unraid li conti come disabilitati o non validi)")
+    return testo_out
+
+
 @tool("Stato generale del server Unraid: array, parità, CPU, RAM, uptime, GPU, UPS.")
 def server_stato() -> str:
     v = _var()
     lines = [f"Server: {v.get('NAME', '?')} – Unraid {v.get('version', '?')}",
-             f"Array: {v.get('mdState', '?')} (dischi disabilitati: {v.get('mdNumDisabled', '0')}, "
-             f"non validi: {v.get('mdNumInvalid', '0')})"]
+             f"Array: {v.get('mdState', '?')} – {_dischi_problemi()}"]
     if v.get("mdResyncPos", "0") not in ("0", ""):
         try:
             pct = int(v["mdResyncPos"]) / max(1, int(v.get("mdResyncSize", "1"))) * 100

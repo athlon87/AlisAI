@@ -56,7 +56,7 @@ function renderKpi() {
     out.push(card("CPU Server", s.cpu + "%", srvSub, s.cpu, z.temp_cpu >= 85 ? "warn" : ""));
   }
   if (lastTel.meteo) out.push(card("Meteo " + (lastTel.meteo.citta || ""), lastTel.meteo.temp + "°", lastTel.meteo.cielo || "", null));
-  if (lastTel.casa) out.push(card("Casa", (lastTel.casa || []).filter(x => x.on).length, "luci accese", null));
+  if (lastTel.casa) out.push(card("Casa", (lastTel.casa || []).filter(x => x.on && (x.tipo ? x.tipo === "luce" : x.id.startsWith("light."))).length, "luci accese", null));
   k.innerHTML = out.join("");
 }
 

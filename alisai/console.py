@@ -94,7 +94,7 @@ def formattatore() -> logging.Formatter:
 
 
 def _versione() -> str:
-    """«1.9b» dal file VERSIONE.txt della versione per un solo PC (altrimenti «server»)."""
+    """«2.0b» dal file VERSIONE.txt della versione per un solo PC (altrimenti «server»)."""
     try:
         from pathlib import Path
         m = re.search(r"(\d+(?:\.\d+)*\s*(?:beta|b)?)", (Path(__file__).resolve().parent.parent / "VERSIONE.txt").read_text(encoding="utf-8-sig"), re.I)

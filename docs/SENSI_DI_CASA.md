@@ -79,3 +79,17 @@ Tutto questo vale solo per chi abita in casa: a un ospite (su Discord, a voce) n
 ## Interruttori
 
 In Impostazioni → Casa: sensi accesi o spenti, vista dalle telecamere, parlare da sola quando serve, casse, Echo, nome del posto.
+
+## Le parole del citofono
+
+In `dati/citofono_testi.json` (facoltativo, si legge all'avvio) si scrive come parlare dell'ingresso:
+
+```json
+{"varco": "portone", "dove": "dietro il portone", "zona": "nell'androne"}
+```
+
+- `varco`: il passaggio che si apre, un nome maschile che va dopo «il». Senza: «cancello».
+- `dove`: dove lasciare un pacco. Senza: «all'ingresso».
+- `zona`: in che parte della casa, detta prima di `dove`. Senza: niente.
+
+Solo parole, senza numeri né simboli. Le regole di sicurezza del citofono non si cambiano da qui.

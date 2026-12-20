@@ -15,6 +15,15 @@ function weatherIcon(code, day) {
   return cloud + rain;
 }
 let lastTel = {};
+// ogni singolo core della CPU: una barretta per core, alta quanto è occupato (colore più caldo oltre il 70% e il 90%)
+function coreBarre(l) {
+  if (!Array.isArray(l) || l.length < 2) return "";
+  return `<div class="cores" title="Uso di ogni singolo core">` + l.map((v, i) => `<i class="${v >= 90 ? "alto" : v >= 70 ? "medio" : ""}" title="Core ${i}: ${v}%"><u style="height:${Math.max(4, Math.min(100, v))}%"></u></i>`).join("") + `</div>`;
+}
+// tipologie di luci e interruttori nel pannello CASA, nell'ordine del server: titolo del gruppo e nome corto del filtro
+window.CASA_TIPI = { luce: "Luci", presa: "Prese e relè", elettrodomestico: "Elettrodomestici", telecamera: "Telecamere e citofono",
+  animali: "Animali (cibo e lettiera)", robot: "Robot aspirapolvere", computer: "Luci del computer", altro: "Altri interruttori" };
+window.CASA_TIPI_CORTI = { luce: "Luci", presa: "Prese", elettrodomestico: "Elettrodomestici", telecamera: "Telecamere", animali: "Animali", robot: "Robot", computer: "PC", altro: "Altro" };
 function telemetry(e) {
   lastTel = { ...lastTel, ...e };
   if ("tutto_locale" in e) ttLocaleSet(e.tutto_locale);
@@ -35,17 +44,23 @@ function telemetry(e) {
   if (e.archivio) { $("a-docs").textContent = e.archivio.documenti.toLocaleString("it-IT"); $("a-chunks").textContent = e.archivio.brani.toLocaleString("it-IT"); }
   if (e.meteo) { $("w-temp").innerHTML = e.meteo.temp + "<sup>°</sup>"; $("w-sky").textContent = e.meteo.cielo; $("w-city").textContent = e.meteo.citta;
     $("wicon").innerHTML = weatherIcon(e.meteo.codice, e.meteo.giorno); $("m-weather").textContent = e.meteo.temp + "°"; }
-  $("h-temp").textContent = e.temp_casa != null ? e.temp_casa + "°" : "—";
-  casaExtra(e);
+  $("h-temp").textContent = lastTel.temp_casa != null ? lastTel.temp_casa + "°" : "—";
+  casaExtra(lastTel);
   if (e.casa) {
     $("l-ha").classList.toggle("on", e.casa.length > 0);
     $("l-ha").classList.toggle("off", !e.casa.length);
     $("l-ha").title = e.casa.length > 0 ? `Casa smart collegata (${e.casa.length} dispositivi)` : "Casa smart non configurata (facoltativa)";
-    const on = e.casa.filter(x => x.on).length;
-    $("h-on").textContent = on; $("m-lights").textContent = on; $("home-sum").textContent = `${on}/${e.casa.length} ATTIVI`;
+    // «luci accese» = solo le luci vere della casa (non i LED del PC, non gli interruttori di telecamere, animali, robot)
+    const on = e.casa.filter(x => x.on).length, luciOn = e.casa.filter(x => x.on && (x.tipo ? x.tipo === "luce" : /^light\./.test(x.id))).length;
+    $("h-on").textContent = luciOn; $("m-lights").textContent = luciOn; $("home-sum").textContent = `${on}/${e.casa.length} ATTIVI`;
     const tiles = $("tiles");
-    tiles.innerHTML = e.casa.map(x => `<div class="tile ${x.on ? "on" : ""}" data-id="${esc(x.id)}">${x.id.startsWith("light.") ? ICON_BULB : ICON_PLUG}` +
-      `<div class="nm">${esc(x.nome)}</div><div class="st">${x.on ? "ACCESO" : "SPENTO"}</div></div>`).join("") ||
+    const TIPI = window.CASA_TIPI;   // l'ordine arriva già dal server (casa_pannello.comandi_per_tipo)
+    const tipoDi = x => TIPI[x.tipo] ? x.tipo : (x.id.startsWith("light.") ? "luce" : "altro");
+    let ultimo = "";
+    tiles.innerHTML = e.casa.map(x => { const t = tipoDi(x); let h = "";
+      if (t !== ultimo) { ultimo = t; const g = e.casa.filter(y => tipoDi(y) === t); h = `<div class="tile-g" data-tipo="${t}">${TIPI[t]}<span>${g.filter(y => y.on).length}/${g.length}</span></div>`; }
+      return h + `<div class="tile ${x.on ? "on" : ""}" data-id="${esc(x.id)}" data-tipo="${t}">${x.id.startsWith("light.") ? ICON_BULB : ICON_PLUG}` +
+      `<div class="nm">${esc(x.nome)}</div><div class="st">${x.on ? "ACCESO" : "SPENTO"}</div></div>`; }).join("") ||
       '<div class="s">Nessun dispositivo</div>';
     tiles.querySelectorAll(".tile").forEach(t => t.onclick = () => { t.classList.toggle("on"); blip(t.classList.contains("on") ? 1200 : 600);
       ws && ws.readyState === 1 && ws.send(JSON.stringify({ type: "toggle", entity_id: t.dataset.id })); });
@@ -104,7 +119,7 @@ function renderIA(nodes) {
       meters = `<div class="meters">${ring(s.cpu, "", "CPU")}${ring(s.ram, "vram", "RAM")}<div class="facts">` +
         `${z.temp_cpu ? `CPU <b>${z.temp_cpu}°C</b>${z.temp_core_max ? ` · max <b>${z.temp_core_max}°C</b>` : ""}<br>` : ""}` +
         `${s.core_max != null ? `picco core <b>${s.core_max}%</b> · ` : ""}${(z.carico || []).length ? `carico <b>${z.carico.map(x => x.toFixed(1)).join(" ")}</b><br>` : ""}` +
-        `${ramTxt ? ramTxt + " · " : ""}${coreTxt}<br>${esc(n.dove)}</div></div>`;
+        `${ramTxt ? ramTxt + " · " : ""}${coreTxt}<br>${esc(n.dove)}</div></div>${coreBarre(s.core)}`;
       mini = `CPU <b>${s.cpu ?? "—"}%</b> · RAM <b>${s.ram ?? "—"}%</b>${s.ram_usata_gb != null && s.ram_gb ? ` (${s.ram_usata_gb}/${s.ram_gb}G)` : ""}${z.temp_cpu ? ` · ${z.temp_cpu}°C` : ""}<i><u style="width:${s.cpu || 0}%"></u></i>`;
     } else {
       const cpc = n.cpu_pc || {};
@@ -128,7 +143,7 @@ function renderIA(nodes) {
     <div class="mini">CPU <b>${s.cpu}%</b> · RAM <b>${s.ram}%</b>${s.ram_usata_gb != null && s.ram_gb ? ` (${s.ram_usata_gb}/${s.ram_gb}G)` : ""}${z.temp_cpu ? ` · ${z.temp_cpu}°C` : ""}<i><u style="width:${s.cpu}%"></u></i></div>
     <div class="meters">${ring(s.cpu, "", "CPU")}${ring(s.ram, "vram", "RAM")}<div class="facts">
       ${z.temp_cpu ? `CPU <b>${z.temp_cpu}°C</b>${z.temp_core_max ? ` · core max <b>${z.temp_core_max}°C</b>` : ""}<br>` : ""}
-      ${s.core_max != null ? `picco core <b>${s.core_max}%</b> · ` : ""}carico <b>${(z.carico || []).map(x => x.toFixed(1)).join(" ")}</b><br>${s.ram_usata_gb != null && s.ram_gb ? `<b>${s.ram_usata_gb}</b> / ${s.ram_gb} GB RAM` : `${s.ram_gb || "?"} GB RAM`}</div></div></div>` : "");
+      ${s.core_max != null ? `picco core <b>${s.core_max}%</b> · ` : ""}carico <b>${(z.carico || []).map(x => x.toFixed(1)).join(" ")}</b><br>${s.ram_usata_gb != null && s.ram_gb ? `<b>${s.ram_usata_gb}</b> / ${s.ram_gb} GB RAM` : `${s.ram_gb || "?"} GB RAM`}</div></div>${coreBarre(s.core)}</div>` : "");
   const srvHw = $("srv-hw");
   if (srvHw) {
     const pcNode = nodes.find(n => n.cpu_pc && n.cpu_pc.uso != null);
@@ -136,13 +151,14 @@ function renderIA(nodes) {
     const tList = (z.temperature || []).slice(0, 6).map(t => `<span class="pill ${t.c >= 75 ? "busy" : "ok"}" style="margin:2px 4px 2px 0;display:inline-block">${esc(t.nome)}: ${t.c}°C</span>`).join("");
     srvHw.innerHTML = `<h4>Processore e Temperature</h4>` +
       `<div class="row"><span class="n">${esc(z.cpu_modello || "CPU Server")}</span><span class="s">${z.core_fisici ? `${z.core_fisici}C/` : ""}${z.core || "?"}T${z.freq_ghz ? ` · ${z.freq_ghz} GHz` : ""}</span></div>` +
+      coreBarre(s.core) +
       `<div class="row"><span class="n">RAM Sistema</span><span class="s">${s.ram_usata_gb != null && s.ram_gb ? `${s.ram_usata_gb} / ${s.ram_gb} GB (${s.ram}%)` : `${s.ram ?? "—"}%`}</span></div>` +
       (z.temp_cpu ? `<div class="row"><span class="n">Temp. CPU</span><span class="s"><b>${z.temp_cpu}°C</b>${z.temp_core_max ? ` (max ${z.temp_core_max}°C)` : ""}</span></div>` : "") +
       (tList ? `<div style="margin-top:4px">${tList}</div>` : "") +
       (pcNode && cpc ? `<h4 style="margin-top:10px">PC Collegato (${esc(pcNode.dove)})</h4>` +
         `<div class="row"><span class="n">${esc(cpc.cpu_nome || "CPU PC")}</span><span class="s"><b>${cpc.uso}%</b>${cpc.core_max != null ? ` (max ${cpc.core_max}%)` : ""}${cpc.temp != null ? ` · ${cpc.temp}°C` : ""}</span></div>` +
-        `<div class="row"><span class="n">Core / Frequenza PC</span><span class="s">${cpc.core_fisici || "?"}C/${cpc.thread || "?"}T${cpc.freq_ghz ? ` · ${cpc.freq_ghz} GHz` : ""}</span></div>` +
-        `<div class="row"><span class="n">RAM PC</span><span class="s">${cpc.ram_usata_gb != null && cpc.ram_tot_gb ? `<b>${cpc.ram_usata_gb}</b> / ${cpc.ram_tot_gb} GB (${cpc.ram}%)` : `${cpc.ram}%`}</span></div>` +
+        `<div class="row"><span class="n">Core / Frequenza PC</span><span class="s">${cpc.core_fisici || "?"}C/${cpc.thread || "?"}T${cpc.freq_ghz ? ` · ${cpc.freq_ghz} GHz` : ""}</span></div>` + coreBarre(cpc.core) +
+        `<div class="row"><span class="n">RAM PC</span><span class="s">${cpc.ram_usata_gb != null && cpc.ram_tot_gb ? `<b>${cpc.ram_usata_gb}</b> / ${cpc.ram_tot_gb} GB (${cpc.ram}%)` : `${cpc.ram ?? "—"}%`}</span></div>` +
         `<div class="row"><span class="n">${esc((pcNode.gpu || pcNode.nome).replace("NVIDIA GeForce ", ""))}</span><span class="s">GPU <b>${pcNode.uso ?? 0}%</b> · VRAM <b>${pcNode.vram_tot ? `${(pcNode.vram_usata / 1024).toFixed(1)}/${(pcNode.vram_tot / 1024).toFixed(0)}G` : "—"}</b>${pcNode.temp != null ? ` · ${pcNode.temp}°C` : ""}${pcNode.watt != null ? ` · ${pcNode.watt}W` : ""}</span></div>` : "");
   }
   $("nodes").querySelectorAll(".node .hd").forEach(h => h.onclick = () => { const c = h.parentElement, k = c.dataset.n; cardMin[k] = !cardMin[k]; c.classList.toggle("min", !!cardMin[k]); store.set("cardmin", JSON.stringify(cardMin)); });

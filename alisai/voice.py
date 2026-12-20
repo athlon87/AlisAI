@@ -45,6 +45,25 @@ _CALDA = re.compile(r"\b(?:mi dispiace|mi spiace|stai tranquill[oa]|coraggio|tes
 _VIVACE = re.compile(r"\b(?:dai|forza|evviva|ahah\w*|bravissim[oa]|figurati|mamma mia|ma guarda|ma che|guarda che|altro che|ti sei|ma ti)\b", re.I)
 
 
+def pezzi_voce(testo: str, primo: int = 28, massimo: int = 240) -> list[str]:
+    """La risposta divisa per la voce dell'app: la prima frase da sola (così parte subito), poi il resto a gruppi di frasi intere.
+    Si taglia solo a fine frase (. ! ? …) o a capo, mai su «:» e «;»: una voce che legge mezza frase alla volta chiude il tono a ogni pezzo e suona finta."""
+    frasi = [f.strip() for f in re.split(r"(?<=[.!?…])\s+|\n+", testo or "") if f.strip()]
+    pezzi, buf = [], ""
+    for f in frasi:
+        if not pezzi:   # il primo pezzo: almeno `primo` caratteri («Ok.» si unisce alla frase dopo)
+            buf = (buf + " " + f).strip()
+            if len(buf) >= primo:
+                pezzi.append(buf); buf = ""
+        elif buf and len(buf) + 1 + len(f) > massimo:
+            pezzi.append(buf); buf = f
+        else:
+            buf = (buf + " " + f).strip()
+    if buf:
+        pezzi.append(buf)
+    return pezzi
+
+
 def tono_di(testo: str, vivaci_di_casa: str = "") -> str:
     """Come va detta una risposta: «calda» se consola o ringrazia senza scherzare, «vivace» se scherza o punzecchia, «calma» se informa.
     `vivaci_di_casa`: gli intercalari scelti nelle Impostazioni (separati da virgola), che contano come parlata vivace."""
@@ -59,6 +78,7 @@ def tono_di(testo: str, vivaci_di_casa: str = "") -> str:
 class Voice:
     def __init__(self, cfg, on_level=lambda lvl: None):
         self.cfg = cfg.get("voce", {})
+        self._tono_tl = threading.local()   # la risposta intera da cui prendere il tono mentre se ne sintetizza un pezzo (synth_wav)
         PRONUNCE[:] = [(re.compile(r"\b" + re.escape(a.strip()) + r"\b", re.I), b.strip()) for a, _, b in
                        (x.partition("=") for x in str(self.cfg.get("pronunce", "") or "").split(";")) if a.strip() and b.strip()]
         self.on_level = on_level
@@ -418,28 +438,40 @@ class Voice:
                 engine.runAndWait()
                 return
             import sounddevice as sd
-            frasi = [f for f in re.split(r"(?<=[.!?;])\s+", text) if f.strip()]
+            frasi = pezzi_voce(text)   # prima frase da sola, poi gruppi di frasi intere: a mezze frasi la voce chiudeva il tono a ogni pezzo
             with ThreadPoolExecutor(max_workers=1) as prima:   # mentre una frase suona si prepara la successiva: niente silenzio in mezzo
                 prossima = None
                 for n, frase in enumerate(frasi):
                     if self._stop_speech.is_set():
                         break
-                    audio, sr = prossima.result() if prossima else self._synth(frase)
+                    audio, sr = prossima.result() if prossima else self._synth_tono(frase, text)
                     if self._stop_speech.is_set():
                         break
                     usc = self.cfg.get("uscita")
                     sd.play(audio, sr, device=(int(usc) if str(usc).strip().isdigit() else (usc or None)))
-                    prossima = prima.submit(self._synth, frasi[n + 1]) if n + 1 < len(frasi) else None
+                    prossima = prima.submit(self._synth_tono, frasi[n + 1], text) if n + 1 < len(frasi) else None
                     sd.wait()
         finally:
             time.sleep(0.15)
             self._drain()
             self.speaking.clear()
 
-    def synth_wav(self, text: str) -> bytes:
-        """Sintetizza il testo in un file WAV (per i client remoti, es. il telefono)."""
+    def _synth_tono(self, pezzo: str, intera: str | None = None):
+        """Sintetizza un pezzo con il tono e la velocità della risposta intera (se data): tutti i pezzi suonano come una frase sola."""
+        tl = getattr(self, "_tono_tl", None)
+        if tl is not None:
+            tl.da = intera if intera and intera != pezzo else None
+        try:
+            return self._synth(pezzo)
+        finally:
+            if tl is not None:
+                tl.da = None
+
+    def synth_wav(self, text: str, tono_da: str | None = None) -> bytes:
+        """Sintetizza il testo in un file WAV (per i client remoti, es. il telefono).
+        `tono_da`: la risposta intera di cui questo testo è un pezzo, così tutti i pezzi hanno lo stesso tono e la stessa velocità."""
         import wave
-        audio, sr = self._synth(_speakable(text))
+        audio, sr = self._synth_tono(_speakable(text), tono_da)
         buf = io.BytesIO()
         with wave.open(buf, "wb") as w:
             w.setnchannels(1)
@@ -461,10 +493,14 @@ class Voice:
     def _prosodia(self, text: str) -> dict:
         """Velocità e altezza per Edge: quelle scelte nelle Impostazioni, più il tono della risposta se «tono secondo la risposta» è acceso."""
         piu, hz = 0, 0
-        if self.cfg.get("tono_auto") in (True, "true", "True", 1):
-            tono = tono_di(text, self.cfg.get("intercalari", ""))
+        fisso = getattr(getattr(self, "_tono_tl", None), "tono", None)
+        if fisso in TONI:   # un tono fisso (il citofono: sempre lo stesso, frase dopo frase)
+            piu, hz = TONI[fisso]
+        elif self.cfg.get("tono_auto") in (True, "true", "True", 1):
+            tono = tono_di(getattr(getattr(self, "_tono_tl", None), "da", None) or text, self.cfg.get("intercalari", ""))
             piu, hz = TONI[tono]
             log.info("voce: tono %s", tono)
+        piu += int(getattr(getattr(self, "_tono_tl", None), "piu", 0) or 0)   # per esempio il citofono: un po' più svelta
         return {"rate": f"{int(round((float(self.cfg.get('velocita', 1.0)) - 1) * 100)) + piu:+d}%", "pitch": f"{hz:+d}Hz"}
 
     def _edge(self, text: str):
@@ -667,7 +703,8 @@ class Voice:
         if self.remote_tts:
             try:
                 import wave
-                with wave.open(io.BytesIO(self.remote_tts(text))) as w:
+                tono = getattr(getattr(self, "_tono_tl", None), "da", None)
+                with wave.open(io.BytesIO(self.remote_tts(text, tono) if tono else self.remote_tts(text))) as w:
                     return np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16), w.getframerate()
             except Exception as e:  # noqa: BLE001
                 log.debug("voce del server non disponibile: %s", e)

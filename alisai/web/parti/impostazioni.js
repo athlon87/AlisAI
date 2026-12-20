@@ -39,9 +39,9 @@ async function impApri(sez) {
 }
 const SPEC = { "Cervello e modelli": ["Modi", "Modelli", "Computer di casa"], "Voce": ["Voice Studio", "Audio", "Parla con un'altra IA"], "Memoria e Mente": ["Mente", "Sogno REM", "Rebrain", "Palestra", "Wiki", "Dialogo con altre IA"], "Avanzate": ["Centro permessi", "Riservatezza", "Prestazioni", "Strumenti", "Diagnostica", "Diario", "Segnalazioni", "Componenti", "Toolkit IT", "Media", "MCP", "Accesso da fuori", "Il progetto"] };
 const impGrp = n => Object.keys(SPEC).find(g => SPEC[g].includes(n)) || n;
-const IMP_ICONE = { "Generale": "⚙", "Cervello e modelli": "🧠", "Claude e servizi esterni": "☁", "Voce": "🎙", "Memoria e Mente": "💭", "Casa": "🏠", "Canali": "💬", "Automazioni e avvisi": "🔔", "Avanzate": "🛠" };
+const IMP_ICONE = { "Generale": "⚙", "Cervello e modelli": "🧠", "Claude e servizi esterni": "☁", "Voce": "🎙", "Memoria e Mente": "💭", "Casa": "🏠", "Canali": "💬", "Automazioni e avvisi": "🔔", "Suite": "🧰", "Avanzate": "🛠" };
 function impDisegna() {
-  const gr = [...IMP.dati.sezioni.map(s => s.nome), "Avanzate"], cur = impGrp(IMP.sez);
+  const gr = [...IMP.dati.sezioni.map(s => s.nome), "Suite", "Avanzate"], cur = impGrp(IMP.sez);
   $("imp-nav").innerHTML = `<input type="search" id="imp-cerca" placeholder="Cerca un'opzione…" value="${esc(IMP.q || "")}" aria-label="Cerca nelle impostazioni">` + gr.map(n => {
     const sub = n === cur && SPEC[n] && !IMP.q ? `<div class="subs">` + (n === "Avanzate" ? "" : `<button class="sub ${IMP.sez === n ? "on" : ""}" data-s="${esc(n)}">Opzioni</button>`) + SPEC[n].filter(x => labOn() || !LAB_PAG.includes(x)).map(x => `<button class="sub ${IMP.sez === x ? "on" : ""}" data-s="${esc(x)}">${esc(IMP_NOMI[x] || x)}</button>`).join("") + `</div>` : "";
     return `<button class="${n === cur && !IMP.q ? "on" : ""}" data-s="${esc(n)}"><i>${IMP_ICONE[n] || "•"}</i>${esc(n)}</button>${sub}`; }).join("");

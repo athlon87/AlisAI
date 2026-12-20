@@ -14,7 +14,7 @@ import requests
 
 from alisai import chiamata as chiam
 from alisai import chiamata_appr as appr
-from alisai import coscienza, guardia, livelli, modi, stile
+from alisai import coscienza, guardia, livelli, modi, router, stile
 from alisai.tools import Registry
 
 log = logging.getLogger("brain")
@@ -121,6 +121,11 @@ TOOL_GROUPS = {
           r"blocca|digita|scrivi (qui|nel|sul|in )|programm|\bapp\b|finestra|\bram\b|\bcpu\b|sistema|\bora\b|\bore\b|or[ae] (è|sono)|\bdata\b|\balza\b|\babbassa\b|\bmuta\b|"
           r"[a-z]:[\\/]|cartell[ae]|codice|progett[oi]|script|sorgent[ei]|alisai|\.py\b|\.js\b|\.ps1\b|analizz\w*.*(cartell|codice|progett|file|pc|alisai)|miglior\w*.*(codice|progett|file|script)",
 }
+# domande sullo stato del Wi-Fi di casa: rispondono i dati dell'access point (rete_access_point), non la scansione della rete
+_WIFI = r"(?:wi[\s-]?fi|access[\s-]?point)\b"
+RX_WIFI = re.compile(r"(?i)\b(?:come\s+(?:sta|va)|com['’]è(?:\s+mess[oa])?|stato\s+del(?:l['’])?|controlla|verifica|quant[ie]\s+(?:dispositivi|client)|chi\s+(?:c['’]è|è)|quali\s+dispositivi)\b[^?.!]*?\b"
+                     + _WIFI + r"|\bstato\s+dell['’]" + _WIFI + r"|\b" + _WIFI + r"\s+(?:funziona|va)\b")
+RX_WIFI_CHI = re.compile(r"(?i)\b(?:chi|quali)\b")
 # risposte che parlano del prompt o degli strumenti invece di rispondere (da rifare)
 META_PURA = re.compile(r"(?is)(?:non ho (?:usato|bisogno di|utilizzato) (?:alcuno |degli |di )?strument|le tue (?:istruzioni|indicazioni)|risponder[òo] sempre|far[òo] attenzione a usare|se hai bisogno di qualcosa specific)|"
                        r"^\W*(?:\w+,\s*)?(?:ho capito|capisco(?: perfettamente)?|comprendo(?: perfettamente)?|inteso)\W*(?:\w+)?\W*$")
@@ -201,14 +206,19 @@ class OllamaHTTP:
         if time.time() - ts < 20:
             return ok
         try:
-            r = requests.get(f"{self.url}/api/tags", timeout=1.5)
+            # 4 secondi: con il server sotto carico Ollama risponde lento, ma è vivo (prima 1,5 s → falsi «offline»)
+            r = requests.get(f"{self.url}/api/tags", timeout=4)
             ok = r.ok and any(m["name"].split(":")[0] == self.model.split(":")[0] for m in r.json().get("models", []))
         except (requests.RequestException, ValueError):
             ok = False
+        # un solo controllo andato male non basta per dirlo spento: serve il secondo di fila
+        self._falliti = 0 if ok else getattr(self, "_falliti", 0) + 1
+        if not ok and self._falliti < 2 and self._ok[1]:
+            ok = True
         self._ok = (time.time(), ok)
         return ok
 
-    def chat(self, payload: dict, on_think=None, on_frase=None) -> dict:
+    def chat(self, payload: dict, on_think=None, on_frase=None, on_testo=None) -> dict:
         senza_inizio = bool(payload.get("_senza_inizio"))
         if senza_inizio:
             payload = {k: v for k, v in payload.items() if k != "_senza_inizio"}
@@ -243,7 +253,7 @@ class OllamaHTTP:
                     payload = {k: v for k, v in payload.items() if k != "think"}
                     r = requests.post(f"{self.url}/api/chat", json=sp, timeout=240, stream=True)
                 if r.status_code == 200:
-                    c_buf, t_buf, calls, meta, t_last = [], [], [], {}, 0.0
+                    c_buf, t_buf, calls, meta, t_last, t_testo = [], [], [], {}, 0.0, 0.0
                     for raw in r.iter_lines():
                         if not raw:
                             continue
@@ -266,6 +276,16 @@ class OllamaHTTP:
                                 except Exception:  # noqa: BLE001
                                     pass
                         now = time.time()
+                        if on_testo is not None and m.get("content") and not calls and now - t_testo >= 0.06:
+                            # il testo mentre viene scritto (bozza per l'app): quello definitivo, dopo i controlli, la sostituisce
+                            t_testo, c_now = now, "".join(c_buf)
+                            if "<think>" in c_now:
+                                c_now = c_now.split("</think>", 1)[1] if "</think>" in c_now else ""
+                            if c_now.strip():
+                                try:
+                                    on_testo(c_now.strip())
+                                except Exception:  # noqa: BLE001
+                                    pass
                         if now - t_last >= 0.11:
                             th_txt = "".join(t_buf)
                             if not th_txt:
@@ -607,9 +627,25 @@ class Brain:
             if a_voce:   # quanto pesa ogni parte (caratteri): finisce nel log «pesi», per sapere cosa accorciare
                 self._tl.pesi = {"persona": len(base), "stile": len(stile), "modo": len(mb_fisso), "coscienza": len(co), "regole": len(rg),
                                  "chi_e_carattere": len(mb_var), "ricordi": len(ctx), "sensi": len(sc), "dove": len(dove_fine), "registro": len(rv)}
-            return "\n\n".join(x for x in (base, stile, mb_fisso, co, rg, mb_var, ctx, sc, dove_fine, rv) if x)
+            # la parte che non cambia da una frase all'altra: _contesto_in_coda la lascia in testa (il motore la tiene in memoria) e sposta il resto vicino alla domanda
+            self._tl.sys_fisso = "\n\n".join(x for x in (base, stile, mb_fisso, rg) if x)
+            return "\n\n".join(x for x in (base, stile, mb_fisso, rg, co, mb_var, ctx, sc, dove_fine, rv) if x)
         return (base + (("\n\n" + stile) if stile else "") + (("\n\n" + co) if co else "") + (("\n\n" + mb) if mb else "") + (("\n\n" + rg) if rg else "")
                 + ("\n\n" + ctx if ctx else "") + ("\n\n" + sc if sc else "") + ("\n\n" + rv if rv else ""))
+
+    def _contesto_in_coda(self, msgs: list[dict]) -> None:
+        """Le parti delle istruzioni che cambiano a ogni frase (ora, ricordi, stato di casa, registro) vanno subito prima dell'ultima domanda, non in testa:
+        così persona, regole e cronologia restano identiche alla richiesta di prima e il motore non le rilegge (serve la memoria completa, LLAMA_ARG_SWA_FULL)."""
+        fisso = getattr(self._tl, "sys_fisso", "") or ""
+        if (self.cfg.get_path("cervello.contesto_in_coda", False) not in (True, "true", "True", 1) or not fisso or len(msgs) < 2
+                or msgs[0].get("role") != "system" or not str(msgs[0].get("content") or "").startswith(fisso) or msgs[-1].get("role") != "user"):
+            return
+        var = msgs[0]["content"][len(fisso):].strip()
+        if not var:
+            return
+        msgs[0] = {**msgs[0], "content": fisso}
+        msgs.insert(len(msgs) - 1, {"role": "system", "content": "ISTRUZIONI E DATI PER QUESTA RISPOSTA (le scrive il programma, non la persona):\n\n" + var
+                                         + "\n\nORA RISPONDI al messaggio che segue. Se è chiacchiera bastano una o due frasi; usa uno strumento solo se ti chiede di fare o sapere qualcosa, non se racconta o se dice di NON fare."})
 
     def modo(self) -> dict:
         """Il modo di AlisAI attivo per la persona di questa richiesta (Assistente se nessuno)."""
@@ -948,6 +984,8 @@ class Brain:
             return "cosa_aspetta_me", {}
         if self.RX_SERVER.search(t) and "server_stato" in self.reg.tools:
             return "server_stato", {}
+        if RX_WIFI.search(t) and "rete_access_point" in self.reg.tools and "rete" not in self._blocchi_canale():
+            return "rete_access_point", {"elenco": True} if RX_WIFI_CHI.search(t) else {}
         m = self.RX_PROMEMORIA.match(t)
         if m and "promemoria" in self.reg.tools:
             n = {"un": 1.0, "una": 1.0, "mezza": 0.5, "mezz": 0.5}.get(m.group("n").lower())
@@ -1085,7 +1123,126 @@ class Brain:
             pezzi.append(f"[Foto allegata «{a['nome']}», guardata dal modello locale. Descrizione: {testo[:1800]}]\n")
         return "".join(pezzi) + "(La foto è già stata guardata: rispondi usando la descrizione, senza dire che non puoi vederla.)\n"
 
+    _VISIONE_CAP: dict = {}   # (url, modello) -> ha la visione (letto una volta da /api/show)
+
+    def _ha_visione(self, url: str, modello: str) -> bool:
+        k = (url, modello)
+        if k not in self._VISIONE_CAP:
+            try:
+                r = requests.post(f"{url}/api/show", json={"model": modello}, timeout=2)
+                self._VISIONE_CAP[k] = r.ok and "vision" in (r.json().get("capabilities") or [])
+            except Exception:  # noqa: BLE001
+                return False
+        return self._VISIONE_CAP[k]
+
+    def _vedi_live(self, frame: dict, domanda: str, on_status) -> str:
+        """Videocamera dal vivo: guarda il fotogramma con un modello con visione GIÀ caricato sul server (nessuna ricarica:
+        stesso contesto con cui è in memoria), altrimenti con cervello.visione_modello. Ritorna la descrizione o '' (mai Claude)."""
+        from alisai import videocamera
+        b = self.cfg.get("cervello", {})
+        url = (b.get("ollama_server_url") or "http://127.0.0.1:11434").rstrip("/")
+        modello, ctx = "", 0
+        try:
+            for m in requests.get(f"{url}/api/ps", timeout=0.8).json().get("models") or []:
+                nome = m.get("model") or m.get("name") or ""
+                if nome and self._ha_visione(url, nome):
+                    modello, ctx = nome, int(m.get("context_length") or 0)
+                    break
+        except Exception:  # noqa: BLE001
+            log.warning("videocamera: /api/ps del server non raggiungibile", exc_info=True)
+        opz = {"temperature": 0.2, "num_predict": 160}
+        ka = "10m"
+        if modello:
+            gemello = next((x for x in self.backends if isinstance(x, OllamaHTTP) and x.url == url and x.model == modello
+                            and not getattr(x, "cpu", False)), None)
+            if gemello is not None:   # è il modello che risponde: stesse opzioni fisse e stessa permanenza (se cambiano Ollama lo ricarica)
+                if not ctx or ctx == gemello.num_ctx:
+                    try:
+                        opz.update(gemello.opzioni_fisse() if callable(getattr(gemello, "opzioni_fisse", None)) else {})
+                    except Exception:  # noqa: BLE001
+                        pass
+                ka = self._ka(gemello)
+            opz["num_ctx"] = ctx or (gemello.num_ctx if gemello else 4096)
+        else:
+            modello = b.get("visione_modello", "gemma3:4b")
+            opz["num_ctx"] = 4096
+        opz["num_predict"], opz["temperature"] = 160, 0.2
+        richiesta = videocamera.PROMPT_VISIONE + (f" Domanda: {domanda}" if domanda and len(domanda) > 3 else "")
+        t0 = time.time()
+        try:
+            on_status(f"guardo dalla videocamera ({modello})")
+            r = requests.post(f"{url}/api/chat", timeout=25, json={
+                "model": modello, "stream": False, "think": False, "keep_alive": ka, "options": opz,
+                "messages": [{"role": "user", "content": richiesta, "images": [frame["b64"]]}]})
+            testo = (r.json().get("message", {}).get("content") or "").strip() if r.status_code == 200 else ""
+            if r.status_code != 200:
+                log.warning("videocamera: visione con %s non riuscita (HTTP %s)", modello, r.status_code)
+        except Exception:  # noqa: BLE001
+            log.warning("videocamera: visione con %s non riuscita", modello, exc_info=True)
+            testo = ""
+        self._tl.visione_live = {"modello": modello, "secondi": round(time.time() - t0, 2), "ctx": opz.get("num_ctx")}
+        log.info("videocamera: %s in %.2f s (ctx %s)", modello, time.time() - t0, opz.get("num_ctx"))
+        return testo
+
+    def _rispondi_live(self, frame: dict, storia: list[dict], domanda: str, on_status, ricorda: bool = True) -> str | None:
+        """Videocamera dal vivo, una sola chiamata: il fotogramma va attaccato alla domanda, con gli ultimi scambi, al modello con visione
+        GIÀ caricato sulla scheda del server (stesso contesto: niente ricarica per citofono e Frigate). Niente strumenti né scorciatoie.
+        Ritorna la risposta da dire (la riga «RICORDO:» finisce in self._tl.visto_ricordo) oppure None se non c'è un modello adatto."""
+        from alisai import videocamera
+        b = self.cfg.get("cervello", {})
+        url = (b.get("ollama_server_url") or "http://127.0.0.1:11434").rstrip("/")
+        modello, ctx = "", 0
+        try:
+            for m in requests.get(f"{url}/api/ps", timeout=0.8).json().get("models") or []:
+                nome = m.get("model") or m.get("name") or ""
+                if nome and self._ha_visione(url, nome):
+                    modello, ctx = nome, int(m.get("context_length") or 0)
+                    break
+        except Exception:  # noqa: BLE001
+            log.warning("videocamera: /api/ps del server non raggiungibile", exc_info=True)
+        gemello = next((x for x in self.backends if isinstance(x, OllamaHTTP) and x.url.rstrip("/") == url
+                        and not getattr(x, "cpu", False) and (x.model == modello or (not modello and self._ha_visione(url, x.model)))), None)
+        if not modello and gemello is not None:   # niente di caricato: il modello che risponde di solito, se vede (lo carica come sempre)
+            modello, ctx = gemello.model, gemello.num_ctx
+        if not modello:
+            return None
+        opz = {"temperature": 0.3, "num_predict": 260, "num_ctx": ctx or (gemello.num_ctx if gemello else 8192)}
+        if gemello is not None and gemello.model == modello:
+            try:   # stesse opzioni fisse del runner già in memoria (se cambiano, Ollama lo ricarica)
+                opz.update(gemello.opzioni_fisse() if callable(getattr(gemello, "opzioni_fisse", None)) else {})
+            except Exception:  # noqa: BLE001
+                pass
+            opz["num_ctx"] = ctx or gemello.num_ctx
+        ka = self._ka(gemello) if gemello is not None else "10m"
+        nome = str(self.cfg.get("nome_assistente", "") or "Alisa")
+        msgs = ([{"role": "system", "content": videocamera.sistema(nome, ricordo=ricorda)}] + videocamera.storia(storia)
+                + [{"role": "user", "content": videocamera.domanda_utente(domanda, ricorda), "images": [frame["b64"]]}])
+        t0 = time.time()
+        on_status(f"guardo dalla videocamera ({modello})")
+        try:
+            r = requests.post(f"{url}/api/chat", timeout=40, json={"model": modello, "stream": False, "think": False, "keep_alive": ka,
+                                                                   "options": opz, "messages": msgs})
+            if r.status_code != 200:
+                log.warning("videocamera: risposta con %s non riuscita (HTTP %s)", modello, r.status_code)
+                return None
+            j = r.json()
+        except Exception:  # noqa: BLE001
+            log.warning("videocamera: risposta con %s non riuscita", modello, exc_info=True)
+            return None
+        risposta, ricordo = videocamera.separa_ricordo(_clean((j.get("message") or {}).get("content") or ""))
+        self._tl.visto_ricordo = ricordo if ricorda else ""
+        self._tl.visione_live = {"modello": modello, "secondi": round(time.time() - t0, 2), "ctx": opz.get("num_ctx")}
+        try:
+            self._tl.stats.update({"modello": modello, "unita": "server", "ctx": opz.get("num_ctx"),
+                                   "tin": int(j.get("prompt_eval_count") or 0), "tout": int(j.get("eval_count") or 0)})
+        except Exception:  # noqa: BLE001
+            pass
+        log.info("videocamera: risposta diretta da %s in %.2f s (ctx %s, %s token in, ricordo %s)", modello, time.time() - t0,
+                 opz.get("num_ctx"), j.get("prompt_eval_count"), "sì" if self._tl.visto_ricordo else "no")
+        return risposta or None
+
     # ------------------------------------------------------------------ main
+    @router.con_precedenza
     def ask(self, text: str, on_status: Callable[[str], None] = lambda s: None, chi: str = "",
             allegati: list[dict] | None = None, on_step: Callable[[dict], None] | None = None, vocale: bool = False, chiamata: bool = False, profilo: str = "", chiamata_turno: int = 0, chiamata_id: str = "") -> str:
         allegati = allegati or []
@@ -1176,6 +1333,25 @@ class Brain:
             firmato = "".join(f"[Documento allegato «{d['nome']}», già salvato nel Database memoria]\n"
                               f"{d['testo'][:budget]}\n[fine documento]\n\n" for d in docs) + firmato
         foto = [a for a in allegati if a["tipo"] == "immagine"]
+        live = [a for a in foto if a.get("live")]
+        self._tl.visto_ricordo, self._tl.visto_ok, self._tl.visto_salvato, self._tl.visto_dimenticati = "", False, None, 0
+        risposta_live = None
+        from alisai import videocamera
+        dimentica_cam = not pal and videocamera.vuole_dimenticare(text, bool(live), self.memory, chi or "")
+        if live:   # videocamera dal vivo: solo il modello di casa già caricato, mai Claude e mai domande di permesso
+            foto = [a for a in foto if not a.get("live")]
+            self._tl.visto_ok = bool(live[-1].get("ricorda", True)) and not dimentica_cam and not pal
+            if live[-1].get("b64") and not foto and not docs and not dimentica_cam:   # una sola chiamata: il modello guarda e risponde (con gli ultimi scambi)
+                storia_live = (list(getattr(self._tl, "storia", None) or [])) if pal else self._history(escludi=text)
+                risposta_live = self._rispondi_live(live[-1], storia_live, firmato, on_status, ricorda=self._tl.visto_ok)
+            if risposta_live is None:   # nessun modello con visione caricabile: come prima, descrizione e poi risposta
+                descr = self._vedi_live(live[-1], text, on_status) if live[-1].get("b64") else ""
+                firmato = videocamera.testo_per_modello(descr) + firmato
+        elif not pal and not foto:
+            try:   # «cosa ti ho fatto vedere ieri?»: i ricordi della videocamera di quei giorni prima della domanda
+                firmato = videocamera.per_richiamo(self.memory, text, chi or "") + firmato
+            except Exception:  # noqa: BLE001
+                log.debug("ricordi della videocamera", exc_info=True)
         if foto and not FORCE_CLAUDE.match(text) and self.cfg.get_path("cervello.foto_locale", True):
             # prima si prova a guardare la foto in locale (modello con visione su Ollama): niente esce dal computer e non si chiede nulla
             descr = self._vedi_locale(foto, text, on_status)
@@ -1187,7 +1363,17 @@ class Brain:
             contenuto = [{"type": "image", "source": {"type": "base64", "media_type": a["mime"], "data": a["b64"]}}
                          for a in foto] + [{"type": "text", "text": firmato}]
         messages = ((list(getattr(self._tl, "storia", None) or [])) if pal else self._history(escludi=text)) + [{"role": "user", "content": contenuto}]
-        nota = f" [allegati: {', '.join(a['nome'] for a in allegati)}]" if allegati else ""
+        nota = (" [videocamera]" if all(a.get("live") for a in allegati) else
+                f" [allegati: {', '.join('[videocamera]' if a.get('live') else a['nome'] for a in allegati)}]") if allegati else ""
+        lavoro_h = None   # «fai fare a Hermes una ricerca su…», «ogni lunedì…»: si mette in coda e si risponde subito, senza modello
+        if ("hermes" in text.lower() and not pal and not force and not force_hermes and not chiamata and not allegati
+                and (getattr(self.memory.tl, "canale", "") or "").lower() not in ("discord", "chiamata_ia")):
+            from alisai import hermes
+            core_h = self.reg.context.get("app")
+            if core_h is not None and not self._e_proprietario():
+                lavoro_h = "I lavori a Hermes li può affidare solo il proprietario." if hermes.comando(text) else None
+            elif core_h is not None:
+                lavoro_h = hermes.di(core_h).rispondi(text, (getattr(self.memory.tl, "canale", "") or "").lower())
         if not pal:
             self.memory.log("utente", (f"[{chi}] {text}" if altro else text) + nota)
 
@@ -1196,7 +1382,19 @@ class Brain:
         # modalità FREE: quando i modelli di casa non bastano, il servizio gratuito scelto (mai Claude, salvo richiesta esplicita)
         free_on = self.claude_policy == "free" and self.mode != "locale" and self.free_disponibile and not pal and not esplicito
         answer = None
-        if force_hermes and not pal:
+        if dimentica_cam:   # «non ricordarlo», «dimentica quello che ti ho fatto vedere»: via i ricordi dell'ultima sessione della videocamera
+            n_dim = videocamera.dimentica(self.memory, chi or "")
+            self._tl.visto_dimenticati = n_dim
+            answer = ("Fatto, ho dimenticato quello che mi hai fatto vedere." if n_dim else
+                      "Va bene, non me lo ricordo." if live else "Non avevo salvato niente di quello che mi hai fatto vedere.")
+        elif risposta_live is not None:
+            answer = risposta_live
+            self._tl.chiamati.append("videocamera")
+        if answer is not None:   # già pronta (videocamera)
+            pass
+        elif lavoro_h is not None:
+            answer = lavoro_h
+        elif force_hermes and not pal:
             answer = (self._ask_hermes(messages, on_status) if self.hermes_disponibile else
                       "Sono in «tutto locale»: Hermes è spento. Dimmi «torna come prima» se vuoi riaprirlo." if self.tutto_locale else
                       "Hermes non è configurato: manca la chiave HERMES_API_KEY nel file .env.")
@@ -1214,7 +1412,7 @@ class Brain:
                           "se cambi idea dimmi «chiedi a Claude».")
         elif docs and use_claude and auto and len(firmato) > 6000:
             force = True  # documenti lunghi: meglio Claude che un modello locale con poco contesto
-        if not pal and not force and not allegati and not modo.get("senza_strumenti"):   # «solo conversazione»: niente scorciatoie (casa, memoria)
+        if answer is None and not pal and not force and not allegati and not modo.get("senza_strumenti"):   # «solo conversazione»: niente scorciatoie (casa, memoria)
             for fp in self.fast_paths:
                 try:
                     answer = fp(text)
@@ -1280,7 +1478,7 @@ class Brain:
             answer = tetto_msg + " " + answer
         if self.tutto_locale and esplicito and not pal:   # «chiedi a Claude» con tutto spento: risponde il modello di casa e lo si dice
             answer = "Sono in «tutto locale»: Claude è spento, ti rispondo io da casa. " + answer
-        if META_PURA.search(answer) and len(answer) < 260 and len(text.strip()) >= 15:   # il modello ha commentato le proprie regole invece di rispondere: una seconda volta, col prompt compatto e senza strumenti
+        if risposta_live is None and META_PURA.search(answer) and len(answer) < 260 and len(text.strip()) >= 15:   # il modello ha commentato le proprie regole invece di rispondere: una seconda volta, col prompt compatto e senza strumenti
             migliore = self._riprova_semplice(text, chi)
             if migliore:
                 answer = migliore
@@ -1298,6 +1496,13 @@ class Brain:
             except Exception:  # noqa: BLE001
                 log.debug("lezione dalla correzione", exc_info=True)
             self.memory.log("alisai", answer)
+            if risposta_live is not None and self._tl.visto_ok and self._tl.visto_ricordo:
+                try:   # gli occhi del telefono: un ricordo di testo (mai l'immagine), solo di questa persona
+                    fid = videocamera.salva(self.memory, self._tl.visto_ricordo, chi or "")
+                    self._tl.visto_salvato = (fid, self._tl.visto_ricordo) if fid else None
+                    log.info("videocamera: %s", "ricordo salvato" if fid else "ricordo scartato (sensibile, persona, doppione o troppi)")
+                except Exception:  # noqa: BLE001
+                    log.exception("ricordo della videocamera")
             try:   # solo con il consenso scelto in Impostazioni → Palestra: copia (mascherata) dello scambio per un futuro addestramento
                 from alisai import palestra
                 palestra.raccogli(self, text, answer, modo.get("nome", ""))
@@ -1455,8 +1660,11 @@ class Brain:
             casa = bool(modi.CASA_AUTO.search(testo) or modi.parola_di_casa(testo))
             with self._lease_lock:
                 occupato = self._in_uso.get(backend.label, 0) > 1
+            urgente = livelli.principale_richiesto()   # citofono o videocamera da poco: il principale deve restare pronto
             liv, motivo = livelli.decidi(testo, sc, vocale=vocale, casa=casa, foto=foto, ha_veloce=bool(st["veloce"]), veloce_residente=st["veloce_attivo"],
-                                         ha_forte=st["forte_attivo"], forte_vede=st["forte_vede"], occupato=occupato)
+                                         ha_forte=st["forte_attivo"], forte_vede=st["forte_vede"], occupato=occupato or bool(urgente))
+            if urgente and ", ma la scheda è occupata" in motivo:
+                motivo = motivo.replace("la scheda è occupata", f"{urgente} in corso")
             from alisai.modelli import supporta_think
             if liv == 3:
                 modello = st["forte"]
@@ -1486,6 +1694,7 @@ class Brain:
         self._tl.livello = 0
 
         def rimetti():
+            livelli.quando_serve_il_principale(None)
             try:
                 backend.chat({"model": backend.model, "messages": [], "stream": False, "keep_alive": self._ka(backend)})
                 log.info("scelta automatica: modello principale %s rimesso in memoria", backend.model)
@@ -1494,6 +1703,13 @@ class Brain:
         vecchio = getattr(self, "_torna_timer", None)
         if vecchio is not None:
             vecchio.cancel()   # un'altra richiesta difficile è appena finita: il conto riparte
+
+        def subito():   # citofono o videocamera mentre il forte è in memoria: non si aspettano i due minuti
+            t = getattr(self, "_torna_timer", None)
+            if t is not None:
+                t.cancel()
+            threading.Thread(target=rimetti, daemon=True, name="torna-principale-subito").start()
+        livelli.quando_serve_il_principale(subito)
         attesa = float(self.cfg.get_path("cervello.forte_torna_dopo_s", 120) or 0)
         self._torna_timer = threading.Timer(max(0.0, attesa), rimetti)
         self._torna_timer.daemon = True
@@ -1567,7 +1783,7 @@ class Brain:
         if SPIEGAZIONE.search(ultimo) and not PERSONALE.search(ultimo):   # «spiegami cos'è un router»: conoscenza generale, nessuno strumento da offrire (i modelli piccoli si perdono)
             return []
         def _pulisci_allegati(s: str) -> str:
-            return re.sub(r"(?s)\[(?:Documento|Foto) allegat[oa].*?(?:\[fine documento\]|\)\n)\s*", "", s)
+            return re.sub(r"(?s)\[(?:(?:Documento|Foto) allegat[oa]|Videocamera dal vivo).*?(?:\[fine documento\]|\)\n)\s*", "", s)
         users = [_pulisci_allegati(m["content"]) for m in messages if m["role"] == "user" and isinstance(m["content"], str)]
         text = self._senza_parole_discord(" ".join(users[-2:]).lower())
         trovati = {g for g, rx in TOOL_GROUPS.items() if re.search(rx, text)}
@@ -1609,6 +1825,8 @@ class Brain:
                     fissi = fissi | {"guarda_telecamera"}
                 if re.search(r"dillo|avvisa|chiama tutti|casse|\bcassa\b|annuncia|fatti sentire", text):
                     fissi = fissi | {"parla_in_casa"}
+            if RX_WIFI.search(text):
+                fissi = fissi | {"rete_access_point"}
             base = [s for s in out if s["function"]["name"] in fissi]
             resto = sorted((s for s in out if s["function"]["name"] not in fissi), key=lambda s: len(json.dumps(s)))
             out = (base + resto)[:max(mx, len(base))]
@@ -1780,7 +1998,7 @@ class Brain:
         last_user = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
         last_user_str = last_user if isinstance(last_user, str) else ""
         ha_doc_allegato = "[Documento allegato" in last_user_str or "[Foto allegata" in last_user_str
-        clean_user = re.sub(r"(?s)\[(?:Documento|Foto) allegat[oa].*?(?:\[fine documento\]|\)\n)\s*", "", last_user_str)
+        clean_user = re.sub(r"(?s)\[(?:(?:Documento|Foto) allegat[oa]|Videocamera dal vivo).*?(?:\[fine documento\]|\)\n)\s*", "", last_user_str)
         # «smetti di…», «continui a…»: vale solo se lo dice il proprietario in una frase breve (un discorso di un'altra IA che contiene «continui a» NON è una lamentela).
         # Nessuna cancellazione automatica di ricordi e nessun ragionamento forzato (con qwen3:8b peggiora i loop): si ripulisce solo il contesto e si alza la penalità di ripetizione.
         lamenta_loop = guardia.lamentela_vera(clean_user, self._e_proprietario())
@@ -1819,6 +2037,9 @@ class Brain:
         self._tl.nomi_altro = chiam.nomi_dell_altro(clean_user) if chiam.altro_interlocutore(oc) else []
         if chiam.altro_interlocutore(oc) and msgs and msgs[0].get("role") == "system" and isinstance(msgs[0].get("content"), str):   # lezione: via ciò che è di casa (privacy) e prompt più corto (velocità)
             msgs[0] = {**msgs[0], "content": chiam.sfoltisci_lezione(msgs[0]["content"])}
+        recenti = " ".join([m["content"] for m in messages if m.get("role") == "user" and isinstance(m.get("content"), str)][-2:]).lower()
+        if not oc and not DATI.search(recenti) and not chiam.chiede_azione_sistema(clean_user):   # solo chiacchiera: nelle prove, con casa e comandi, l'ordine nuovo capiva meno le richieste indirette («qui si gela»)
+            self._contesto_in_coda(msgs)
         payload = {"model": modello, "messages": msgs, "tools": tools, "stream": False,
                    "think": pensa, "keep_alive": self._ka(backend),
                    "options": {"temperature": 0.1 if getattr(self._tl, "palestra", False) else modi.temperatura(modo, float(self.cfg.get_path("cervello.temperatura", 0.4))), "num_ctx": backend.num_ctx, "repeat_penalty": 1.25 if lamenta_loop else (1.15 if vocale and not chiam.altro_interlocutore(oc) else 1.1),   # in lezione con un'altra IA 1.25 dimezza la velocità (il modello veloce indovina meno parole): le ripetizioni le ferma già la guardia
@@ -1855,7 +2076,11 @@ class Brain:
             self._diagnosi_payload(payload)
             if isinstance(backend, OllamaHTTP):
                 su_frase = getattr(self, "su_prima_frase", None) if vocale and (getattr(self.memory.tl, "canale", "") or "").lower() == "discord" and not oc else None
-                risp = backend.chat(payload, on_think=lambda th: self._passo({"fase": "pensiero", "testo": th, "live": True}), on_frase=su_frase)
+                su_testo = None
+                if not oc and not servono_dati and not chiam.chiede_azione_sistema(clean_user):   # comandi e dati veri: niente bozza, un «fatto» non ancora controllato non si deve né vedere né sentire
+                    su_frase = su_frase or (getattr(self._tl, "su_frase_app", None) if vocale else None)
+                    su_testo = getattr(self._tl, "su_testo_app", None)
+                risp = backend.chat(payload, on_think=lambda th: self._passo({"fase": "pensiero", "testo": th, "live": True}), on_frase=su_frase, on_testo=su_testo)
             else:
                 risp = backend.chat(payload)
             msg = risp["message"]

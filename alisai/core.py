@@ -220,6 +220,11 @@ class Core:
         except Exception:  # noqa: BLE001
             log.warning("sensi di casa non avviati", exc_info=True)
         threading.Thread(target=self._reminder_loop, daemon=True, name="promemoria").start()
+        try:   # i lavori affidati a Hermes (coda e ricerche ricorrenti): senza lavori il filo dorme
+            from alisai import hermes
+            hermes.di(self).avvia()
+        except Exception:  # noqa: BLE001
+            log.warning("lavori di Hermes non avviati", exc_info=True)
         threading.Thread(target=self._telemetry_loop, daemon=True, name="telemetria").start()
         threading.Thread(target=self._voice, daemon=True, name="voce").start()  # voce e Whisper pronti subito
         threading.Thread(target=self._scoperta_loop, daemon=True, name="scoperte").start()
@@ -503,11 +508,20 @@ class Core:
             return {**t, "ia": [], "casa": [], "servizi": []}
         # server (con --pid=host /proc mostra i valori dell'host)
         try:
-            a = [int(x) for x in open("/proc/stat").readline().split()[1:8]]
+            righe = [r.split() for r in open("/proc/stat") if r.startswith("cpu")]
+            a = [int(x) for x in righe[0][1:8]]
             prev, self._cpu_prev = getattr(self, "_cpu_prev", a), a
             tot, idle = sum(a) - sum(prev), (a[3] + a[4]) - (prev[3] + prev[4])
+            # ogni singolo core (cpu0, cpu1…): uso in percentuale dall'ultima lettura
+            ora_c = {r[0]: [int(x) for x in r[1:8]] for r in righe[1:]}
+            prima_c, self._core_prev = getattr(self, "_core_prev", ora_c), ora_c
+            per_core = []
+            for k in sorted(ora_c, key=lambda k: int(k[3:]) if k[3:].isdigit() else 0):
+                c, p = ora_c[k], prima_c.get(k, ora_c[k])
+                dt, di = sum(c) - sum(p), (c[3] + c[4]) - (p[3] + p[4])
+                per_core.append(round(100 * (1 - di / dt)) if dt > 0 else 0)
             mem = {l.split(":")[0]: int(l.split()[1]) for l in open("/proc/meminfo")}
-            t["server"] = {"cpu": round(100 * (1 - idle / tot)) if tot > 0 else 0,
+            t["server"] = {"cpu": round(100 * (1 - idle / tot)) if tot > 0 else 0, "core": per_core, "core_max": max(per_core) if per_core else None,
                            "ram": round(100 * (1 - mem["MemAvailable"] / mem["MemTotal"])),
                            "ram_usata_gb": round((mem["MemTotal"] - mem["MemAvailable"]) / 1048576, 1),
                            "ram_gb": round(mem["MemTotal"] / 1048576)}
@@ -519,7 +533,7 @@ class Core:
                 vm = psutil.virtual_memory()
                 per_core = psutil.cpu_percent(interval=None, percpu=True) or []
                 cpu_uso = round(sum(per_core) / len(per_core)) if per_core else round(psutil.cpu_percent(interval=None))
-                t["server"] = {"cpu": cpu_uso, "core_max": round(max(per_core)) if per_core else cpu_uso,
+                t["server"] = {"cpu": cpu_uso, "core_max": round(max(per_core)) if per_core else cpu_uso, "core": [round(x) for x in per_core],
                                "ram": round(vm.percent), "ram_usata_gb": round((vm.total - vm.available) / 2**30, 1),
                                "ram_gb": round(vm.total / 2**30)}
             except Exception:  # noqa: BLE001
@@ -1195,9 +1209,12 @@ class Core:
         elif t in ("text", "audio", "files") and (c.user or "") in self.sonno:
             c.send({"type": "message", "role": "system", "text": "💤 Sto dormendo. Riaccendimi con il tasto ⏻.", "final": True})
         elif t == "text":
-            self.submit(msg.get("text", ""), c, speak=bool(msg.get("speak")), rid=msg.get("rid"))
+            live = self._frame_live(c, msg)   # domanda scritta con la videocamera accesa
+            self.submit(msg.get("text", ""), c, speak=bool(msg.get("speak")), rid=msg.get("rid"), allegati=live)
         elif t == "senza_filtri":   # la finestra presenta la chiave ricevuta accendendo la modalità (serve il token del proprietario)
             c.senza_filtri = str(msg.get("chiave") or "")[:64]
+        elif t == "scalda":   # l'app ha appena aperto il microfono: l'orecchio si prepara mentre la persona parla
+            self.scalda_orecchio("microfono dell'app")
         elif t == "audio":
             threading.Thread(target=self._handle_audio, args=(c, msg), daemon=True).start()
         elif t == "chiamata_fine":   # il tasto cornetta AI ha terminato la chiamata: prova delle regole candidate e riepilogo di 2-3 righe
@@ -1226,7 +1243,7 @@ class Core:
                     o.send({"type": "state", "state": msg.get("state"), "detail": msg.get("detail", ""), "da_pc": True})
         elif t == "tts":  # il PC chiede la voce del server per parlare
             def _tts(c=c, msg=msg):
-                c.send({"type": "tts_wav", "id": msg.get("id"), "audio": self.tts_b64(msg.get("testo", ""))})
+                c.send({"type": "tts_wav", "id": msg.get("id"), "audio": self.tts_b64(msg.get("testo", ""), msg.get("tono_da") or None)})
             threading.Thread(target=_tts, daemon=True).start()
         elif t == "saluto_dati":  # il PC collegato non ha i database: la frase con i numeri veri gliela dà il server (solo se è del proprietario)
             def _sal(c=c, msg=msg):
@@ -1408,7 +1425,10 @@ class Core:
             return
         try:
             c.send({"type": "state", "state": "thinking", "detail": "trascrivo"})
+            t_stt = time.time()
             text = self.transcribe(base64.b64decode(msg["data"]))
+            if msg.get("immagine") is not None:   # videocamera: quanto ci mette la trascrizione (mai il testo nel registro)
+                log.info("videocamera: trascrizione in %.2f s (%d caratteri)", time.time() - t_stt, len(text or ""))
         except Exception as e:  # noqa: BLE001
             log.exception("trascrizione fallita")
             c.send({"type": "message", "role": "system", "text": f"Non sono riuscito a trascrivere: {e}",
@@ -1422,7 +1442,21 @@ class Core:
             return
         c.ai = str(msg.get("ai") or "")   # solo se la chiamata e' stata avviata con il tasto cornetta AI (o la Scuola)
         c.conv = bool(msg.get("conv"))   # conversazione continua dell'interfaccia: vale il profilo «Chiamata»
-        self.submit(text, c, speak=True, rid=msg.get("rid"))
+        self.submit(text, c, speak=True, rid=msg.get("rid"), allegati=self._frame_live(c, msg))
+
+    def _frame_live(self, c: Client, msg: dict) -> list[dict] | None:
+        """Il fotogramma della videocamera dal vivo (campo «immagine»), solo in memoria: mai su disco, caricati o secondo cervello."""
+        from alisai import videocamera
+        frame, errore = videocamera.frame_da_messaggio(msg)
+        if errore:
+            log.warning("fotogramma della videocamera scartato da %s: %s", c.kind, errore)
+            return [{"tipo": "immagine", "nome": videocamera.NOME, "mime": "", "b64": "", "path": "", "live": True, "errore": errore}]
+        if frame:
+            log.info("videocamera: fotogramma %s da %s", videocamera.info_frame(frame), c.kind)
+            from alisai import livelli
+            livelli.serve_il_principale("videocamera")   # la vista usa il modello principale già caricato
+            frame["ricorda"] = msg.get("ricorda", True) not in (False, 0, "0", "false", "no")   # «ricorda»: false = niente ricordi da questo turno
+        return [frame] if frame else None
 
     def transcribe(self, raw: bytes) -> str:
         audio = decode_audio(raw)
@@ -1499,6 +1533,7 @@ class Core:
                         other.send({"type": "message", "role": "alisai", "text": reply, "rid": rid, "final": other is c,
                                     **({"audio": self.tts_b64(reply)} if other is c and speak and c.kind == "web" else {})})
                     continue
+                anticipo = None
                 prima = self.brain.uso_claude.get("richieste", 0)
                 self.memory.tl.canale = "chiamata_ia" if altra_voce else (getattr(c, "kind", "") or "")   # le parole di un'altra IA non sono del proprietario
                 t_ask = time.time()
@@ -1526,6 +1561,7 @@ class Core:
                     answer = casa_prova.turno(self, str(c.id), text)
                     self.memory.log("alisai", answer)
                 else:
+                    anticipo = self._anticipi(c, rid, vocale)
                     answer = self.brain.ask(text, on_status=status, chi=c.user, allegati=allegati, on_step=passo, vocale=vocale, chiamata=in_chiamata, profilo=(getattr(c, "ai", "") or ""), chiamata_turno=turno_ch, chiamata_id=str(c.id))
                 if altra_voce:
                     try:   # le sue risposte in chiamata: a fine chiamata si riguarda e si corregge
@@ -1533,6 +1569,16 @@ class Core:
                         _ap.registra_risposta(str(c.id), answer)
                     except Exception:  # noqa: BLE001
                         log.debug("chiamata: risposta non registrata", exc_info=True)
+                try:   # videocamera: ciò che ha deciso di ricordare (o dimenticato) lo vede anche la scheda
+                    salvato = getattr(self.brain._tl, "visto_salvato", None)
+                    dimenticati = int(getattr(self.brain._tl, "visto_dimenticati", 0) or 0)
+                    for o in [o for o in list(self.clients.values()) if self._same_user(c, o) and o.kind == "web"]:
+                        if salvato:
+                            o.send({"type": "ricordato", "id": salvato[0], "testo": salvato[1], "rid": rid})
+                        if dimenticati:
+                            o.send({"type": "dimenticato", "quanti": dimenticati, "rid": rid})
+                except Exception:  # noqa: BLE001
+                    log.debug("evento ricordo della videocamera", exc_info=True)
                 stats = self.brain.ultime_stats()
                 if stats:
                     stats["t"] = round(time.time() - t_ask, 1)
@@ -1571,7 +1617,7 @@ class Core:
                         evt["stream_audio"] = True   # il testo parte subito; la voce arriva a pezzi (frase per frase)
                     other.send(evt)
                     if streaming:
-                        threading.Thread(target=self._stream_tts, args=(c, rid, answer), daemon=True).start()
+                        threading.Thread(target=self._stream_tts, args=(c, rid, answer, anticipo), daemon=True).start()
                 try:   # suggerimento di modo («sembra codice, passo a Programmatore?»): solo una proposta, la conferma la dà la persona
                     from alisai import modi
                     sug = modi.suggerisci(self, c.user, text)
@@ -1587,29 +1633,76 @@ class Core:
                 c.send({"type": "message", "role": "system", "text": f"Errore: {e}", "rid": rid, "final": True})
             finally:
                 self.tl.client = None
+                self.brain._tl.su_testo_app = self.brain._tl.su_frase_app = None   # valgono per una richiesta sola
                 for o in list(self.clients.values()):
                     if self._same_user(c, o):
                         o.send({"type": "state", "state": "idle", "detail": ""})
 
-    def _stream_tts(self, c: Client, rid, testo: str):
-        """Sintetizza la risposta una frase alla volta e la manda subito: la prima frase parte dopo ~1 s
-        invece di aspettare tutta la risposta. L'app mostra come sottotitolo la frase che sta ascoltando."""
-        frasi = [f.strip() for f in re.split(r"(?<=[.!?;:])\s+|\n+", testo) if f.strip()]
-        # frasi troppo corte (es. "Ok.") si uniscono alla successiva
-        pezzi, buf = [], ""
-        for f in frasi:
-            buf = (buf + " " + f).strip()
-            if len(buf) >= 28:
-                pezzi.append(buf); buf = ""
-        if buf:
-            pezzi.append(buf)
+    def _anticipi(self, c: Client, rid, vocale: bool) -> dict | None:
+        """Risposta «immediata» nell'app: il testo si vede mentre il modello lo scrive (bozza, solo sullo schermo di chi ha chiesto) e la voce della
+        prima frase si prepara mentre scrive il resto. Nessuna delle due è definitiva: dopo i controlli conta solo la risposta finale."""
+        tl = self.brain._tl
+        tl.su_testo_app = tl.su_frase_app = None
+        if c.kind != "web" or getattr(c, "ai", "") or self.cfg.get_path("interfaccia.risposta_immediata", True) not in (True, "true", "True", 1):
+            return None
+        tl.su_testo_app = lambda t: c.send({"type": "bozza", "rid": rid, "text": t})
+        if not vocale:
+            return None
+        ant = {"testo": "", "audio": None, "fine": threading.Event()}
+
+        def prepara(frase: str):
+            if ant["testo"]:
+                return
+            ant["testo"] = frase
+
+            def _fai():
+                try:
+                    ant["audio"] = self.tts_b64(frase)
+                finally:
+                    ant["fine"].set()
+            threading.Thread(target=_fai, daemon=True, name="voce-anticipata").start()
+        tl.su_frase_app = prepara
+        return ant
+
+    def _stream_tts(self, c: Client, rid, testo: str, anticipo: dict | None = None):
+        """Sintetizza la risposta a pezzi e la manda subito: la prima frase parte senza aspettare tutta la risposta (se è già pronta da prima, si usa quella).
+        L'app mostra come sottotitolo la frase che sta ascoltando."""
+        from alisai.voice import pezzi_voce
+        prima = (anticipo or {}).get("testo") or ""
+        if prima and testo.startswith(prima) and anticipo["fine"].wait(6) and anticipo["audio"]:
+            resto = pezzi_voce(testo[len(prima):])
+            c.send({"type": "audio_chunk", "rid": rid, "seq": 0, "text": prima, "audio": anticipo["audio"], "last": not resto})
+            for i, p in enumerate(resto, 1):
+                c.send({"type": "audio_chunk", "rid": rid, "seq": i, "text": p, "audio": self.tts_b64(p, prima), "last": i == len(resto)})   # stesso tono della frase già pronta
+            return
+        pezzi = pezzi_voce(testo)
         for i, p in enumerate(pezzi):
-            audio = self.tts_b64(p)
+            audio = self.tts_b64(p, testo)   # il tono lo decide la risposta intera: prima ogni pezzo aveva il suo e la velocità cambiava da una frase all'altra
             c.send({"type": "audio_chunk", "rid": rid, "seq": i, "text": p, "audio": audio, "last": i == len(pezzi) - 1})
 
-    def tts_b64(self, text: str) -> str | None:
+    def scalda_orecchio(self, motivo: str = ""):
+        """Carica Whisper in sottofondo appena si sa che qualcuno sta per parlare (microfono aperto, citofono): a freddo costa 3-4 s.
+        Non lo tiene acceso di più: dopo `voce.whisper_tieni_s` di silenzio si scarica come sempre."""
+        from alisai import router
+        router.cedi(25 if motivo == "citofono" else 10)   # chi parla con Alisa viene prima dei programmi che usano il modello dal Router
+        pc = self.pc_client()
+        if pc and pc.stt:   # trascrive il PC: qui non serve
+            return
+
+        def _fai():
+            try:
+                v = self._voice()
+                if v.whisper is None:
+                    t0 = time.time()
+                    v._big()
+                    log.info("orecchio pronto in %.1f s (%s)", time.time() - t0, motivo)
+            except Exception:  # noqa: BLE001
+                log.debug("preparazione dell'orecchio", exc_info=True)
+        threading.Thread(target=_fai, daemon=True, name="scalda-orecchio").start()
+
+    def tts_b64(self, text: str, tono_da: str | None = None) -> str | None:
         try:
-            return base64.b64encode(self._voice().synth_wav(text)).decode()
+            return base64.b64encode(self._voice().synth_wav(text, tono_da)).decode()
         except Exception:  # noqa: BLE001
             log.exception("sintesi vocale fallita")
             return None

@@ -16,7 +16,7 @@ import uuid
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 
 from alisai.config import DATA, load_config
@@ -96,6 +96,11 @@ app.mount("/avatar_utente", StaticFiles(directory=DATA / "avatar"), name="avatar
 @app.on_event("startup")
 async def _startup():
     core.start()
+    try:
+        from alisai import citofono_dialogo
+        citofono_dialogo.avvia_servizio(core)   # solo dove il citofono è configurato: coda delle notifiche e frasi pronte
+    except Exception:  # noqa: BLE001
+        log.warning("servizio del citofono non avviato", exc_info=True)
     try:
         from alisai import mcp_client
         mcp_client.avvia_tutti()   # i server MCP esterni scelti (se ce ne sono) si collegano in sottofondo
@@ -265,6 +270,126 @@ async def foto_schermi(vid: str):
     if not v or time.time() - v[0] > 300 or not v[1].startswith(b"\xff\xd8"):
         return JSONResponse({"errore": "scaduto"}, 404)
     return Response(v[1], media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+_citofono_richieste: list[float] = []
+
+
+@app.get("/voce/citofono")
+async def voce_citofono(testo: str = "", id: str = ""):
+    """La voce di Alisa per il citofono: dato un testo breve, il WAV con la stessa voce della chat (con mezzo secondo di silenzio
+    davanti: il citofono apre l'audio in ritardo e altrimenti si mangia l'inizio della frase).
+    Senza token perché lo scarica go2rtc con ffmpeg (un token nell'indirizzo finirebbe nell'elenco degli stream):
+    per questo fa solo sintesi vocale, al massimo 200 caratteri e 10 richieste al minuto. Le frasi uguali si riusano,
+    e quelle del dialogo al citofono sono già pronte in memoria."""
+    import time
+    from fastapi.responses import Response
+
+    from alisai import citofono_dialogo as cd
+    if id:   # una frase del dialogo, già pronta in memoria (anche lunga: una risposta intera è un solo audio)
+        wav = cd.CACHE.get(cd.PER_ID.get(id, ""))
+        if wav is None:
+            return JSONResponse({"errore": "frase non trovata"}, 404)
+        return Response(wav, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+    testo = re.sub(r"\s+", " ", testo or "").strip()
+    if not testo or len(testo) > 200:
+        return JSONResponse({"errore": "testo mancante o più lungo di 200 caratteri"}, 400)
+    wav = cd.CACHE.get(testo)
+    if wav is None:
+        ora = time.time()
+        _citofono_richieste[:] = [x for x in _citofono_richieste if ora - x < 60]
+        if len(_citofono_richieste) >= 10:
+            return JSONResponse({"errore": "troppe richieste: riprova tra un minuto"}, 429)
+        _citofono_richieste.append(ora)
+        try:
+            wav = cd.con_silenzio(await asyncio.to_thread(core._voice().synth_wav, testo))
+        except Exception:  # noqa: BLE001
+            log.warning("voce del citofono non riuscita", exc_info=True)
+            return JSONResponse({"errore": "sintesi non riuscita"}, 503)
+        if len(cd.CACHE) >= 32:
+            cd.CACHE.pop(next(iter(cd.CACHE)))
+        cd.CACHE[testo] = wav
+    return Response(wav, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/citofono/stato")
+async def citofono_stato(request: Request):
+    """Per Home Assistant: AlisAI risponde, c'è internet, c'è un dialogo in corso. Solo dalla rete di casa."""
+    from alisai import citofono_dialogo as cd
+    if not cd.dalla_rete_di_casa(request):
+        return JSONResponse({"errore": "non consentito"}, 403)
+    v = Path(__file__).resolve().parent.parent / "VERSIONE.txt"   # sul server non c'è: la data del codice pubblicato
+    versione = v.read_text(encoding="utf-8-sig").strip() if v.exists() else "server " + __import__("time").strftime(
+        "%Y-%m-%d %H:%M", __import__("time").localtime(Path(cd.__file__).stat().st_mtime))
+    return {"ok": True, "internet": await asyncio.to_thread(cd.internet), "sessione_attiva": cd.stato()["attivo"], "versione": versione}
+
+
+@app.get("/citofono/audio/{nome}")
+async def citofono_audio(nome: str, request: Request):
+    """Il messaggio lasciato al citofono da riascoltare. Solo dalla rete di casa; il nome contiene un id casuale non indovinabile."""
+    from alisai import citofono_dialogo as cd
+    if not cd.dalla_rete_di_casa(request):
+        return JSONResponse({"errore": "non consentito"}, 403)
+    f = cd.file_audio(nome)
+    if f is None:
+        return JSONResponse({"errore": "non trovato"}, 404)
+    return FileResponse(f, media_type="audio/wav", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.post("/citofono/stop")
+async def citofono_stop(request: Request):
+    """Da Home Assistant: ha risposto qualcuno di casa, Alisa tace e chiude senza notifiche."""
+    from alisai import citofono_dialogo as cd
+    if not cd.chiamante_ok(cfg, request):
+        return JSONResponse({"errore": "non consentito"}, 403)
+    return JSONResponse({"ok": True, "stato": cd.ferma_sessione()}, 202)
+
+
+@app.post("/citofono/aggiorna")
+async def citofono_aggiorna(request: Request):
+    """Da Home Assistant: {"tipo", "descrizione"} arrivati dopo l'inizio (per esempio l'analisi che dice «corriere»)."""
+    from alisai import citofono_dialogo as cd
+    if not cd.chiamante_ok(cfg, request):
+        return JSONResponse({"errore": "non consentito"}, 403)
+    try:
+        dati = await request.json()
+    except Exception:  # noqa: BLE001
+        dati = None
+    if not isinstance(dati, dict):
+        return JSONResponse({"errore": "serve un oggetto JSON"}, 400)
+    return JSONResponse({"ok": True, "stato": cd.aggiorna_sessione(dati)}, 202)
+
+
+@app.post("/citofono/consegna")
+async def citofono_consegna(request: Request):
+    """Da Home Assistant, dopo il tasto «Apri al corriere»: {"chi", "azione": "aperto"|"fine"}. Solo da Home Assistant e dalla macchina."""
+    from alisai import citofono_dialogo as cd
+    if not cd.chiamante_ok(cfg, request):
+        return JSONResponse({"errore": "non consentito"}, 403)
+    try:
+        dati = await request.json()
+    except Exception:  # noqa: BLE001
+        dati = None
+    if not isinstance(dati, dict) or dati.get("azione") not in ("aperto", "fine"):
+        return JSONResponse({"errore": "serve un JSON con azione aperto o fine"}, 400)
+    return JSONResponse({"ok": True, "stato": cd.consegna(core, dati)}, 202)
+
+
+@app.post("/citofono/sessione")
+async def citofono_sessione(request: Request):
+    """Dialogo a voce al citofono (lo avvia Home Assistant quando suonano): {"chi", "tipo": famiglia|corriere|conosciuto|sconosciuto, "descrizione", "apertura_detta"}: la chiama solo se nessuno di casa ha risposto.
+    Senza token ma solo da Home Assistant e da questa macchina (mai da un tunnel o un proxy). Risponde subito: la conversazione va avanti da sola."""
+    from alisai import citofono_dialogo as cd
+    if not cd.chiamante_ok(cfg, request):
+        return JSONResponse({"errore": "non consentito"}, 403)
+    try:
+        dati = await request.json()
+    except Exception:  # noqa: BLE001
+        dati = None
+    if not isinstance(dati, dict):
+        return JSONResponse({"errore": "serve un oggetto JSON"}, 400)
+    ok, msg = cd.avvia(core, dati)
+    return JSONResponse({"ok": ok, "stato": msg}, 202 if ok else 409)
 
 
 @app.websocket("/term")
@@ -660,7 +785,7 @@ async def wizard_salva(request: Request):
     if "discord" in ov and bot.get("token"):
         righe = [l for l in righe if not l.startswith("DISCORD_BOT_TOKEN=")] + ["DISCORD_BOT_TOKEN=" + bot["token"]]
     env.write_text("\n".join(righe) + "\n", encoding="utf-8")
-    (DATA / "utente.json").write_text(json.dumps({"nome": nome, "versione": "1.9b"}), encoding="utf-8")
+    (DATA / "utente.json").write_text(json.dumps({"nome": nome, "versione": "2.0b"}), encoding="utf-8")
 
     def scarica_e_prepara():
         if _ol.scarica(modello) and (not visione or _ol.scarica("gemma3:4b")):
@@ -1407,6 +1532,203 @@ async def api_componenti_azione(request: Request, token: str = "", admin: str = 
     if d.get("azione") == "rimuovi":
         return componenti.rimuovi(str(d.get("id", "")))
     raise HTTPException(400)
+
+
+# ---------------------------------------------------------------- Router: il modello di casa per altri programmi (indirizzo compatibile OpenAI)
+def _chiave_router(request: Request) -> dict:
+    from alisai import router
+    if router.da_fuori(request) and not cfg.get_path("router.da_fuori", False):
+        raise router.Errore(403, "Il Router risponde solo dalla rete di casa.")
+    tipo, _, chiave = (request.headers.get("authorization") or "").partition(" ")
+    voce = router.valida(chiave.strip()) if tipo.lower() == "bearer" else None
+    if not voce:
+        raise router.Errore(401, "Chiave mancante o non valida: creane una dalla scrivania di Alisa, in Router.", "invalid_api_key")
+    return voce
+
+
+@app.get("/v1/models")
+async def router_modelli(request: Request):
+    from fastapi.responses import JSONResponse
+
+    from alisai import router
+    try:
+        _chiave_router(request)
+        return router.modelli(core)
+    except router.Errore as e:
+        return JSONResponse(e.corpo(), status_code=e.stato)
+
+
+@app.post("/v1/chat/completions")
+async def router_chat(request: Request):
+    from fastapi.responses import JSONResponse, StreamingResponse
+
+    from alisai import router
+    try:
+        voce = _chiave_router(request)
+        if int(request.headers.get("content-length") or 0) > 32 * 1024 * 1024:
+            raise router.Errore(413, "richiesta troppo grande")
+        try:
+            d = await request.json()
+        except ValueError:
+            raise router.Errore(400, "richiesta non valida") from None
+        if not isinstance(d, dict):
+            raise router.Errore(400, "richiesta non valida")
+        if d.get("stream"):
+            router.richiesta(core, d)   # gli errori di forma escono col loro codice, prima di cominciare a scrivere
+            return StreamingResponse(router.a_pezzi(core, voce, d), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+        return await router.completa(core, voce, d)
+    except router.Errore as e:
+        return JSONResponse(e.corpo(), status_code=e.stato, headers={"Retry-After": "10"} if e.stato in (429, 503) else None)
+
+
+@app.get("/api/router")
+async def api_router(token: str = "", admin: str = ""):
+    """Chiavi (senza mostrarle) e consumi dei programmi che usano il modello di casa. Solo proprietario."""
+    if not _ok_imp(token, admin):
+        raise HTTPException(401)
+    from alisai import router
+    return {**router.elenco(core), "porta": int(cfg.get_path("server.porta", 8765))}
+
+
+@app.post("/api/router")
+async def api_router_azione(request: Request, token: str = "", admin: str = ""):
+    """azione: crea (nome) | togli (id). La chiave si vede solo alla creazione."""
+    if not _ok_imp(token, admin):
+        raise HTTPException(401)
+    from alisai import router
+    d = await request.json()
+    if d.get("azione") == "crea":
+        return router.crea_chiave(d.get("nome", ""))
+    if d.get("azione") == "togli":
+        return router.togli_chiave(str(d.get("id", "")))
+    raise HTTPException(400)
+
+
+@app.post("/api/scrivania/testo")
+async def api_scrivania_testo(request: Request, token: str = "", admin: str = ""):
+    """Post-it: riassumi | riscrivi | elenco | inglese. Solo testo: nessuno strumento e niente nella conversazione."""
+    if not _ok_imp(token, admin):
+        raise HTTPException(401)
+    from alisai import router
+    d = await request.json()
+    try:
+        return {"ok": True, "testo": await router.testo(core, str(d.get("azione", "")), str(d.get("testo", "")))}
+    except router.Errore as e:
+        return {"ok": False, "errore": e.testo}
+
+
+@app.get("/api/scrivania/oggi")
+async def api_scrivania_oggi(token: str = "", admin: str = "", utente: str = ""):
+    """Riquadro «Oggi»: promemoria attivi e appuntamenti. Solo proprietario."""
+    if not _ok_imp(token, admin):
+        raise HTTPException(401)
+    from alisai import scrivania
+    return await asyncio.to_thread(scrivania.oggi, core, utente)
+
+
+@app.get("/api/scrivania/salvataggi")
+async def api_scrivania_salvataggi(token: str = "", admin: str = ""):
+    """Salvataggi della scrivania, dal più recente. Solo proprietario."""
+    if not _ok_imp(token, admin):
+        raise HTTPException(401)
+    from alisai import scrivania
+    return {"salvataggi": await asyncio.to_thread(scrivania.salvataggi)}
+
+
+@app.post("/api/scrivania/salvataggi")
+async def api_scrivania_salvataggi_azione(request: Request, token: str = "", admin: str = ""):
+    """azione: salva {nome, stato, auto} | apri {id} | ripristina {cose, stato} (post-it, attività e testi) | togli {id}. Solo proprietario."""
+    if not _ok_imp(token, admin):
+        raise HTTPException(401)
+    from alisai import scrivania
+    if int(request.headers.get("content-length") or 0) > 16 * 1024 * 1024:
+        raise HTTPException(413)
+    d = await request.json()
+    a = d.get("azione")
+    if a == "salva":
+        return await asyncio.to_thread(scrivania.salva, d.get("nome", ""), d.get("stato"), bool(d.get("auto")))
+    if a == "apri":
+        return await asyncio.to_thread(scrivania.apri_salvataggio, d.get("id", ""))
+    if a == "ripristina":
+        return await asyncio.to_thread(scrivania.ripristina_cose, d.get("cose"), d.get("stato"))
+    if a == "togli":
+        return await asyncio.to_thread(scrivania.togli_salvataggio, d.get("id", ""))
+    raise HTTPException(400)
+
+
+@app.get("/api/scrivania/nas")
+async def api_scrivania_nas(token: str = "", admin: str = "", programmi: int = 0):
+    """Archiviazione: dischi, gruppi, cartelle, avvisi; con programmi=1 il peso dei contenitori. Sola lettura, solo proprietario."""
+    if not _ok_imp(token, admin):
+        raise HTTPException(401)
+    from alisai import nas_stato
+    return {"programmi": await asyncio.to_thread(nas_stato.programmi)} if programmi else await asyncio.to_thread(nas_stato.stato)
+
+
+@app.get("/api/scrivania/mese")
+async def api_scrivania_mese(token: str = "", admin: str = "", utente: str = "", anno: int = 0, mese: int = 0):
+    """Calendario: appuntamenti di un mese (null se il calendario non è collegato). Solo proprietario."""
+    if not _ok_imp(token, admin):
+        raise HTTPException(401)
+    from alisai import scrivania
+    return {"eventi": await asyncio.to_thread(scrivania.mese, utente, anno, mese)}
+
+
+@app.post("/api/scrivania")
+async def api_scrivania(request: Request, token: str = "", admin: str = ""):
+    """Post-it e siti: riceve quelli cambiati, risponde con tutti. Oppure {ricorda: testo, ora} e {fatto: id} per i promemoria. Solo proprietario."""
+    if not _ok_imp(token, admin):
+        raise HTTPException(401)
+    from alisai import scrivania
+    if int(request.headers.get("content-length") or 0) > 4 * 1024 * 1024:
+        raise HTTPException(413)
+    d = await request.json()
+    if "ricorda" in d:
+        return await asyncio.to_thread(scrivania.ricorda, core, d["ricorda"], d.get("ora", ""), d.get("giorno", ""))
+    if "fatto" in d:
+        await asyncio.to_thread(core.memory.done_reminder, int(d["fatto"]))
+        return {"ok": True}
+    c = d.get("cose")
+    return {"ok": True, "cose": await asyncio.to_thread(scrivania.cose, c if isinstance(c, list) else None)}
+
+
+@app.get("/scrivania.js")
+async def scrivania_js():
+    return FileResponse(WEB / "scrivania.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/scrivania_strumenti.js")
+async def scrivania_strumenti_js():
+    return FileResponse(WEB / "scrivania_strumenti.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/suite.js")
+async def suite_js():
+    return FileResponse(WEB / "suite.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/suite")
+async def api_suite(token: str = "", admin: str = ""):
+    """Suite: programmi per lavorare da scaricare sul server, con il loro stato. Solo proprietario."""
+    if not _ok_imp(token, admin):
+        raise HTTPException(401)
+    from alisai import suite
+    suite.configura(cfg)
+    return await asyncio.to_thread(suite.elenco)
+
+
+@app.post("/api/suite")
+async def api_suite_azione(request: Request, token: str = "", admin: str = ""):
+    """azione: installa | accendi | spegni | togli | password, id del pacchetto (solo quelli del catalogo)."""
+    if not _ok_imp(token, admin):
+        raise HTTPException(401)
+    from alisai import suite
+    suite.configura(cfg)
+    d = await request.json()
+    pid, azione = str(d.get("id", "")), str(d.get("azione", ""))
+    if azione == "password":
+        return await asyncio.to_thread(suite.password, pid)
+    return await asyncio.to_thread(suite.esegui, pid, azione)
 
 
 @app.get("/risorse.js")
@@ -2160,7 +2482,8 @@ _n8n_recenti: list[float] = []
 @app.post("/api/n8n/evento")
 async def api_n8n_evento(request: Request):
     """n8n -> AlisAI. Intestazione `X-AlisAI-Token: <token n8n>` (o `Authorization: Bearer`), solo da indirizzi della rete locale,
-    mai nell'URL. Corpo JSON: {"testo": "...", "titolo"?, "gravita"?: "info|attenzione|grave", "chiave"?, "ripeti_h"?}."""
+    mai nell'URL. Corpo JSON: {"testo": "...", "titolo"?, "gravita"?: "info|attenzione|grave", "chiave"?, "ripeti_h"?}
+    oppure {"hermes": "cosa cercare"} per affidare una ricerca a Hermes."""
     import time
 
     from alisai import n8n as ponte
@@ -2238,7 +2561,11 @@ async def api_grafo_nodo(token: str = "", id: str = "", vista: str = "cervello",
 # ---------------------------------------------------------------- centro multimediale (player, radio, file manager, Immich/Jellyfin)
 from alisai import media as _media  # noqa: E402
 from alisai.tools import REGISTRY as _REG  # noqa: E402
-_media.registra(app, _ok, lambda: _REG.context.get("nas"), lambda: core.cfg)
+_media.registra(app, _ok, lambda: _REG.context.get("nas"), lambda: core.cfg, _ok_imp)
+
+# ---------------------------------------------------------------- lavori affidati a Hermes (ricerche lunghe e ricorrenti): solo il proprietario
+from alisai import hermes as _hermes  # noqa: E402
+_hermes.registra(app, _ok_imp, lambda: core, app.state.nas_fn)
 
 
 # ---------------------------------------------------------------- pulizia della cache (solo copie rigenerabili: mai ricordi, note, documenti o impostazioni)

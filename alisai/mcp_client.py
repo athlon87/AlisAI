@@ -68,7 +68,7 @@ class Collegamento:
                 raise ErroreMcp(f"Non riesco ad avviare «{cmd}»: {e}")
             threading.Thread(target=self._leggi_stdout, daemon=True, name="mcpc-out").start()
             threading.Thread(target=self._leggi_stderr, daemon=True, name="mcpc-err").start()
-        r = self.chiedi("initialize", {"protocolVersion": VERSIONE_PROTO, "capabilities": {}, "clientInfo": {"name": "AlisAI", "version": "1.9b"}}, 25)
+        r = self.chiedi("initialize", {"protocolVersion": VERSIONE_PROTO, "capabilities": {}, "clientInfo": {"name": "AlisAI", "version": "2.0b"}}, 25)
         self.notifica("notifications/initialized")
         return r
 

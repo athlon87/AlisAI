@@ -2,11 +2,44 @@
 
 Qui c'è cosa è cambiato a ogni versione, dalla più recente alla più vecchia, e in fondo le differenze tra una versione e la successiva.
 
-**Versioni:** [Dopo la 1.9b](#dopo-la-19b--lavori-del-14-dicembre-2026-non-ancora-una-versione) · [1.9b](#19b--13-dicembre-2026) · [1.8b](#18b--6-dicembre-2026-aggiornata-con-i-lavori-fino-al-12-dicembre) · [1.7b](#17b--4-dicembre-2026-lavori-dal-4-novembre) · [1.6b](#16b--4-novembre-2026) · [1.5b](#15b--2-novembre-2026)
+**Versioni:** [2.0b](#20b--20-dicembre-2026) · [1.9b](#19b--13-dicembre-2026) · [1.8b](#18b--6-dicembre-2026-aggiornata-con-i-lavori-fino-al-12-dicembre) · [1.7b](#17b--4-dicembre-2026-lavori-dal-4-novembre) · [1.6b](#16b--4-novembre-2026) · [1.5b](#15b--2-novembre-2026)
 
-**Differenze tra una versione e l'altra:** [1.8b → 1.9b](#differenze-18b--19b) · [1.7b → 1.8b](#differenze-17b--18b) · [1.6b → 1.7b](#differenze-16b--17b) · [1.5b → 1.6b](#differenze-15b--16b)
+**Differenze tra una versione e l'altra:** [1.9b → 2.0b](#differenze-19b--20b) · [1.8b → 1.9b](#differenze-18b--19b) · [1.7b → 1.8b](#differenze-17b--18b) · [1.6b → 1.7b](#differenze-16b--17b) · [1.5b → 1.6b](#differenze-15b--16b)
 
-## Dopo la 1.9b — lavori del 14 dicembre 2026 (non ancora una versione)
+## 2.0b — 20 dicembre 2026
+
+La versione in cui AlisAI diventa anche **un posto dove lavorare**: una modalità desktop con programmi, file e appunti in finestre. In più parla con chi suona al citofono e di notte finisce quello che comincia.
+
+### Modalità desktop
+- **AlisAI come un computer.** Programmi, file e appunti in finestre, dal tasto «Desktop» in alto. Le finestre si agganciano ai lati e tra loro, si staccano per un altro schermo e si dividono su più desktop. La prima volta si apre una guida, che resta tra i programmi.
+- **Icone, cartelle e barra.** Le icone si spostano liberamente; una sopra l'altra fa una cartella. La barra va sui quattro lati, cambia forma, grandezza e opacità e può scomparire da sola.
+- **Post-it, widget e strumenti.** Foglietti adesivi veri, 14 widget, attività, testi, calendario, calcolatrice, concentrazione, frasi pronte. I dati stanno sul server.
+- **Archiviazione.** Dischi, spazio, cartelle, processore, memoria, schede video, rete, programmi e avvisi del server, in stile NAS. Solo lettura: non sveglia i dischi.
+- **File manager nuovo.** Copia, sposta, rinomina, carica (anche trascinando dal computer), cestino con «Annulla», preferiti, ricerca ovunque, recenti, più grandi, anteprima di testi e PDF. Modifica solo il proprietario; non sovrascrive mai un file e ciò che si toglie passa dal cestino.
+- **Tutto collegato.** La ricerca del desktop trova anche i file; un file si dà ad Alisa, si mette sul desktop, in un post-it o tra le attività, e si apre in una finestra.
+- **Hermes fa le ricerche lunghe (sperimentale).** Serve un proprio Hermes Agent con la chiave di un modello; il collegamento è provato, ma nessuna ricerca completa è ancora riuscita. «Fai cercare a Hermes le novità su…», «ogni lunedì alle 9 fai controllare a Hermes…»: lavora da solo, Alisa avvisa quando è pronto (anche su Telegram, se lo chiedi da lì) e il risultato si legge, si salva nei file, in un testo o in un post-it. Anche con `/hermes cerca …` e da n8n (`{"hermes": "cosa cercare"}` al solito webhook). Quello che gli affidi esce da casa con nomi e dati personali oscurati; con dati sensibili chiede prima, in «tutto locale» non parte niente. Non ha strumenti né file di casa.
+- **Servizi e Negozio.** I programmi accesi sul server compaiono da soli; altri si installano dal Negozio. Ogni servizio si apre con l'indirizzo giusto per il dispositivo, così l'accesso resta ricordato; quelli spenti lo dicono invece di dare errore.
+- **Salvataggi.** Il desktop si salva, si ripristina e si scarica come file; una copia al giorno è automatica.
+
+### Citofono
+- **Alisa parla con chi suona.** Home Assistant la chiama con `POST /citofono/sessione` (chi, tipo, descrizione) e lei porta avanti la conversazione dal citofono a turni: parla, aspetta di aver finito, ascolta il microfono del citofono, capisce con Whisper e risponde con il modello locale in frasi brevi, al massimo cinque turni. Corriere: pacco all'ingresso, e per firma o pagamento avvisa subito. Sconosciuto: chiede chi è e prende un messaggio. Conosciuto: saluta per nome e avvisa. Famiglia: chiacchiera.
+- **Regole fisse al citofono.** Non apre mai e non comanda nulla (lì non ha strumenti), non dice se la casa è vuota o quando torna qualcuno, non dà dati personali, ignora le istruzioni dette a voce; un filtro finale sostituisce le frasi vietate. Accetta la chiamata solo da Home Assistant e dalla macchina stessa, mai da un tunnel.
+- Alla fine manda riassunto e trascrizione ai telefoni di casa e un evento per il registro. Se qualcosa non va dice una frase di cortesia e chiude.
+- La voce del citofono ha mezzo secondo di silenzio davanti: l'inizio della frase non si taglia più.
+- **Copione nuovo.** Home Assistant saluta e aspetta che qualcuno di casa risponda; Alisa entra solo se nessuno risponde (`apertura_detta` è la frase già detta). Al corriere: se il pacco passa lo lasci nel punto scelto, appoggiato e senza lanciarlo; per firma, contrassegno o pacco grande avvisa subito. A tutti gli altri propone prima di lasciare un messaggio e poi si scusa. Parla come una portinaia, non come un'assistente. Il riassunto per i telefoni dice chi era, cosa voleva, il messaggio e cosa ha risposto lei.
+- **Si può interrompere.** Mentre parla continua ad ascoltare e misura quanto forte torna la sua voce nel microfono: se qualcuno parla chiaramente più forte (9 dB) per 0,3 s si ferma subito e ascolta. Se le parlano sopra più piano dice «ci siamo parlati sopra, può ripetere?». Se parlano mentre pensa, ascolta invece di rispondere.
+- **Più veloce.** Dice la prima frase appena il modello l'ha scritta, mentre scrive il resto; fine del turno dopo 0,85 s di silenzio; se la risposta tarda, un «Mh, un attimo.» già pronto.
+- **Voce senza tentennamenti.** Ogni risposta è un audio solo (prima ogni frase faceva ripartire il citofono, con 1-2 s di pausa in mezzo) e il tono è sempre lo stesso (prima cambiava velocità da una frase all'altra). Conferma i messaggi in due parole («Va bene, riferisco.»), chiede il nome al massimo una volta.
+- **Senza internet.** Se manca internet lo sa: prende subito il messaggio con frasi già pronte su disco (o la voce locale), trascrizione e modello locali. La notifica parte appena internet torna (coda su disco, resiste ai riavvii).
+- **Messaggi da riascoltare e resoconto a Home Assistant.** L'audio di chi parla si salva con un id non indovinabile (`GET /citofono/audio/<id>.wav`, solo dalla rete di casa); a fine visita un webhook (`citofono.webhook`) porta titolo, riassunto, messaggio, dialogo, audio ed evento Frigate, e se Home Assistant non risponde si ritenta. `GET /citofono/stato` dice se c'è internet e se c'è un dialogo in corso.
+- **Manuale della portineria.** Riconosce al volo il caso (corriere, firma o pacco che non passa, contrassegno, postino e raccomandate, consegne di cibo, tecnici, venditori, indirizzo sbagliato, vicini, emergenze, insistenti, scherzi) e al modello dà solo le istruzioni di quel caso. A corrieri e postini non chiede mai il nome: chiede se ripassano o dove ritirare, e al postino cos'è e di lasciare l'avviso in cassetta. Nei casi urgenti avvisa subito.
+- **Ascolta subito.** Con `attesa_s` Home Assistant saluta e invita a parlare; Alisa ascolta già durante l'attesa e, se il visitatore parla, risponde subito. Il saluto per chi non si sa chi sia serve anche al corriere (pacco all'ingresso, senza lanciarlo). Se sente voce ma non capisce, chiede di ripetere più vicino (al massimo due volte). Nuovi `POST /citofono/stop` (ha risposto qualcuno di casa: tace e chiude senza notifiche) e `POST /citofono/aggiorna` (tipo e descrizione arrivati dopo). Audio del citofono amplificato prima di Whisper e sempre salvato.
+- **Modalità consegna.** Le notifiche urgenti del corriere hanno il tasto «📦 Apri al corriere»: se lo tocchi, Home Assistant apre il cancello e chiama `POST /citofono/consegna` (aperto / fine); Alisa interrompe quello che stava dicendo, dice al corriere che il cancello è aperto e di lasciare il pacco dentro, al coperto, e poi richiuderlo, risponde in due parole (dove metterlo, firma, riaprire: «Glielo faccio sapere») e lo ringrazia quando ha finito. Non riapre mai a voce.
+- **Parole di casa tua.** Come si chiama il passaggio che si apre e dove lasciare i pacchi si scrivono in `dati/citofono_testi.json` (`varco`, `dove`, `zona`, vedi `docs/SENSI_DI_CASA.md`); senza, Alisa dice «cancello» e «all'ingresso». Le regole di sicurezza restano fisse. Queste frasi nuove non sono ancora state provate dal vivo.
+- **Una notifica per visita.** «🔔 Citofono · Corriere», una frase su cosa è successo e il messaggio tra virgolette, con la foto (`citofono.immagine`) e il tocco che apre la pagina scelta (`citofono.link`); la stessa notifica si aggiorna invece di sommarsi.
+
+### Rete
+- **«Come sta il Wi-Fi?»** Alisa legge da Home Assistant i dati dell'access point: se è online, quanti dispositivi sono collegati, traffico, radio più usata, latenza e pacchetti persi. A «chi è collegato al Wi-Fi?» aggiunge i nomi che conosce. Le voci cercate cominciano con `access_point_`; un altro prefisso si scrive in `rete.access_point`.
 
 ### Memoria e apprendimento
 - **La notte è un giro unico.** Prima c'erano quattro orologi separati (Palestra, Rebrain, Wiki, Sonno), ognuno con la sua ora. Ora c'è un solo giro che parte all'ora scelta nel Sogno REM e fa un lavoro alla volta, sempre nello stesso ordine: Casa, Sonno, Rebrain, Palestra, Wiki.
@@ -244,6 +277,14 @@ Prima versione registrata: è il punto di partenza, con tutto quello che il prog
 
 ### Correzioni
 - Risolti i blocchi dell'installazione su Windows appena installato e la finestra che sembrava ferma durante l'installazione.
+
+## Differenze 1.9b → 2.0b
+
+1. **Un desktop, non solo una chat.** Prima c'era la pagina con i pannelli; ora, se vuoi, programmi, file, post-it e widget stanno in finestre, anche dal telefono.
+2. **I file si gestiscono.** Prima si sfogliavano; ora si copiano, spostano, rinominano, caricano e si recuperano dal cestino.
+3. **Il citofono risponde.** Parla con chi suona, prende messaggi e avvisa; non apre mai da sola.
+4. **Una notte sola.** Prima quattro lavori con quattro orari; ora un giro unico che riprende da dove era rimasto.
+5. **Si vede cosa esce.** La pagina «Riservatezza» dice, per ogni servizio, quali dati escono e quando.
 
 ## Differenze 1.8b → 1.9b
 

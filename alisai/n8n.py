@@ -86,9 +86,16 @@ def lancia(cfg, nome: str, dati: str = "") -> str:
 
 
 def ricevi(core, d: dict) -> dict:
-    """Evento da n8n -> avviso delle Sentinelle. d: {titolo?, testo, gravita?: info|attenzione|grave, chiave?, ripeti_h?, fonte?}."""
+    """Evento da n8n -> avviso delle Sentinelle. d: {titolo?, testo, gravita?: info|attenzione|grave, chiave?, ripeti_h?, fonte?}.
+    Con {hermes: "cosa cercare"} affida invece una ricerca a Hermes."""
     if not isinstance(d, dict):
         raise ValueError("serve un oggetto JSON")
+    if d.get("hermes"):   # «fai fare questa ricerca a Hermes»: va in coda come quelle chieste in chat; con dati sensibili non parte
+        from alisai import hermes
+        try:
+            return {"ok": True, "lavoro": hermes.di(core).affida(str(d["hermes"]))["id"]}
+        except hermes.Delicato as e:
+            raise ValueError(f"non affidato: contiene {e}") from None
     testo, titolo = str(d.get("testo") or d.get("messaggio") or "").strip()[:1000], str(d.get("titolo") or "").strip()[:100]
     if not (testo or titolo):
         raise ValueError("manca il testo")
