@@ -1,9 +1,11 @@
 # Avvisi sui componenti di terzi
 
-AlisAI non include il codice dei programmi qui sotto (si installano o si scaricano separatamente, a scelta dell'utente), salvo xterm.js, incluso in `alisai/web/vendor/`. Ogni componente resta sotto la sua licenza. L'elenco va aggiornato a ogni rilascio.
+AlisAI non include il codice dei programmi qui sotto (si installano o si scaricano separatamente, a scelta dell'utente), salvo quelli elencati in «Incluso nel pacchetto». Ogni componente resta sotto la sua licenza. L'elenco va aggiornato a ogni rilascio.
 
 ## Incluso nel pacchetto
 - **xterm.js** e **xterm-addon-fit** — MIT. Copyright (c) 2014 The xterm.js authors; Copyright (c) 2012-2013 Christopher Jeffrey. https://github.com/xtermjs/xterm.js
+- **jsQR** 1.4.0, nell'app Android (`android/app/www/jsqr.js`) — Apache-2.0. Copyright (c) Cozmo. https://github.com/cozmo/jsQR
+- **Capacitor** 7, nell'app Android — MIT. Copyright (c) Drifty Co. https://github.com/ionic-team/capacitor
 
 ## Scaricati dal browser dell'utente a richiesta
 - **PixiJS** 6.5.10 e **pixi-live2d-display** 0.4.0 — MIT.

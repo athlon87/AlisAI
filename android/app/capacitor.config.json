@@ -6,7 +6,7 @@
   "server": {
     "androidScheme": "https",
     "cleartext": true,
-    "allowNavigation": ["*.ts.net", "100.*"]
+    "allowNavigation": ["*.*.ts.net", "100.*.*.*"]
   },
   "android": {
     "allowMixedContent": false,

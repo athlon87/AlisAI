@@ -119,7 +119,7 @@ function applicaTema() {
                         ["showLog", "noLog"], ["showHud", "noHud"], ["hudDet", "noHudDet"], ["hudEng", "noHudEng"], ["showAvatar", "noAva"]]) b.toggle(c, !T[k]);
   b.toggle("leggera", !!T.leggera);
   for (const s of Object.keys(STILI_UI)) b.toggle("stile-" + s, stileCorr() === s);
-  const okLay = STILI_UI[stileCorr()].layouts, LAY = matchMedia("(max-width: 700px)").matches ? "chat" : (okLay.includes(T.layout) ? T.layout : okLay[0]);
+  const okLay = STILI_UI[stileCorr()].layouts, LAY = matchMedia("(max-width: 700px)").matches || b.contains("tel") ? "chat" : (okLay.includes(T.layout) ? T.layout : okLay[0]);
   const minimal = stileCorr() === "basico", bv = minimal ? (T.basicoVista || 0) % 3 : -1;
   b.toggle("layout-dash", minimal ? bv === 2 : LAY === "dash"); b.toggle("layout-chat", !minimal && LAY === "chat"); b.toggle("layout-sinapsi", !minimal && LAY === "sinapsi");
   for (let i = 0; i < 3; i++) b.toggle("bv" + i, bv === i);

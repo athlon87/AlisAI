@@ -6,115 +6,148 @@
 <meta name="theme-color" content="#03070d">
 <title>AlisAI</title>
 <style>
-  :root { --bg:#03070d; --c:#4fd8ff; --t:#d8f3ff; --m:#7fa6b8; --err:#ff6b6b; }
+  :root { --bg:#03070d; --c:#4fd8ff; --t:#d8f3ff; --m:#9dbccb; --err:#ff8f8f; }
   * { box-sizing:border-box; }
-  body { margin:0; min-height:100vh; background:var(--bg); color:var(--t); font:16px/1.4 system-ui,sans-serif;
-         display:flex; align-items:center; justify-content:center; padding:20px; }
-  main { width:100%; max-width:420px; }
-  h1 { letter-spacing:.3em; font-weight:300; color:var(--c); text-align:center; margin:0 0 4px; }
-  p.sub { text-align:center; color:var(--m); margin:0 0 22px; font-size:14px; }
-  label { display:block; margin:14px 0 4px; font-size:13px; color:var(--m); }
-  input { width:100%; padding:12px; border-radius:10px; border:1px solid #1d3a4a; background:#07131d; color:var(--t); font-size:16px; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--t); font:17px/1.45 system-ui,sans-serif;
+         display:flex; align-items:center; justify-content:center; padding:24px; }
+  main { width:100%; max-width:420px; text-align:center; }
+  h1 { letter-spacing:.3em; font-weight:300; color:var(--c); margin:0 0 4px; }
+  p { color:var(--m); margin:0 0 20px; }
+  b { color:var(--t); } #dove { word-break:break-all; }
+  ol { text-align:left; color:var(--m); padding-left:22px; margin:0 0 22px; }
+  li { margin:6px 0; }
+  button { width:100%; margin-top:12px; padding:16px; border-radius:12px; border:1px solid var(--c);
+           background:#0a2a3a; color:var(--c); font:inherit; }
+  button.sec { background:transparent; border-color:#1d3a4a; color:var(--m); }
+  input { width:100%; margin-top:10px; padding:14px; border-radius:12px; border:1px solid #1d3a4a; background:#07131d; color:var(--t); font-size:17px; }
   input:focus { outline:none; border-color:var(--c); }
-  button { width:100%; margin-top:18px; padding:14px; border-radius:10px; border:1px solid var(--c);
-           background:#0a2a3a; color:var(--c); font-size:16px; letter-spacing:.1em; }
-  button.sec { background:transparent; border-color:#1d3a4a; color:var(--m); margin-top:10px; }
-  #msg { min-height:1.4em; margin-top:14px; font-size:14px; color:var(--m); text-align:center; }
-  #msg.err { color:var(--err); }
-  .hint { font-size:12px; color:var(--m); margin-top:3px; }
+  #msg { min-height:1.5em; margin-top:16px; } #msg.err { color:var(--err); }
+  #occhio { position:relative; width:100%; aspect-ratio:1; border-radius:16px; overflow:hidden; border:2px solid var(--c); background:#000; }
+  video { width:100%; height:100%; object-fit:cover; }
   [hidden] { display:none !important; }
 </style>
 </head>
 <body>
 <main>
   <h1>ALISAI</h1>
-  <p class="sub">Il tuo assistente di casa, anche fuori casa</p>
+  <p>Il tuo assistente di casa, anche fuori casa</p>
 
   <section id="avvio" hidden>
-    <div id="msg-avvio" class="sub">Collegamento a casa…</div>
-    <button class="sec" id="b-cambia">Cambia impostazioni</button>
+    <p id="msg-avvio">Collegamento a casa…</p>
+    <button id="b-riprova" hidden>Riprova</button>
+    <button class="sec" id="b-cambia">Collega di nuovo con il QR</button>
   </section>
 
-  <form id="conf" hidden autocomplete="off">
-    <label for="srv">Indirizzo del server (nome Tailscale)</label>
-    <input id="srv" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://server.tuo-nome.ts.net">
-    <div class="hint">Il microfono funziona solo con indirizzo https://</div>
-    <label for="usr">Utente</label>
-    <input id="usr" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="il tuo nome">
-    <label for="tok">Token</label>
-    <input id="tok" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="il token di AlisAI">
-    <button type="submit" id="b-ok">COLLEGA</button>
-    <button type="button" class="sec" id="b-mic">Dai il permesso al microfono</button>
-  </form>
-  <div id="msg"></div>
+  <section id="inizio" hidden>
+    <ol>
+      <li>Accendi <b>Tailscale</b> su questo telefono.</li>
+      <li>Sul PC apri AlisAI: <b>Impostazioni → Collega un telefono</b>.</li>
+      <li>Inquadra il codice che compare.</li>
+    </ol>
+    <button id="b-inq">Inquadra il codice</button>
+    <button class="sec" id="b-mano">Non posso inquadrarlo</button>
+    <form id="mano" hidden autocomplete="off">
+      <input id="srv" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Indirizzo" placeholder="Indirizzo scritto sotto il QR">
+      <input id="cod" maxlength="9" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-label="Codice" placeholder="Codice scritto sotto il QR">
+      <button>Collega</button>
+    </form>
+  </section>
+
+  <section id="lettore" hidden>
+    <div id="occhio"><video id="v" playsinline muted></video></div>
+    <button class="sec" id="b-stop">Annulla</button>
+  </section>
+
+  <section id="chiedi" hidden>
+    <p>Collegare questo telefono a<br><b id="dove"></b>?</p>
+    <button id="b-si">Collega</button>
+    <button class="sec" id="b-no">No</button>
+  </section>
+  <div id="msg" role="status"></div>
 </main>
+<script src="jsqr.js"></script>
 <script>
-  // Tutto resta sul telefono: indirizzo, utente e token sono in localStorage dell'app e vanno solo al server di casa.
+  // Qui resta solo l'indirizzo. Le chiavi le riceve la pagina del tuo AlisAI in cambio del codice, e restano sul telefono.
   const $ = id => document.getElementById(id);
   const S = { get(k) { try { return localStorage.getItem(k) || ""; } catch (_) { return ""; } },
               set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
-  const msg = (t, err) => { $("msg").textContent = t; $("msg").className = err ? "err" : ""; };
+  const msg = (t, err) => { $("msg").textContent = t || ""; $("msg").className = err ? "err" : ""; };
+  const mostra = q => ["avvio", "inizio", "lettore", "chiedi"].forEach(x => $(x).hidden = x !== q);
+  const pausa = ms => new Promise(f => setTimeout(f, ms));
 
-  function normalizza(s) {
-    s = (s || "").trim().replace(/\/+$/, "");
-    if (!s) return "";
-    if (!/^https?:\/\//i.test(s)) s = "https://" + s;
-    return s;
+  function pulito(s) {   // solo https e solo la rete Tailscale: nome.rete.ts.net
+    s = (s || "").trim(); if (!s) return "";
+    if (!/^[a-z]+:\/\//i.test(s)) s = "https://" + s;
+    try { const u = new URL(s); return u.protocol === "https:" && !u.username && /^([a-z0-9-]+\.){2,}ts\.net$/i.test(u.hostname) ? u.origin : ""; } catch (_) { return ""; }
   }
-  function permesso(u) {   // solo la rete Tailscale: nomi *.ts.net oppure indirizzi 100.x
-    try { const h = new URL(u).hostname; return /\.ts\.net$/i.test(h) || /^100\./.test(h); } catch (_) { return false; }
-  }
-  function mostraForm() {
-    $("avvio").hidden = true; $("conf").hidden = false;
-    $("srv").value = S.get("srv"); $("usr").value = S.get("usr"); $("tok").value = S.get("tok");
+  function daQr(t) {   // https://nome.rete.ts.net:8443/collega#CODICE
+    try { const u = new URL(t), srv = pulito(t), cod = decodeURIComponent(u.hash.slice(1)); return srv && u.pathname === "/collega" && /^[A-Z0-9]{8}$/.test(cod) ? { srv, cod } : null; } catch (_) { return null; }
   }
   async function raggiungibile(srv) {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
     try { await fetch(srv + "/api/build", { mode: "no-cors", cache: "no-store", signal: ctl.signal }); return true; }
     catch (_) { return false; } finally { clearTimeout(t); }
   }
-  function vai(srv, usr, tok) {
-    // il token sta nel frammento (#…): non viene mai inviato in rete né finisce nei log del server
-    location.href = srv + "/app#utente=" + encodeURIComponent(usr) + "&token=" + encodeURIComponent(tok);
-  }
   async function microfono() {
-    try {
-      const st = await navigator.mediaDevices.getUserMedia({ audio: true });
-      st.getTracks().forEach(t => t.stop());
-      return true;
-    } catch (_) { return false; }
+    try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop()); } catch (_) {}
+  }
+  async function collega(srv, cod) {
+    mostra(""); msg("Collegamento…");
+    if (!(await raggiungibile(srv))) { mostra("inizio"); return msg("AlisAI non risponde. Controlla che Tailscale sia acceso su questo telefono e riprova.", true); }
+    await microfono();
+    S.set("srv", srv); S.set("usr", ""); S.set("tok", "");
+    location.href = srv + "/collega?app=1#" + encodeURIComponent(cod);
   }
 
-  $("b-mic").onclick = async () => {
-    const ok = await microfono();
-    msg(ok ? "Microfono consentito." : "Microfono non consentito: attivalo da Impostazioni Android → App → AlisAI → Autorizzazioni.", !ok);
-  };
-
-  $("conf").onsubmit = async e => {
-    e.preventDefault();
-    const srv = normalizza($("srv").value), usr = $("usr").value.trim(), tok = $("tok").value.trim();
-    if (!srv || !usr || !tok) return msg("Compila indirizzo, utente e token.", true);
-    if (!permesso(srv)) return msg("L'indirizzo deve essere un nome Tailscale (…ts.net) o un indirizzo 100.x.", true);
-    $("b-ok").disabled = true; msg("Provo a raggiungere il server…");
-    if (!(await raggiungibile(srv))) { $("b-ok").disabled = false; return msg("Server non raggiungibile. Tailscale è acceso sul telefono?", true); }
-    S.set("srv", srv); S.set("usr", usr); S.set("tok", tok);
-    if (srv.startsWith("https://")) await microfono();   // chiede subito il permesso del microfono
-    vai(srv, usr, tok);
-  };
-
-  (async function avvio() {
-    const srv = S.get("srv"), usr = S.get("usr"), tok = S.get("tok");
-    if (!srv || !usr || !tok) return mostraForm();
-    $("avvio").hidden = false;
-    let annulla = false;
-    $("b-cambia").onclick = () => { annulla = true; mostraForm(); };
-    if (await raggiungibile(srv)) { if (!annulla) vai(srv, usr, tok); }
-    else if (!annulla) {
-      $("msg-avvio").textContent = "Casa non raggiungibile. Controlla che Tailscale sia acceso sul telefono.";
-      const r = document.createElement("button"); r.textContent = "RIPROVA"; r.onclick = () => location.reload();
-      $("avvio").prepend(r);
+  let flusso = null;
+  function spegni() { if (flusso) flusso.getTracks().forEach(t => t.stop()); flusso = null; $("v").srcObject = null; }
+  async function inquadra() {
+    msg(""); spegni(); let f;
+    try { f = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } } }); }
+    catch (_) { mostra("inizio"); return msg("Serve il permesso della fotocamera: Impostazioni di Android → App → AlisAI → Autorizzazioni.", true); }
+    flusso = f; mostra("lettore"); const v = $("v"); v.srcObject = f;
+    try { await v.play(); } catch (_) {}
+    const c = document.createElement("canvas"), x = c.getContext("2d", { willReadFrequently: true });
+    while (flusso === f) {
+      if (v.videoWidth) {
+        const lato = Math.min(v.videoWidth, v.videoHeight), m = Math.min(lato, 720); c.width = c.height = m;
+        x.drawImage(v, (v.videoWidth - lato) / 2, (v.videoHeight - lato) / 2, lato, lato, 0, 0, m, m);
+        const q = jsQR(x.getImageData(0, 0, m, m).data, m, m, { inversionAttempts: "dontInvert" });
+        if (q && q.data) { const r = daQr(q.data); if (r) { spegni(); return collega(r.srv, r.cod); } msg("Questo non è il codice di AlisAI.", true); }
+      }
+      await pausa(120);
     }
+  }
+  $("b-inq").onclick = $("b-cambia").onclick = () => { fermo = true; inquadra(); };
+  $("b-stop").onclick = () => { spegni(); msg(""); mostra("inizio"); };
+  $("b-mano").onclick = () => { $("mano").hidden = false; $("b-mano").hidden = true; $("srv").value = S.get("srv"); $("srv").focus(); };
+  $("mano").onsubmit = e => { e.preventDefault(); const srv = pulito($("srv").value), cod = $("cod").value.replace(/[\s-]/g, "").toUpperCase();
+    if (!srv) return msg("L'indirizzo deve finire con .ts.net.", true); if (cod.length !== 8) return msg("Il codice ha 8 caratteri.", true); collega(srv, cod); };
+  document.addEventListener("visibilitychange", () => { if (document.hidden && flusso) { spegni(); mostra("inizio"); } });
+
+  let fermo = false;
+  async function apri() {
+    const srv = S.get("srv"), usr = S.get("usr"), tok = S.get("tok");
+    if (!srv) return mostra("inizio");
+    mostra("avvio"); $("msg-avvio").textContent = "Collegamento a casa…"; $("b-riprova").hidden = true;
+    const ok = await raggiungibile(srv); if (fermo) return;
+    // chi era entrato con la versione 1.0 ha ancora qui la sua chiave: passa dopo il «#», quindi non viaggia in rete
+    if (ok) location.href = srv + "/app#app=1" + (usr && tok ? "&utente=" + encodeURIComponent(usr) + "&token=" + encodeURIComponent(tok) : "");
+    else { $("msg-avvio").textContent = "Casa non risponde. Controlla che Tailscale sia acceso sul telefono e che AlisAI sia avviato."; $("b-riprova").hidden = false; }
+  }
+  $("b-riprova").onclick = apri;
+
+  (function () {
+    const h = location.hash.slice(1); if (h) history.replaceState(null, "", location.pathname);
+    if (h === "qr") return mostra("inizio"), inquadra();
+    const q = new URLSearchParams(h), srv = pulito(q.get("u")), cod = q.get("c") || "";
+    if (q.has("u")) {   // arriva da un collegamento aperto fuori dall'app: si chiede sempre, mostrando l'indirizzo
+      if (!srv || !/^[A-Z0-9]{8}$/.test(cod)) { mostra("inizio"); return msg("Questo collegamento non è valido.", true); }
+      $("dove").textContent = new URL(srv).host; mostra("chiedi"); $("b-si").onclick = () => collega(srv, cod); $("b-no").onclick = () => S.get("srv") ? apri() : mostra("inizio"); return;
+    }
+    apri();
   })();
+  addEventListener("hashchange", () => { if (location.hash) location.reload(); });
 </script>
 </body>
 </html>

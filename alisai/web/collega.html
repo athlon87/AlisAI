@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#03070d"><title>Collega AlisAI</title>
+<style>
+  * { box-sizing: border-box; } body { margin: 0; min-height: 100vh; background: #03070d; color: #d8f3ff; font: 17px/1.45 system-ui, sans-serif; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  main { width: 100%; max-width: 400px; text-align: center; } h1 { letter-spacing: .3em; font-weight: 300; color: #4fd8ff; margin: 0 0 18px; }
+  a, button { display: block; width: 100%; margin-top: 14px; padding: 16px; border-radius: 12px; border: 1px solid #4fd8ff; background: #0a2a3a; color: #4fd8ff; font: inherit; text-decoration: none; cursor: pointer; }
+  .sec { background: transparent; border-color: #1d3a4a; color: #a9c9d8; } input { width: 100%; padding: 14px; border-radius: 12px; border: 1px solid #1d3a4a; background: #07131d; color: inherit; font: 600 22px ui-monospace, monospace; text-align: center; letter-spacing: .12em; text-transform: uppercase; }
+  #msg { min-height: 1.5em; margin-top: 16px; } .err { color: #ff8f8f; } [hidden] { display: none !important; }
+</style></head><body><main>
+  <h1>ALISAI</h1>
+  <div id="scelta" hidden><p id="dici">Codice riconosciuto.</p><a id="app">Apri nell'app AlisAI</a><a class="sec" id="scarica" href="/alisai.apk" hidden>Scarica l'app</a><button class="sec" id="qui">Continua nel browser</button></div>
+  <form id="mano" hidden autocomplete="off"><p>Scrivi il codice che vedi sul PC in Impostazioni → Collega un telefono.</p><input id="cod" maxlength="9" aria-label="Codice" autocapitalize="characters" spellcheck="false"><button>Collega</button></form>
+  <div id="msg" role="status"></div>
+</main><script>
+  const $ = i => document.getElementById(i), inApp = new URLSearchParams(location.search).has("app"), cod = decodeURIComponent(location.hash.slice(1));
+  history.replaceState(null, "", location.pathname + location.search);   // il codice non resta nell'indirizzo
+  const dillo = (t, e) => { $("msg").textContent = t; $("msg").className = e ? "err" : ""; };
+  async function collega(c) {
+    dillo("Collegamento…"); let r;
+    try { r = await fetch("/api/collega", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ codice: c }) }); } catch (_) { return dillo("AlisAI non risponde: riprova.", 1); }
+    if (!r.ok) { $("scelta").hidden = true; if (inApp) { $("app").textContent = "Inquadra un altro codice"; $("app").href = "https://localhost/#qr"; $("dici").hidden = $("qui").hidden = $("scarica").hidden = true; $("scelta").hidden = false; } else $("mano").hidden = false; return dillo(r.status === 429 ? "Troppi tentativi: aspetta un minuto." : "Codice sbagliato, scaduto o già usato. Creane uno nuovo sul PC.", 1); }
+    const d = await r.json();
+    try { localStorage.setItem("token", d.token); localStorage.setItem("admin", d.admin); if (d.utente) localStorage.setItem("utente", d.utente); if (inApp) localStorage.setItem("app", "1"); } catch (_) { return dillo("Il telefono non mi lascia salvare l'accesso.", 1); }
+    location.replace("/app");
+  }
+  $("qui").onclick = () => collega(cod);
+  $("mano").onsubmit = e => { e.preventDefault(); if ($("cod").value.trim()) collega($("cod").value); };
+  if (!cod) $("mano").hidden = false;
+  else if (inApp || !/Android/i.test(navigator.userAgent)) collega(cod);
+  else {
+    // se l'app non c'è, il telefono torna qui (manca=1) invece di aprire il Play Store, dove AlisAI non si trova
+    const torna = encodeURIComponent(location.origin + "/collega?manca=1#" + encodeURIComponent(cod));
+    $("app").href = `intent://collega?u=${encodeURIComponent(location.origin)}&c=${encodeURIComponent(cod)}#Intent;scheme=alisai;package=it.alisai.app;S.browser_fallback_url=${torna};end`;
+    $("scelta").hidden = false;
+    const manca = new URLSearchParams(location.search).has("manca");
+    if (manca) $("dici").textContent = "L'app non è su questo telefono. Scaricala e installala, poi torna qui e premi «Apri nell'app».";
+    fetch("/alisai.apk", { method: "HEAD" }).then(r => { $("scarica").hidden = !r.ok; if (!r.ok && manca) $("dici").textContent = "L'app non è su questo telefono. Puoi continuare nel browser."; }).catch(() => {});
+  }
+</script></body></html>

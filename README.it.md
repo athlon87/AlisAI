@@ -95,6 +95,15 @@ In breve, per il PC Windows: scarichi una versione dalla tabella qui sotto, prep
 
 > I pacchetti pronti («scarica e avvia») non sono ancora allegati alle versioni: per ora si parte dal codice, con i due comandi spiegati nella guida.
 
+## App Android (beta)
+L'app apre sul telefono **il tuo** AlisAI: da sola non fa niente. In tre passi:
+
+1. Metti [Tailscale](https://tailscale.com) (gratuito per uso personale) sul computer di AlisAI e sul telefono, e attiva l'indirizzo `https://`.
+2. Scarica **[AlisAI.apk](../../releases/download/android-2.1/AlisAI.apk)** sul telefono e installalo. Non viene dal Play Store, quindi Android può mostrare un avviso.
+3. Sul PC apri AlisAI → **Impostazioni → Collega un telefono**, poi nell'app premi **Inquadra il codice**. Niente chiavi da copiare.
+
+Serve l'AlisAI del ramo `main`: la 2.0b non ha ancora «Collega un telefono». Guida completa: **[android/ISTRUZIONI.md](android/ISTRUZIONI.md)** · novità e codice SHA-256: [pagina dell'app](../../releases/tag/android-2.1).
+
 ## Versioni
 
 | Versione | Data | In una riga | Scarica |

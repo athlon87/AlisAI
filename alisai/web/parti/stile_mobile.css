@@ -1,0 +1,55 @@
+  /* ---------------- vista da telefono (classe «tel», la mette telefono.js; mai insieme alla mini) ----------------
+     Barra sottile in alto, chat a tutto schermo, scrittura su due righe e cinque tasti in basso: Alisa, Casa, Desktop, Sistemi, Altro. */
+  #tel-top, #tel-nav, #tel-ciao { display: none; }
+  html.tel { zoom: 1 !important; }
+  body.tel #app { display: flex !important; flex-direction: column; gap: 0; padding: env(safe-area-inset-top) 0 0 !important; max-width: none; }
+  body.tel #app > header, body.tel #kpi, body.tel #mtabs, body.tel #cv-bar, body.tel #engine, body.tel #sbar, body.tel #sub, body.tel #hud, body.tel #reactor-wrap { display: none !important; }
+  body.tel #app > main { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; }
+  body.tel #tel-top { order: -5; flex: none; display: flex; align-items: center; gap: 4px; height: 56px; padding: 0 6px; border-bottom: 1px solid var(--line); background: rgba(4, 14, 23, .9); position: relative; z-index: 9; box-sizing: border-box; }
+  #tel-top button { flex: none; width: 44px; height: 44px; display: grid; place-items: center; background: none; border: 0; border-radius: 12px; color: var(--text); cursor: pointer; } #tel-top button:active { background: rgba(var(--c-rgb), .18); }
+  #tel-top svg, #tel-nav svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #tel-top .tt { flex: 1; min-width: 0; padding-left: 4px; text-align: left; } body.tel-chat:not(.noAva) #tel-top .tt { padding-left: 48px; }
+  #tel-top b { display: block; font: 600 17px/1.2 var(--ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #tel-top small { display: block; font: 500 13px/1.3 var(--ui); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #tel-voce.zitta { color: var(--muted); } #tel-voce:not(.zitta) .no, #tel-voce.zitta .si { display: none; }
+  /* Alisa: grande quando la conversazione è vuota, piccola nella barra mentre si parla */
+  body.tel.layout-chat:not(.mini) :is(#vavatar, #cavatar), body.tel.layout-chat:not(.mini).l2d-on #avatar { width: 40px !important; height: 40px !important; top: 8px !important; left: 54px !important; right: auto !important; bottom: auto !important; opacity: 1 !important; z-index: 10 !important; pointer-events: none; }
+  body.tel.tel-vuota.layout-chat:not(.mini) :is(#vavatar, #cavatar), body.tel.tel-vuota.layout-chat:not(.mini).l2d-on #avatar { width: min(200px, 26vh) !important; height: min(200px, 26vh) !important; top: calc(56px + 5vh) !important; left: calc(50% - min(100px, 13vh)) !important; }
+  body.tel.tel-vuota #tel-ciao { display: block; flex: none; order: 0; margin-top: calc(min(200px, 26vh) + 5vh + 18px); padding: 0 24px; text-align: center; } body.tel.tel-vuota.noAva #tel-ciao { margin-top: 12vh; }
+  #tel-ciao b { display: block; font: 600 25px/1.25 var(--ui); color: var(--text); } #tel-ciao span { display: block; margin-top: 4px; font: 500 16px/1.4 var(--ui); color: var(--muted); }
+  body.tel.tel-vuota.tel-kb #tel-ciao { margin-top: 16px; } body.tel.tel-vuota.tel-kb.layout-chat:not(.mini) :is(#vavatar, #cavatar, #avatar) { display: none !important; }
+  /* chat */
+  body.tel #log, body.tel.layout-chat #log { order: 1; flex: 1 1 0 !important; height: auto !important; min-height: 0 !important; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 14px 12px 10px !important; gap: 12px; background: none; border: 0; border-radius: 0; box-sizing: border-box; -webkit-mask-image: none; mask-image: none; }
+  body.tel #log:empty::before { content: none !important; }
+  body.tel #log .msg { font-size: 16px !important; line-height: 1.5; max-width: 94%; } body.tel #log .msg.user { max-width: 84%; }
+  /* scrittura: il testo su una riga sua, sotto i tasti */
+  body.tel #dock { order: 2; flex: none; margin: 0 !important; padding: 6px 8px 8px !important; width: 100%; max-width: none; box-sizing: border-box; }
+  body.tel .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px !important; padding: 4px 6px 6px !important; border-radius: 20px !important; width: 100%; margin: 0 !important; box-sizing: border-box; }
+  body.tel .bar #input { order: -9; flex: 1 0 100% !important; width: 100%; height: 44px; padding: 0 10px; font-size: 17px !important; box-sizing: border-box; }
+  body.tel .bar > .ib, body.tel .bar #attach, body.tel .bar #conv, body.tel .bar #send, body.tel .bar #mic, body.tel #rapide-btn { flex: none; width: 44px !important; height: 44px !important; min-width: 44px; min-height: 44px; padding: 0 !important; margin: 0 !important; justify-content: center; }
+  body.tel .bar > * { transition: background .2s, color .2s, border-color .2s !important; } body.tel .bar #spk, body.tel #buildtag, body.tel #ver-ang { display: none !important; }
+  body.tel #modo-btn { order: 0 !important; flex: 0 1 auto !important; min-width: 0; height: 40px !important; min-height: 40px !important; margin-right: auto; padding: 0 10px !important; border: 1px solid var(--line) !important; border-radius: 20px !important; font-size: 14px !important; } body.tel #modo-btn .mn { max-width: 92px !important; } body.tel #modo-btn .mv { margin-left: 2px !important; }
+  body.tel .bar #attach { order: -1 !important; } body.tel .bar #rapide-btn { order: 1 !important; } body.tel .bar #conv { order: 2 !important; } body.tel .bar #send { order: 3 !important; } body.tel .bar #mic { order: 4 !important; } body.tel .bar :is(#web-btn, #ava-btn, #acc-btn, #term-btn) { display: none !important; }
+  body.tel .chips { display: none !important; } body.tel.tel-vuota:not(.noChips):not(.tel-kb) .chips { display: flex !important; flex-wrap: nowrap; overflow-x: auto; order: -1; margin: 0 0 8px; } body.tel #dock { display: flex; flex-direction: column; }
+  /* tasti in basso */
+  body.tel #tel-nav { order: 3; flex: none; display: flex; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: rgba(4, 14, 23, .96); position: relative; z-index: 31; }
+  #tel-nav button { flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: none; border: 0; border-radius: 12px; color: var(--muted); font: 600 13px/1 var(--ui); cursor: pointer; } #tel-nav button.on { color: var(--c); background: rgba(var(--c-rgb), .12); }
+  body.tel.tel-kb #tel-nav { display: none; }
+  /* Casa e Sistemi a tutta pagina */
+  body.tel #app > .panel { display: none !important; } body.tel #app > .panel.open { display: block !important; position: fixed !important; inset: env(safe-area-inset-top) 0 calc(var(--tel-nav, 61px) + env(safe-area-inset-bottom)) 0 !important; width: auto !important; height: auto !important; max-height: none !important; margin: 0 !important; padding: 12px 14px 20px !important; overflow-y: auto; z-index: 30; border: 0 !important; border-radius: 0 !important; background: #04101a !important; box-sizing: border-box; animation: none; transform: none !important; }
+  body.tel #app > .panel .tabs button { min-height: 44px; font-size: 14px; }
+  body.tel.tel-pan #app > main { position: static; } body.tel.tel-pan:not(.mini) :is(#vavatar, #cavatar, #avatar) { visibility: hidden; }
+  /* Altro: il menu del profilo sale dal basso */
+  body.tel #who-menu { left: 0 !important; right: 0; top: auto !important; bottom: calc(var(--tel-nav, 61px) + env(safe-area-inset-bottom)); width: 100%; max-height: 78vh; padding: 12px; border-radius: 20px 20px 0 0; border-width: 1px 0 0; }
+  body.tel #who-menu :is(.wp, .wnota), body.tel #who-menu h6:last-of-type, body.tel #who-menu h6:last-of-type + .wg, body.tel #who-menu .wt:has(#w-base, #w-suite, [data-go="scr-btn"], [data-go="mini-btn"], [data-go="lay-btn"]) { display: none !important; }
+  body.tel #who-menu .wb { min-height: 46px; font-size: 15px; } body.tel #who-menu .wb span { white-space: normal; line-height: 1.2; }
+  .tel-ia { margin: 10px 4px; } .tel-ia > span { display: block; margin: 0 4px 6px; font: 600 14px var(--ui); } .tel-ia div { display: flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; } .tel-ia button { flex: 1; min-height: 44px; background: none; border: 0; color: var(--text); font: 600 14px var(--ui); } .tel-ia button.on { background: rgba(var(--c-rgb), .22); color: var(--c); }
+  body.tel #cv-pan { width: min(88vw, 360px); } body.tel #cv-pan :is(button, input) { min-height: 44px; font-size: 15px; } body.tel #cv-pan #cv-x { min-width: 44px; }
+  body.tel #mp:not(.playing):not(.open) { display: none; } body.tel:not(.sc-su) #mp { bottom: calc(190px + env(safe-area-inset-bottom)); }
+  /* telefono girato: tutto più basso, scrittura su una riga sola */
+  @media (orientation: landscape) and (max-height: 500px) {
+    body.tel { --tel-nav: 45px; } body.tel #tel-top { height: 46px; } body.tel.layout-chat:not(.mini) :is(#vavatar, #cavatar), body.tel.layout-chat:not(.mini).l2d-on #avatar { width: 36px !important; height: 36px !important; top: 5px !important; }
+    body.tel.tel-vuota.layout-chat:not(.mini) :is(#vavatar, #cavatar), body.tel.tel-vuota.layout-chat:not(.mini).l2d-on #avatar { width: 120px !important; height: 120px !important; top: 56px !important; left: calc(50% - 220px) !important; }
+    body.tel.tel-vuota:not(.tel-kb) #tel-ciao { margin: 34px 0 0 calc(50% - 80px); text-align: left; padding: 0; } body.tel.tel-vuota:not(.noChips):not(.tel-kb) .chips { margin-bottom: 4px; }
+    body.tel .bar { flex-wrap: nowrap; padding: 2px 6px !important; } body.tel .bar #input { order: 0; flex: 1 1 0 !important; width: auto; min-width: 0; } body.tel .bar #modo-btn { order: -1 !important; margin-right: 0; } body.tel .bar #attach { order: -2 !important; }
+    body.tel #dock { padding: 4px 8px !important; } body.tel #tel-nav { padding: 2px 4px; } #tel-nav button { flex-direction: row; gap: 8px; min-height: 40px; }
+  }

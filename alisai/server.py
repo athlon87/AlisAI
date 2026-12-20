@@ -467,6 +467,11 @@ async def ws_endpoint(ws: WebSocket, token: str = ""):
         await ws.close(code=4401)
         return
     await ws.accept()
+    try:
+        from alisai import collega
+        collega.ricorda(ws.headers.get("x-forwarded-host") or ws.headers.get("host"))   # solo indirizzi Tailscale: serve al QR di «Collega un telefono»
+    except OSError:
+        pass
     loop = asyncio.get_running_loop()
     out: asyncio.Queue = asyncio.Queue()
 
@@ -1734,6 +1739,52 @@ async def api_suite_azione(request: Request, token: str = "", admin: str = ""):
 @app.get("/risorse.js")
 async def risorse_js():
     return FileResponse(WEB / "risorse.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/collega.js")
+async def collega_js():
+    return FileResponse(WEB / "collega.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/collega")
+async def collega_pagina():
+    """Pagina che il telefono apre dal QR: da qui si passa all'app o si resta nel browser."""
+    return FileResponse(WEB / "collega.html", headers={"Cache-Control": "no-store"})
+
+
+@app.api_route("/alisai.apk", methods=["GET", "HEAD"])
+async def app_android():
+    """L'app Android, se è stata costruita: dentro non ci sono chiavi né indirizzi, quindi si scarica senza accesso."""
+    f = WEB / "AlisAI.apk"
+    if not f.exists():
+        raise HTTPException(404)
+    return FileResponse(f, media_type="application/vnd.android.package-archive", filename="AlisAI.apk", headers={"Cache-Control": "no-cache"})
+
+
+@app.post("/api/collega/crea")
+async def api_collega_crea(request: Request, token: str = "", admin: str = ""):
+    """Un codice usa e getta con il suo QR. Solo proprietario."""
+    if not _ok_imp(token, admin):
+        raise HTTPException(401)
+    from alisai import accesso, collega
+    d = await request.json()
+    ind = collega.ricorda(d.get("indirizzo")) or collega.indirizzo() or collega.pulito(accesso.STATO.get("url"))
+    if not ind:
+        return {"ok": False}
+    codice = collega.crea(d.get("utente"), d.get("proprietario"))
+    return {"ok": True, "codice": codice, "indirizzo": ind, "qr": accesso.qr_svg(f"{ind}/collega#{codice}"), "minuti": collega.DURATA // 60}
+
+
+@app.post("/api/collega")
+async def api_collega(request: Request):
+    """Il telefono consegna il codice e riceve le chiavi. Un codice sbagliato vale 401, quindi conta anche per il freno ai tentativi."""
+    from alisai import collega
+    d = await request.json()
+    r = collega.usa(d.get("codice") if isinstance(d, dict) else None)
+    if not r:
+        raise HTTPException(401)
+    log.warning("telefono collegato con un codice (%s)", "proprietario" if r["proprietario"] else "persona di casa")
+    return JSONResponse({"token": TOKEN, "utente": r["utente"], "admin": ADMIN_TOKEN if r["proprietario"] else ""}, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/accesso.js")

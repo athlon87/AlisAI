@@ -12,17 +12,15 @@
   if (window.top !== window && /nofit=1/.test(location.hash)) { const k = "alis_re_" + B; if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, "1"); window.top.location.reload(); } }
   if (window.top === window) { const chk = () => { if (document.visibilityState === "hidden") return; fetch("/api/build", { cache: "no-store" }).then(r => r.json()).then(d => { if (d && d.build && d.build !== B) location.reload(); }).catch(() => {}); }; document.addEventListener("visibilitychange", chk); setInterval(chk, 60000); }
 } catch (_) {} })();
-(function () { try { if (window.top === window && /Android|Mobile/i.test(navigator.userAgent) && !sessionStorage.getItem("alis_diag")) { sessionStorage.setItem("alis_diag", "1"); setTimeout(() => alert("DIAGNOSI v4\nlarghezza pagina: " + innerWidth + "\naltezza: " + innerHeight + "\nschermo: " + screen.width + " x " + screen.height + "\ndensita: " + devicePixelRatio + "\nMobile nel browser: " + /Mobile/i.test(navigator.userAgent) + "\nriquadro: " + (document.getElementById("alis-fit") ? "si" : "no")), 4000); } } catch (_) {} })();
 (function () {
   if (window.top !== window || !/Mobile/i.test(navigator.userAgent) || /nofit=1/.test(location.hash + location.search)) return;
-  const base = () => Math.min(600, Math.max(280, +(localStorage.getItem("alis_tw") || 360))), tw = () => (innerHeight >= innerWidth ? base() : base() * 2);
+  const tw = () => (innerHeight >= innerWidth ? 412 : 860);   // la misura vale per tutti i telefoni: prima c'erano i tasti A+ e A- sopra la chat
   if (window.innerWidth <= tw() * 1.25) return;
 
   const src = location.pathname + location.search + (location.hash ? location.hash + "&nofit=1" : "#nofit=1");
   const lay = () => { const f = document.getElementById("alis-fit"); if (!f) return; const w = tw(), s = window.innerWidth / w; f.style.width = w + "px"; f.style.height = Math.ceil(window.innerHeight / s) + "px"; f.style.transform = "scale(" + s + ")"; };
   /* il resto della pagina originale finisce dentro <plaintext> (testo nascosto, mai eseguito): resta solo il riquadro */
-  document.write('<meta name="viewport" content="width=device-width, initial-scale=1"><style>html,body{margin:0;background:#03070d;overflow:hidden}plaintext{display:none}</style><div id="alis-zoom" style="position:fixed;right:6px;bottom:96px;z-index:9;display:flex;flex-direction:column;gap:8px"><button data-z="-20" style="width:48px;height:48px;border-radius:24px;border:2px solid #4fd8ff;background:rgba(3,13,22,.85);color:#4fd8ff;font:bold 22px sans-serif">A+</button><button data-z="20" style="width:48px;height:48px;border-radius:24px;border:2px solid #4fd8ff;background:rgba(3,13,22,.85);color:#4fd8ff;font:bold 16px sans-serif">A-</button></div><iframe id="alis-fit" allow="microphone *; camera *; autoplay *; clipboard-write *; fullscreen *" style="border:0;position:fixed;left:0;top:0;transform-origin:0 0" src="' + src.replace(/"/g, "&quot;") + '"></iframe><plaintext>');
-  document.getElementById("alis-zoom").onclick = e => { const z = +(e.target.dataset && e.target.dataset.z); if (!z) return; localStorage.setItem("alis_tw", String(Math.min(600, Math.max(280, base() + z)))); lay(); };   /* A+ / A-: la pagina si restringe o si allarga, resta salvato */
+  document.write('<meta name="viewport" content="width=device-width, initial-scale=1"><style>html,body{margin:0;background:#03070d;overflow:hidden}plaintext{display:none}</style><iframe id="alis-fit" allow="microphone *; camera *; autoplay *; clipboard-write *; fullscreen *" style="border:0;position:fixed;left:0;top:0;transform-origin:0 0" src="' + src.replace(/"/g, "&quot;") + '"></iframe><plaintext>');
   lay(); addEventListener("resize", lay); addEventListener("orientationchange", () => setTimeout(lay, 300));
 })();
 </script>
@@ -203,6 +201,7 @@
   #boot.done { opacity: 0; pointer-events: none; }
 
 /*#parte stile_telefono.css*/
+/*#parte stile_mobile.css*/
 </style>
 </head>
 <body data-state="offline">
@@ -366,7 +365,7 @@
 <div id="confirm" class="overlay"><div class="box"><h3>⚠ CONFERMA RICHIESTA</h3><p id="confirm-text"></p>
   <div class="btns"><button class="btn no" id="c-no">Annulla</button><button class="btn ok" id="c-yes">Conferma</button></div></div></div>
 <div id="login" class="overlay"><div class="box"><h3>IDENTIFICAZIONE</h3><p>Inserisci il token di Alisa (lo trovi in <code>dati/token.txt</code> sul server).</p>
-  <input id="tok" type="password" autocomplete="current-password"><div class="btns"><button class="btn ok" id="tok-ok">Accedi</button></div></div></div>
+  <input id="tok" type="password" autocomplete="current-password"><div class="btns"><button class="btn" id="tok-qr" onclick="location.href = collegaDove()">Entra con il codice</button><button class="btn ok" id="tok-ok">Accedi</button></div></div></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -384,6 +383,7 @@ if (qs.get("token")) store.set("token", qs.get("token"));
 if (qs.get("utente")) store.set("utente", qs.get("utente"));
 const APRI_IMP = !!qs.get("imp");
 if (qs.get("admin")) store.set("admin", qs.get("admin"));   // token riservato del terminale (solo file di avvio del proprietario)
+if (qs.get("app")) store.set("app", "1");   // aperta dall'app Android: «Inquadra il codice» torna al suo lettore
 if (qs.get("token") || qs.get("utente") || qs.get("imp")) history.replaceState(null, "", location.pathname);
 const utente = store.get("utente") || "";
 if (utente) { document.title = `AlisAI · ${utente}`; $("who").textContent = utente; }
@@ -743,6 +743,7 @@ addEventListener("paste", e => { const fs = [...(e.clipboardData?.files || [])];
 /*#parte rebrain.js*/
 /*#parte layout.js*/
 /*#parte barra.js*/
+/*#parte telefono.js*/
 /* ---------------- modalità mini ---------------- */
 let modo = "classico", snapUntil = 0, snapT = 0, fissa = store.get("fissa") === "1";
 const MINI = [350, 560], CLASSICO = [1180, 800];
@@ -756,7 +757,7 @@ function setModo(m, snap = true) {   // snap = true: porta la finestra alla misu
 }
 addEventListener("resize", () => {   // rimpicciolita -> mini; in mini, se viene allargata torna sempre alla misura standard
   clearTimeout(snapT); snapT = setTimeout(() => {
-    if (Date.now() < snapUntil) return;
+    if (Date.now() < snapUntil || /Mobile/i.test(navigator.userAgent)) return;   // sul telefono girare lo schermo o aprire la tastiera non è rimpicciolire la finestra: lì la mini si apre solo dal tasto
     if (modo !== "mini" && (innerWidth < 520 || innerHeight < 400)) setModo("mini");              // finestra molto piccola: versione mini
     else if (modo === "mini" && innerWidth >= 700 && innerHeight >= 500) setModo("classico", false);   // la allarghi: torna classica, senza forzare la misura
   }, 600);
@@ -788,6 +789,7 @@ connect();
 <script src="/widget.js?v=__BUILD__"></script>
 <script src="/componenti.js?v=__BUILD__"></script>
 <script src="/accesso.js?v=__BUILD__"></script>
+<script src="/collega.js?v=__BUILD__"></script>
 <script src="/suite.js?v=__BUILD__"></script>
 <script src="/scrivania_strumenti.js?v=__BUILD__"></script>
 <script src="/scrivania.js?v=__BUILD__"></script>
@@ -803,8 +805,8 @@ connect();
 <script>
 /* telefono: tastiera aperta = classe kb-open e altezza reale (--vvh); il campo che prende il fuoco scorre al centro */
 (function () { /* telefono: se la WebView rimpicciolisce la pagina (layout molto più largo dello schermo), riporta il viewport alla larghezza vera */
-  /* telefono (UA "Mobile"): in verticale il layout è largo 412 px e il telefono lo ingrandisce a tutto schermo, senza pizzicare; in orizzontale 860 px. Così non dipende da come la WebView dichiara schermo e densità. */
-  const fix = () => { const m = document.querySelector('meta[name=viewport]'); if (!m || !/Mobile/i.test(navigator.userAgent)) return; const w = innerHeight >= innerWidth ? 412 : 860; m.content = "width=" + w + ", initial-scale=1, minimum-scale=1, viewport-fit=cover"; };
+  /* telefono (UA "Mobile"): in verticale il layout è largo 412 px e il telefono lo adatta allo schermo, senza pizzicare; in orizzontale usa la larghezza vera. Così non dipende da come la WebView dichiara schermo e densità. */
+  const fix = () => { const m = document.querySelector('meta[name=viewport]'); if (!m || !/Mobile/i.test(navigator.userAgent)) return; const sw = screen.width, w = innerHeight >= innerWidth ? 412 : sw, k = (sw / w).toFixed(4); m.content = "width=" + w + ", initial-scale=" + k + ", minimum-scale=" + k + ", viewport-fit=cover, interactive-widget=resizes-content"; };   // girato: la larghezza vera, altrimenti il lato destro resta fuori
   fix(); addEventListener("load", fix); addEventListener("orientationchange", () => setTimeout(fix, 300)); if (screen.orientation) screen.orientation.addEventListener("change", () => setTimeout(fix, 300));
 })();
 (function () { const vv = window.visualViewport; if (!vv) return; const b = document.body;

@@ -64,6 +64,7 @@ function impSpeciale(c) {
   if (IMP.sez === "Diagnostica") return impDiagnostica(c);
   if (IMP.sez === "Diario") return impDiarioPag(c);   // alisai/web/diario.js
   if (IMP.sez === "Segnalazioni") return impSegnalaPag(c);
+  if (IMP.sez === "Collega un telefono") return impCollegaPag(c);   // alisai/web/collega.js
   if (IMP.sez === "Accesso da fuori") return impAccessoPag(c);   // alisai/web/accesso.js
   if (IMP.sez === "Computer di casa") return impRisorsePag(c);   // alisai/web/risorse.js
   if (IMP.sez === "MCP") return impMcpPag(c);   // alisai/web/mcp.js

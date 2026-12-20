@@ -1818,25 +1818,16 @@ class Core:
                 log.debug("notifica telefono non inviata: %s", e)
 
     def _nas_loop(self):
-        """Rifà ogni tanto l'elenco di foto, documenti e video del NAS (solo nomi e date)."""
-        while not self.stop.wait(60):
-            try:
-                REGISTRY.context["nas"].aggiorna(self.stop)
-            except Exception:  # noqa: BLE001
-                log.exception("indice NAS")
-            if self.stop.wait(float(self.cfg.get_path("nas.aggiorna_ogni_ore", 12)) * 3600):
-                break
+        """Rifà ogni tanto l'elenco di foto, documenti e video del NAS (solo nomi e date), senza svegliare i dischi apposta."""
+        from alisai import riposo_dischi
+        riposo_dischi.ciclo(REGISTRY.context["nas"].aggiorna, self.stop, DATA / "nas.fatto",
+                            lambda: self.cfg.get_path("nas.aggiorna_ogni_ore", 12), "indice NAS", 60)
 
     def _archivio_loop(self):
-        """Rilegge le cartelle all'avvio e poi periodicamente (solo file nuovi o modificati)."""
-        ore = float(self.cfg.get_path("archivio.aggiorna_ogni_ore", 6))
-        while not self.stop.wait(20):
-            try:
-                REGISTRY.context["archivio"].aggiorna(self.stop)
-            except Exception:  # noqa: BLE001
-                log.exception("archivio")
-            if self.stop.wait(ore * 3600):
-                break
+        """Rilegge le cartelle dei documenti quando è ora (solo file nuovi o modificati), senza svegliare i dischi apposta."""
+        from alisai import riposo_dischi
+        riposo_dischi.ciclo(REGISTRY.context["archivio"].aggiorna, self.stop, DATA / "archivio.fatto",
+                            lambda: self.cfg.get_path("archivio.aggiorna_ogni_ore", 6), "archivio", 20)
 
     def _reminder_loop(self):
         while not self.stop.is_set():

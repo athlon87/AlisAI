@@ -99,6 +99,15 @@ In short, for the Windows PC: download a release from the table below, prepare t
 
 > Ready-made packages ("download and run") are not attached to the releases yet: for now you start from the code, with the two commands explained in the guide.
 
+## Android app (beta)
+The app opens **your own** AlisAI on your phone: it does nothing by itself. In three steps:
+
+1. Install [Tailscale](https://tailscale.com) (free for personal use) on the AlisAI computer and on the phone, and enable the `https://` address.
+2. Download **[AlisAI.apk](../../releases/download/android-2.1/AlisAI.apk)** on the phone and install it. It does not come from the Play Store, so Android may show a warning.
+3. On the PC open AlisAI → **Impostazioni → Collega un telefono**, then in the app tap **Inquadra il codice**. No keys to copy.
+
+You need AlisAI from the `main` branch: 2.0b does not have «Collega un telefono» yet. Full guide (in Italian): **[android/ISTRUZIONI.md](android/ISTRUZIONI.md)** · what's new and SHA-256: [app page](../../releases/tag/android-2.1).
+
 ## Releases
 
 | Release | Date | In one line | Download |
