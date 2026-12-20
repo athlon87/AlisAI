@@ -203,11 +203,12 @@ CANALI_NO = ("discord", "chiamata_ia")   # la stanza Discord ha la sua coda (e c
 PEZZO_CAR, PEZZO_MIN = 3200, 120
 
 
-def _pezzi(righe: list[dict], nome: str) -> list[str]:
-    """Una conversazione diventa uno o più pezzi di testo «NOME: … / AlisAI: …». Le frasi con dati riservati restano fuori."""
+def _pezzi(righe: list[dict], nome: str) -> tuple[list[str], int]:
+    """Una conversazione diventa uno o più pezzi di testo «NOME: … / AlisAI: …». Le frasi con dati riservati restano fuori.
+    Il secondo valore è la riga da cui comincia ciò che in fondo è rimasto troppo corto (0 = niente): aspetta il seguito, non si butta."""
     from alisai import privacy
     from alisai.conversazioni import RX_FIRMA
-    pezzi, att, sue = [], [], 0
+    pezzi, att, sue, primo = [], [], 0, 0
 
     def chiudi():
         nonlocal att, sue
@@ -216,19 +217,23 @@ def _pezzi(righe: list[dict], nome: str) -> list[str]:
         att, sue = [], 0
 
     for r in righe:
-        t = re.sub(r"\s+", " ", RX_FIRMA.sub("", r["testo"] or "")).strip()
+        t, quanti = re.sub(r"\s+", " ", RX_FIRMA.sub("", r["testo"] or "")).strip(), 0
         if r["ruolo"] == "utente":
             if not t or t.startswith("/") or SENSIBILE.search(t) or [x for x in privacy.rischio(t) if x != "nome e cognome"]:
                 continue
             riga = f"{nome}: {t[:400]}"
-            sue += len(t[:400])
+            quanti = len(t[:400])
         else:
             riga = f"AlisAI: {t[:200]}"
         if att and sum(len(x) for x in att) + len(riga) > PEZZO_CAR:
             chiudi()
+        if not att:
+            primo = r["id"]
         att.append(riga)
+        sue += quanti   # dopo la chiusura: la frase conta nel pezzo in cui finisce
+    resta = primo if 0 < sue < PEZZO_MIN else 0
     chiudi()
-    return pezzi
+    return pezzi, resta
 
 
 def studia_conversazioni(core, scadenza: float = 0, righe_max: int = 1500) -> dict:   # misura 8/12: ~80 righe al giorno fuori da Discord, 36 a pezzo
@@ -242,9 +247,11 @@ def studia_conversazioni(core, scadenza: float = 0, righe_max: int = 1500) -> di
     mem = core.memory
     segno = DATA / "sonno_conversazioni.json"
     try:
-        ultimo = int(json.loads(segno.read_text(encoding="utf-8")).get("ultimo_id", -1))
-    except (OSError, ValueError, AttributeError):
-        ultimo = -1
+        letto = json.loads(segno.read_text(encoding="utf-8"))
+        ultimo = int(letto.get("ultimo_id", -1))
+        attese = {int(k): int(v) for k, v in (letto.get("attese") or {}).items()}   # conversazione -> riga da cui riprendere: era troppo corta
+    except (OSError, ValueError, AttributeError, TypeError):
+        ultimo, attese = -1, {}
     if ultimo < 0:   # prima volta: solo l'ultima settimana, non tutta la storia
         ultimo = (mem._q("SELECT MAX(id) m FROM cronologia WHERE quando < ?", (time.time() - 7 * 86400,))[0]["m"]) or 0
     proprietario = (core.cfg.get("nome_utente", "") or getattr(mem, "proprietario", "") or "").strip()
@@ -261,9 +268,16 @@ def studia_conversazioni(core, scadenza: float = 0, righe_max: int = 1500) -> di
             continue
         gruppi.setdefault(r["cid"], []).append(dict(r))
     finito = True
-    for righe in gruppi.values():
+    for cid, righe in gruppi.items():
         chi = noti[(righe[0]["persona"] or "").strip().lower()]
-        pezzi = _pezzi(righe, chi)
+        if cid in attese:   # la conversazione è andata avanti: si riprende anche il pezzetto lasciato in attesa
+            prima_righe = mem._q("SELECT id, ruolo, testo, canale FROM cronologia WHERE conversazione_id=? AND id>=? AND id<=? AND ruolo IN ('utente','alisai') "
+                                 "AND COALESCE(canale,'') NOT IN ('discord','chiamata_ia') ORDER BY id DESC LIMIT 200", (cid, attese[cid], ultimo))
+            righe = [dict(r) for r in reversed(prima_righe)] + righe
+        pezzi, resta = _pezzi(righe, chi)
+        attese.pop(cid, None)
+        if resta:
+            attese[cid] = resta
         if not pezzi:
             continue
         esito["conversazioni"] += 1
@@ -292,7 +306,7 @@ def studia_conversazioni(core, scadenza: float = 0, righe_max: int = 1500) -> di
             break
     if finito:   # tempo scaduto a metà: domani si riparte dallo stesso punto (i doppioni li ferma add_fact)
         try:
-            segno.write_text(json.dumps({"ultimo_id": rows[-1]["id"], "t": time.time()}), encoding="utf-8")
+            segno.write_text(json.dumps({"ultimo_id": rows[-1]["id"], "t": time.time(), "attese": dict(list(attese.items())[-50:])}), encoding="utf-8")
         except OSError:
             log.debug("sonno: segno non scritto", exc_info=True)
     log.info("sonno: rilette %d conversazioni (%d pezzi), imparate %d cose, %d scartate%s", esito["conversazioni"], esito["pezzi"], len(esito["imparate"]), esito["scartate"],

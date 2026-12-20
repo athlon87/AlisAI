@@ -28,6 +28,22 @@
 
 Taken on an empty test instance: no home connected, no personal data.
 
+### New in 2.0b: desktop mode
+
+Programs, texts and notes in windows, with Alisa always at hand. (The tasks, texts and sticky notes in the pictures are made up.)
+
+![Desktop mode: Tasks and Texts windows, sticky notes, clock and calendar](docs/immagini/pc-desktop.png)
+
+| One button brings the sticky notes in front of the windows | Calendar and calculator |
+|---|---|
+| ![Sticky notes in front of the windows](docs/immagini/pc-desktop-postit.png) | ![The calendar with task deadlines, and the calculator](docs/immagini/pc-desktop-calendario.png) |
+
+On the phone the same desktop becomes a single column, with the sticky notes right below the clock. (Taken at phone size, not on a real device.)
+
+<img src="docs/immagini/telefono-desktop.png" alt="Desktop mode at phone size: clock, sticky notes and programs" width="300">
+
+### The other screens
+
 **Alisa's brain.** Memories, character, tools and home as a graph you can explore.
 
 ![The "Cervello" (brain) layout: a graph of what Alisa knows and can do](docs/immagini/pc-cervello.png)

@@ -79,6 +79,56 @@ def test_tempo_scaduto_riparte_dallo_stesso_punto(tmp_path, monkeypatch):
     assert mente.studia_conversazioni(_Core(mem))["pezzi"] == 1
 
 
+def _aggiungi(mem, cid, frasi, canale="web"):
+    for ruolo, testo in frasi:
+        mem._q("INSERT INTO cronologia(ruolo, testo, quando, canale, conversazione_id) VALUES(?,?,?,?,?)", (ruolo, testo, time.time(), canale, cid), True)
+
+
+CORTA = [("utente", "Da gennaio lavoro in proprio, faccio il falegname"), ("alisai", "Complimenti, in bocca al lupo!")]
+SEGUITO = [("utente", "Il laboratorio è quello di mio nonno, lo sto sistemando un pezzo alla volta nei fine settimana"), ("alisai", "Che bello.")]
+
+
+def test_conversazione_corta_aspetta_la_notte_dopo(tmp_path, monkeypatch):
+    mem, visti = _prepara(tmp_path, monkeypatch, [])
+    cid = _conv(mem, "Mario", "web", CORTA)
+    assert mente.studia_conversazioni(_Core(mem))["pezzi"] == 0
+    assert mente.studia_conversazioni(_Core(mem))["pezzi"] == 0   # nessuna novità: non si accende il modello e non si perde il segno
+    _conv(mem, "Anna", "web", LUNGA)                               # intanto un'altra persona parla: la corta di Mario resta in attesa
+    assert mente.studia_conversazioni(_Core(mem))["pezzi"] == 1
+    _aggiungi(mem, cid, SEGUITO)
+    assert mente.studia_conversazioni(_Core(mem))["pezzi"] == 1
+    assert "falegname" in visti[-1] and "mio nonno" in visti[-1] and visti[-1].index("falegname") < visti[-1].index("mio nonno")
+    _aggiungi(mem, cid, LUNGA)
+    mente.studia_conversazioni(_Core(mem))
+    assert "falegname" not in visti[-1]                            # una volta letta non si rilegge
+
+
+def test_anche_la_coda_corta_di_una_lunga_aspetta(tmp_path, monkeypatch):
+    mem, visti = _prepara(tmp_path, monkeypatch, [])
+    monkeypatch.setattr(mente, "PEZZO_CAR", 300)
+    cid = _conv(mem, "Mario", "web", LUNGA + CORTA)
+    assert mente.studia_conversazioni(_Core(mem))["pezzi"] == 1 and "falegname" not in visti[0]
+    _aggiungi(mem, cid, SEGUITO)
+    assert mente.studia_conversazioni(_Core(mem))["pezzi"] == 1
+    assert "falegname" in visti[1] and "noci" not in visti[1]
+
+
+def test_attesa_resta_se_il_tempo_scade(tmp_path, monkeypatch):
+    mem, visti = _prepara(tmp_path, monkeypatch, [])
+    cid = _conv(mem, "Mario", "web", CORTA)
+    mente.studia_conversazioni(_Core(mem))
+    _aggiungi(mem, cid, SEGUITO)
+    assert mente.studia_conversazioni(_Core(mem), scadenza=time.time() - 1)["pezzi"] == 0
+    assert mente.studia_conversazioni(_Core(mem))["pezzi"] == 1 and "falegname" in visti[0]
+
+
+def test_segno_vecchio_senza_attese(tmp_path, monkeypatch):
+    mem, visti = _prepara(tmp_path, monkeypatch, [])
+    (tmp_path / "sonno_conversazioni.json").write_text('{"ultimo_id": 0, "t": 1}', encoding="utf-8")   # il file scritto dalle versioni prima
+    _conv(mem, "Mario", "web", LUNGA)
+    assert mente.studia_conversazioni(_Core(mem))["pezzi"] == 1
+
+
 def _lezione(tmp_path, monkeypatch, risposta_modello):
     from alisai import lezioni
     monkeypatch.setattr(lezioni, "FILE", tmp_path / "lezioni.json")

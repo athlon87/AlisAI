@@ -13,7 +13,7 @@ La versione in cui AlisAI diventa anche **un posto dove lavorare**: una modalit�
 ### Modalità desktop
 - **AlisAI come un computer.** Programmi, file e appunti in finestre, dal tasto «Desktop» in alto. Le finestre si agganciano ai lati e tra loro, si staccano per un altro schermo e si dividono su più desktop. La prima volta si apre una guida, che resta tra i programmi.
 - **Icone, cartelle e barra.** Le icone si spostano liberamente; una sopra l'altra fa una cartella. La barra va sui quattro lati, cambia forma, grandezza e opacità e può scomparire da sola.
-- **Post-it, widget e strumenti.** Foglietti adesivi veri, 14 widget, attività, testi, calendario, calcolatrice, concentrazione, frasi pronte. I dati stanno sul server.
+- **Post-it, widget e strumenti.** Foglietti adesivi veri, 14 widget, attività, testi, calendario, calcolatrice, concentrazione, frasi pronte. I dati stanno sul server. Un tasto nella barra porta tutti i post-it davanti alle finestre o li rimette dietro; sul telefono stanno in fila sotto l'ora.
 - **Archiviazione.** Dischi, spazio, cartelle, processore, memoria, schede video, rete, programmi e avvisi del server, in stile NAS. Solo lettura: non sveglia i dischi.
 - **File manager nuovo.** Copia, sposta, rinomina, carica (anche trascinando dal computer), cestino con «Annulla», preferiti, ricerca ovunque, recenti, più grandi, anteprima di testi e PDF. Modifica solo il proprietario; non sovrascrive mai un file e ciò che si toglie passa dal cestino.
 - **Tutto collegato.** La ricerca del desktop trova anche i file; un file si dà ad Alisa, si mette sul desktop, in un post-it o tra le attività, e si apre in una finestra.
@@ -46,6 +46,7 @@ La versione in cui AlisAI diventa anche **un posto dove lavorare**: una modalit�
 - **Finisce quello che comincia.** Il piano della notte resta scritto: se viene interrotta o riavviata riprende dal punto in cui era. Un lavoro che non riesce viene riprovato poche volte; quello che non finisce entro la mattina lo fa la notte dopo, anche se non è la notte dei lavori pesanti.
 - **Niente sprechi.** I lavori pesanti restano nella notte stabilita e solo se è cambiato qualcosa; un lavoro spento o che non serve viene saltato subito. Non comincia un lavoro se non c'è il tempo per finirlo, e il tempo lo stima da quanto è durato le ultime volte.
 - **Impara dal giro.** Se la Palestra trova prove che prima passavano e ora no, la notte dopo ricontrolla proprio quelle, una volta sola. Una Palestra fatta a metà non conta come fatta. Il rapporto del mattino dice cosa ha finito, cosa ha rimandato e perché.
+- **Le conversazioni corte non vanno più perse.** Prima, se in una conversazione c'era troppo poco da capire, di notte veniva segnata come letta; ora aspetta il seguito e viene riletta tutta insieme.
 - Le impostazioni delle ore separate di Wiki e Rebrain non ci sono più: resta un'ora sola.
 - Provato con le prove automatiche e nella partenza del giro; un giro intero vero sul server è ancora da osservare.
 

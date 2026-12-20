@@ -24,6 +24,22 @@
 
 Scattate su un'istanza di prova vuota: nessuna casa collegata, nessun dato personale.
 
+### Novità della 2.0b: la Modalità desktop
+
+Programmi, testi e appunti in finestre, con Alisa sempre a portata. (Attività, testi e post-it nelle immagini sono inventati.)
+
+![La Modalità desktop: finestre Attività e Testi, post-it, orologio e calendario](docs/immagini/pc-desktop.png)
+
+| Un tasto porta i post-it davanti alle finestre | Calendario e calcolatrice |
+|---|---|
+| ![I post-it in primo piano sopra le finestre](docs/immagini/pc-desktop-postit.png) | ![Il calendario con le scadenze delle attività e la calcolatrice](docs/immagini/pc-desktop-calendario.png) |
+
+Sul telefono la stessa scrivania sta in una colonna, con i post-it subito sotto l'ora. (Scattata a misura di telefono, non su un telefono vero.)
+
+<img src="docs/immagini/telefono-desktop.png" alt="La Modalità desktop a misura di telefono: ora, post-it e programmi" width="300">
+
+### Le altre schermate
+
 **Il cervello di Alisa.** Ricordi, carattere, strumenti e casa in un grafo che si può esplorare.
 
 ![Il layout «Cervello»: il grafo di ciò che Alisa sa e sa fare](docs/immagini/pc-cervello.png)
@@ -93,7 +109,7 @@ Il ramo `main` può contenere lavoro in corso dopo l'ultima versione: per un uso
 L'elenco completo è in **[NOVITA.md](NOVITA.md)**. Qui il riassunto.
 
 **2.0b: un posto dove lavorare**
-- **Modalità desktop.** Programmi, file e appunti in finestre, come in un computer, con archiviazione del server in sola lettura, servizi e Negozio.
+- **Modalità desktop.** Programmi, file e appunti in finestre, come in un computer, con archiviazione del server in sola lettura, servizi e Negozio. [Guarda le immagini](#novità-della-20b-la-modalità-desktop).
 - **Parla con chi suona al citofono.** Se nessuno risponde, accoglie corrieri e visitatori, prende i messaggi e avvisa i telefoni di casa. Da sola non apre mai e non dice se la casa è vuota.
 - **Vede dalla videocamera.** In conversazione può guardare il fotogramma del momento, tenuto solo in memoria.
 - **Risponde subito.** Il testo compare mentre lo scrive e la prima frase della voce è pronta in anticipo.

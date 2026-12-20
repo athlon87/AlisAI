@@ -1,5 +1,5 @@
 ﻿# Istanza di PROVA isolata di AlisAI (versione per un solo PC): copia il codice in una cartella vuota, la avvia su una porta di prova e stampa l'indirizzo.
-# Non tocca dati/, .env, il server di casa né Ollama di sistema. Serve per provare l'interfaccia in un browser o con strumenti automatici.
+# Non tocca dati/, .env né il server di casa. Per le risposte usa l'Ollama di questo PC (127.0.0.1:11434), che libera la scheda dopo 3 minuti. Serve per provare l'interfaccia in un browser o con strumenti automatici.
 #   powershell -File server\prova_isolata.ps1                 (avvia: stampa l'indirizzo)
 #   powershell -File server\prova_isolata.ps1 -Azione Ferma   (ferma e cancella la cartella di prova)
 #   Parametri: -Porta 8791  -Cartella "$env:USERPROFILE\_prova_alisai"  -Chiave testtoken123 (chiave SOLO di prova)
