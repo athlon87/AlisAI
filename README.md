@@ -1,5 +1,7 @@
 # AlisAI
 
+### Your private assistant
+
 🇬🇧 **English** · [Italiano](README.it.md)
 
 ![Alisa's brain in 3D: memories, character, tools and home as a graph you can orbit and fly into](docs/immagini/pc-cervello-3d.png)

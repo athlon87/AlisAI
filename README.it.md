@@ -1,5 +1,7 @@
 # AlisAI
 
+### La tua assistente privata
+
 🇮🇹 **Italiano** · [English](README.md)
 
 ![Il cervello di Alisa in 3D: ricordi, carattere, strumenti e casa in un grafo in cui si può girare e volare](docs/immagini/pc-cervello-3d.png)
