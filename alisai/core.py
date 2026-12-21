@@ -353,7 +353,9 @@ class Core:
             return "Discord non è collegato in questo momento."
         chi = bot.admin.da_client(getattr(self.tl, "client", None))
         if chi is None:
-            return "Solo il proprietario e le persone autorizzate possono chiedermi di entrare in una stanza."
+            nome = (getattr(getattr(self.tl, "client", None), "user", "") or "").strip()
+            return ((f"Questo dispositivo è collegato come «{nome}», che non è tra le persone autorizzate" if nome else "Questo dispositivo è collegato senza un nome")
+                    + ", quindi non posso entrare. Se è tuo, ricollegalo dal PC: Impostazioni, Collega un telefono, «È il mio telefono».")
         return bot.admin.prova("raggiungi me", chi[0], chi[1]) or "Non ho capito chi raggiungere."
 
     _RX_VELOCITA = re.compile(r"(?i)(?P<n>\d+(?:[.,]\d+)?)\s*(?:token|tok)\b[^?]*?\bcon\s+(?:una\s+|un\s+|la\s+|il\s+)?(?P<b>[^?]+?)\s*\?*\s*$")
@@ -1171,7 +1173,11 @@ class Core:
         t = msg.get("type")
         if t == "hello":
             c.kind, c.name = msg.get("kind", "web"), msg.get("name", "")
-            c.user = msg.get("utente") or (self.cfg.get("nome_utente", "") if c.kind == "pc" else "")
+            from alisai import collega
+            detto = str(msg.get("utente") or "").strip()
+            c.user = collega.nome_vero(self.cfg, detto) or (self.cfg.get("nome_utente", "") if c.kind == "pc" else "")
+            if c.kind == "web" and detto and c.user != detto:   # entrato col soprannome: la pagina prende il nome vero, così conversazioni, ricordi e permessi sono i suoi
+                c.send({"type": "sei", "nome": c.user})
             if not c.user and c.kind == "gpu":  # es. agente "PC Giada"
                 c.user = next((p for p in self.cfg.get("famiglia", []) or [] if p.lower() in c.name.lower()), "")
             self._avvisa_presenza()

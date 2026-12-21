@@ -5,9 +5,11 @@ async function toggleMic() {
   if (rec && rec.state === "recording") { rec.stop(); return; }
   if (!navigator.mediaDevices || !window.isSecureContext)
     return add("system", "Il microfono funziona solo in HTTPS (indirizzo di Tailscale) o aprendo Alisa dal suo file di avvio.");
+  const dalVivo = VIVO.aperto;   // fotocamera dal vivo (vivo.js)
   try {
     const cond = window.__chiamataStream && window.__chiamataStream.active ? window.__chiamataStream : null;   // audio-chiamata: ascolto l'audio condiviso
     const stream = cond ? new MediaStream(cond.getAudioTracks()) : await navigator.mediaDevices.getUserMedia({ audio: AUDIO.vincoli(!!window.__chiamataMic) });
+    if (dalVivo && !VIVO.aperto) { stream.getTracks().forEach(t => t.stop()); return; }   // chiusa mentre si accendeva il microfono
     const mime = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg"].find(m => MediaRecorder.isTypeSupported(m)) || "";
     const ac = new AudioContext(), an = ac.createAnalyser(), buf = new Uint8Array(256);
     const entrata = cond ? (ac.createMediaStreamSource(stream).connect(an), stream) : AUDIO.elabora(stream, ac, an);   // Impostazioni → Voce → Audio: guadagno, filtro anti-rumore
@@ -23,11 +25,13 @@ async function toggleMic() {
     rec.onstop = async () => {
       clearInterval(meter); clearInterval(ac.__gate); if (!cond) stream.getTracks().forEach(t => t.stop()); ac.close(); $("mic").classList.remove("rec");
       const blob = new Blob(chunks, { type: rec.mimeType });
-      if (!spoke || blob.size < 2000) { setState("idle", "non ho sentito nulla"); const inCh = typeof chiamataAttiva === "function" && chiamataAttiva(); if (convCont && (inCh || ++convVuoti < 3)) setTimeout(toggleMic, inCh ? 1200 : 300); else convVuoti = 0; return; }   // in chiamata continua ad ascoltare anche dopo pause lunghe: a chiudere e' solo l'utente
-      convVuoti = 0; ws.send(JSON.stringify({ type: "audio", data: await readB64(blob), mime: rec.mimeType, conv: !!convCont, ai: window.__chiamataAI || "" })); setState("thinking", "invio audio");
+      const butta = VIVO.butta; VIVO.butta = false;
+      if (butta) { if (document.body.dataset.state === "listening") setState("idle", ""); return; }
+      if (!spoke || blob.size < 2000) { setState("idle", "non ho sentito nulla"); if (VIVO.aperto) return void setTimeout(VIVO.ascolta, 300); const inCh = typeof chiamataAttiva === "function" && chiamataAttiva(); if (convCont && (inCh || ++convVuoti < 3)) setTimeout(toggleMic, inCh ? 1200 : 300); else convVuoti = 0; return; }   // in chiamata continua ad ascoltare anche dopo pause lunghe: a chiudere e' solo l'utente
+      convVuoti = 0; const vista = VIVO.foto(); ws.send(JSON.stringify({ type: "audio", ...(vista ? { immagine: vista } : {}), data: await readB64(blob), mime: blob.type, conv: !!convCont, ai: window.__chiamataAI || "" })); setState("thinking", "invio audio");
     };
     if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "scalda" }));   // l'orecchio del server si prepara mentre parli
-    rec.start(); stopVoice(); $("mic").classList.add("rec"); setState("listening", "parla pure"); if (!chiamataAttiva() && AUDIO.cfg.chime) chime([880, 1320], .09, .14);
+    rec.start(); stopVoice(); $("mic").classList.add("rec"); setState("listening", "parla pure"); if (!chiamataAttiva() && !dalVivo && AUDIO.cfg.chime) chime([880, 1320], .09, .14);
     if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
   } catch (err) {
     const perche = { NotAllowedError: "permesso negato dal browser o da Windows", NotFoundError: "nessun microfono trovato",

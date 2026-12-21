@@ -247,7 +247,7 @@ def ruoli_correnti(core) -> dict:
     out = {
         "veloce": {"modello": core.server_ollama.model, "unita": "tutte" if core.cpu_ollama.model == core.server_ollama.model else "server"},
         "ragionamento": {"modello": modello_attuale(core, "pc"), "unita": "pc"},
-        "visione": {"modello": str(g("cervello.visione_modello", "gemma3:4b")), "unita": u_vis},
+        "visione": {"modello": str(g("cervello.visione_modello", "")) or core.server_ollama.model, "unita": u_vis if g("cervello.visione_modello", "") else "server"},
         "mente": {"modello": str(g("modelli.ruoli.mente.modello", "")) or core.server_ollama.model, "unita": str(g("modelli.ruoli.mente.unita", "server"))},
         "rebrain": {"modello": str(g("modelli.ruoli.rebrain.modello", "")) or str(g("rebrain.modello", "")) or core.server_ollama.model,
                     "unita": str(g("modelli.ruoli.rebrain.unita", "server"))},

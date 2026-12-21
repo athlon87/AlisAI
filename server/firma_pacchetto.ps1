@@ -1,6 +1,6 @@
 # Ultimo passo della costruzione di un pacchetto: licenza, codice unico della copia (ID_COPIA.txt) e impronte dei file (MANIFEST.sha256).
-# Va chiamato DOPO ogni modifica ai file del pacchetto. Uso:  powershell -File server\firma_pacchetto.ps1 -Dest <cartella> [-Versione 2.0b]
-param([Parameter(Mandatory = $true)][string]$Dest, [string]$Versione = "2.0b")
+# Va chiamato DOPO ogni modifica ai file del pacchetto. Uso:  powershell -File server\firma_pacchetto.ps1 -Dest <cartella> [-Versione 2.0.1b]
+param([Parameter(Mandatory = $true)][string]$Dest, [string]$Versione = "2.0.1b")
 $ErrorActionPreference = "Stop"
 $src = Split-Path -Parent $PSScriptRoot
 $e = New-Object Text.UTF8Encoding($false)

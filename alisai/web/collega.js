@@ -27,6 +27,6 @@
       batti(); timer = setInterval(batti, 1000);
     };
     $("cl-mio").onclick = () => crea(true, store.get("utente") || "");
-    $("cl-altro").onclick = () => { const n = (prompt("Come si chiama?") || "").trim(); if (n) crea(false, n); };
+    $("cl-altro").onclick = () => { const n = (prompt("Come si chiama l'altra persona? Se il telefono è tuo, annulla e scegli «È il mio telefono».") || "").trim(); if (n) crea(false, n); };
   };
 })();

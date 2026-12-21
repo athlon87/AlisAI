@@ -17,6 +17,16 @@ _ATTESA: dict = {}
 _lock = threading.Lock()
 
 
+def nome_vero(cfg, nome) -> str:
+    """Un soprannome dichiarato (Impostazioni → Soprannomi, «Tommy=Tommaso») è la stessa persona: ritorna il nome vero, altrimenti il nome com'è."""
+    n = str(nome or "").strip()
+    for pezzo in re.split(r"[;,\n]", str(cfg.get_path("rebrain.alias", "") or "")):
+        a, _, b = (x.strip() for x in pezzo.partition("="))
+        if a and b and a.lower() == n.lower():
+            return b
+    return n
+
+
 def crea(utente: str, proprietario: bool) -> str:
     """Un codice nuovo; quello di prima non vale più."""
     with _lock:

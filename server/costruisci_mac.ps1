@@ -1,7 +1,7 @@
 ﻿# Costruisce il pacchetto portatile per macOS (Apple Silicon M1/M2/M3/M4 e Intel x86_64):
 #   powershell -ExecutionPolicy Bypass -File server\costruisci_mac.ps1
 # Produce C:\AlisAI\AlisAI-Mac-prova.zip (e opzionalmente sul Desktop).
-param([string]$Versione = "2.0b", [string]$Uscita = "")
+param([string]$Versione = "2.0.1b", [string]$Uscita = "")
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 $src = Split-Path -Parent $PSScriptRoot

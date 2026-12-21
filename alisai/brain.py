@@ -1092,32 +1092,51 @@ class Brain:
         log.warning("azione dichiarata ma non eseguita (%s): %s", ", ".join(mancano), risposta[:120])
         return risposta + f"\n\n⚠ Controllo: {mancano[0]} risulta eseguito davvero in questo scambio. Se non è arrivato, dimmelo e lo rifaccio."
 
+    def occhi(self) -> list[dict]:
+        """Chi può guardare una foto in casa, in ordine: il modello scelto apposta (cervello.visione_modello), poi quello che risponde di solito
+        se ha la visione (stesse opzioni con cui è caricato: niente ricarica), infine gemma3:4b. Ogni voce è pronta per /api/chat."""
+        b = self.cfg.get("cervello", {}) or {}
+        cpu, srv = (str(b.get(k) or d).rstrip("/") for k, d in (("ollama_cpu_url", "http://127.0.0.1:11435"), ("ollama_server_url", "http://127.0.0.1:11434")))
+        urls = [str(b["visione_url"]).rstrip("/")] if b.get("visione_url") else [cpu, srv]
+        semplice = lambda m: [{"url": u, "model": m, "keep_alive": "10m", "options": {"num_ctx": 4096}} for u in urls]  # noqa: E731
+        scelto, out = str(b.get("visione_modello") or ""), []
+        if scelto:
+            out += semplice(scelto)
+        for x in self.backends:
+            if (isinstance(x, OllamaHTTP) and x.url.rstrip("/") == srv and not getattr(x, "cpu", False) and x.model != scelto
+                    and self._ha_visione(srv, x.model)):
+                opz = {}
+                try:
+                    opz.update(x.opzioni_fisse() if callable(getattr(x, "opzioni_fisse", None)) else {})
+                except Exception:  # noqa: BLE001
+                    pass
+                out.append({"url": srv, "model": x.model, "keep_alive": self._ka(x), "think": False, "options": {**opz, "num_ctx": x.num_ctx}})
+                break
+        return out + (semplice("gemma3:4b") if scelto != "gemma3:4b" else [])
+
     def _vedi_locale(self, foto: list[dict], domanda: str, on_status) -> str:
-        """Descrive le foto con un modello con visione sul server (gemma3, qwen2.5-vl…): tutto resta in casa.
+        """Descrive le foto con un modello con visione in casa (vedi `occhi`).
         Ritorna il testo da anteporre alla richiesta, oppure '' se non c'è un modello adatto (allora si ricade su Claude, chiedendo)."""
-        import requests
-        b = self.cfg.get("cervello", {})
-        modello = b.get("visione_modello", "gemma3:4b")
-        urls = [b.get("visione_url")] if b.get("visione_url") else [b.get("ollama_cpu_url", "http://127.0.0.1:11435"),
-                                                                    b.get("ollama_server_url", "http://127.0.0.1:11434")]
-        pezzi = []
+        occhi, pezzi = self.occhi(), []
         for a in foto:
             richiesta = ("Descrivi in italiano ciò che vedi in questa immagine: soggetti, ambiente, azioni, colori. "
                          "Se c'è del testo scrivilo fedelmente. Sii concreto e non inventare." +
                          (f" L'utente chiede: {domanda}" if domanda and len(domanda) > 3 else ""))
             testo = ""
-            for url in [u for u in urls if u]:
+            for o in occhi:
                 try:
-                    on_status(f"guardo la foto in locale ({modello})")
-                    r = requests.post(f"{url}/api/chat", timeout=300, json={
-                        "model": modello, "stream": False, "keep_alive": "10m", "options": {"num_ctx": 4096, "temperature": 0.2},
+                    on_status(f"guardo la foto in locale ({o['model']})")
+                    t0 = time.time()
+                    r = requests.post(f"{o['url']}/api/chat", timeout=300, json={
+                        **{k: v for k, v in o.items() if k != "url"}, "stream": False, "options": {**o["options"], "temperature": 0.2, "num_predict": 700},
                         "messages": [{"role": "user", "content": richiesta, "images": [a["b64"]]}]})
                     if r.status_code == 200:
                         testo = (r.json().get("message", {}).get("content") or "").strip()
                     if testo:
+                        log.info("foto guardata da %s in %.1f s", o["model"], time.time() - t0)
                         break
                 except Exception:  # noqa: BLE001
-                    log.warning("visione locale su %s non riuscita", url, exc_info=True)
+                    log.warning("visione locale con %s non riuscita", o["model"], exc_info=True)
             if not testo:
                 return ""
             pezzi.append(f"[Foto allegata «{a['nome']}», guardata dal modello locale. Descrizione: {testo[:1800]}]\n")

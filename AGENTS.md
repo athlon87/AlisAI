@@ -1,4 +1,4 @@
-# Istruzioni Agente — AlisAI 2.0b
+# Istruzioni Agente — AlisAI 2.0.1b
 
 @[Novità tra le versioni](NOVITA.md)
 
@@ -23,7 +23,7 @@
 - Istanza di prova isolata: `powershell -File server\prova_isolata.ps1` (e `-Azione Ferma` per chiuderla)
 - Indice del monolite HTML: `powershell -File server\indice_html.ps1` → `docs\INDICE_index_html.md`
 - Python di sviluppo: `.venv\Scripts\python.exe` (3.12). Node.js serve solo per `node --check`.
-- **Solo su richiesta esplicita dell'utente:** `server\pubblica.ps1` (pubblica sul server di casa), `server\costruisci_avvio.ps1` (ricostruisce `Installa AlisAI 2.0b.exe`).
+- **Solo su richiesta esplicita dell'utente:** `server\pubblica.ps1` (pubblica sul server di casa), `server\costruisci_avvio.ps1` (ricostruisce `Installa AlisAI 2.0.1b.exe`).
 
 ## Dove stanno le cose
 - Regole sempre valide anche per Antigravity: `.agents/rules/alisai.md` · procedure ripetibili: `.agents/workflows/`.

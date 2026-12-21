@@ -100,6 +100,41 @@ class TestVisioneLive(unittest.TestCase):
         self.assertEqual(b._tl.visione_live["modello"], "gemma3:4b")
 
 
+class TestFotoAllegate(unittest.TestCase):
+    def _prova(self, scelto, installati, con_visione=("grande:12b",)):
+        from alisai import brain as br
+        x = br.OllamaHTTP("server", "http://srv:11434", "grande:12b", False, num_ctx=12288)
+        x.opzioni_fisse = lambda: {"num_batch": 256}
+        b = br.Brain.__new__(br.Brain)
+        b.cfg = mock.Mock()
+        b.cfg.get = lambda k, d=None: {"ollama_server_url": "http://srv:11434", "ollama_cpu_url": "http://cpu:11435", "visione_modello": scelto} if k == "cervello" else d
+        b._backends, b._tl, b._ka = [x], threading.local(), lambda x: "24h"
+        br.Brain._VISIONE_CAP.clear()
+        usati = []
+
+        def post(url, json=None, timeout=None):
+            if url.endswith("/api/show"):
+                return Risp({"capabilities": ["vision"] if json["model"] in con_visione else []})
+            if json["model"] not in installati:
+                return Risp({}, 404)
+            usati.append((url, json))
+            return Risp({"message": {"content": "Un gatto."}})
+        with mock.patch.object(br.requests, "post", side_effect=post):
+            return b._vedi_locale([{"nome": "f.jpg", "b64": B64}], "cosa vedi?", lambda s: None), usati
+
+    def test_guarda_il_modello_principale_senza_ricaricarlo(self):
+        testo, usati = self._prova("", {"grande:12b"})
+        self.assertIn("Un gatto.", testo)
+        self.assertEqual([(u, j["model"], j["keep_alive"], j["options"]["num_ctx"], j["options"]["num_batch"]) for u, j in usati],
+                         [("http://srv:11434/api/chat", "grande:12b", "24h", 12288, 256)])
+
+    def test_scelta_esplicita_e_ripieghi(self):
+        self.assertEqual(self._prova("occhi:4b", {"occhi:4b", "grande:12b"})[1][0][1]["model"], "occhi:4b")
+        self.assertEqual(self._prova("occhi:4b", {"grande:12b"})[1][0][1]["model"], "grande:12b")    # quello scelto non c'è più
+        self.assertEqual(self._prova("", {"gemma3:4b", "grande:12b"}, ())[1][0][1]["model"], "gemma3:4b")   # il principale non vede
+        self.assertEqual(self._prova("", set())[0], "")
+
+
 class TestRicordi(unittest.TestCase):
     def setUp(self):
         import os

@@ -1,4 +1,4 @@
-ALISAI 2.0b  (b = beta)
+ALISAI 2.0.1b  (b = beta)
 =======================
 Sviluppata da DannyDanno - (c) 2026
 Un'assistente personale che gira sul TUO computer: i tuoi dati non escono dal PC.

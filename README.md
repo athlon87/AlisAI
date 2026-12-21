@@ -70,6 +70,10 @@ On the phone the same desktop becomes a single column, with the sticky notes rig
 
 ![The AlisAI app on the phone: first start with the QR code, Alisa's screen, a conversation, the Altro menu](docs/immagini/telefono.png)
 
+**Talk to Alisa.** The bar with photo, call, microphone and send, and the voice call. The button in the middle turns the camera on.
+
+<img src="docs/immagini/telefono-parla.png" alt="Alisa's screen with the new bar, and the full-screen voice call" width="600">
+
 ## Where it comes from
 The idea for AlisAI was born while watching the "Jarvis-style" assistants built by others, in particular **Jarvis Local** by Mattia Esposito and the videos by **Zubair Trabzada** (AI Workshop channel). AlisAI is a kind of stepsister: same spark, different road.
 
@@ -103,16 +107,17 @@ In short, for the Windows PC: download a release from the table below, prepare t
 The app opens **your own** AlisAI on your phone: it does nothing by itself. In three steps:
 
 1. Install [Tailscale](https://tailscale.com) (free for personal use) on the AlisAI computer and on the phone, and enable the `https://` address.
-2. Download **[AlisAI.apk](../../releases/download/android-2.1/AlisAI.apk)** on the phone and install it. It does not come from the Play Store, so Android may show a warning.
+2. Download **[AlisAI.apk](../../releases/download/2.0.1b/AlisAI.apk)** on the phone and install it. It does not come from the Play Store, so Android may show a warning.
 3. On the PC open AlisAI → **Impostazioni → Collega un telefono**, then in the app tap **Inquadra il codice**. No keys to copy.
 
-You need AlisAI from the `main` branch: 2.0b does not have «Collega un telefono» yet. Full guide (in Italian): **[android/ISTRUZIONI.md](android/ISTRUZIONI.md)** · what's new and SHA-256: [app page](../../releases/tag/android-2.1).
+You need AlisAI 2.0.1b or later: 2.0b does not have «Collega un telefono». Full guide (in Italian): **[android/ISTRUZIONI.md](android/ISTRUZIONI.md)** · what's new and SHA-256: [release page](../../releases/tag/2.0.1b).
 
 ## Releases
 
 | Release | Date | In one line | Download |
 |---|---|---|---|
-| **2.0b** (latest) | 20 December 2026 | A place to work | [zip](../../archive/refs/tags/2.0b.zip) · [code](../../tree/2.0b) |
+| **2.0.1b** (latest) | 21 December 2026 | Talk to Alisa from your phone, with the Android app | [zip](../../archive/refs/tags/2.0.1b.zip) · [code](../../tree/2.0.1b) · [app](../../releases/download/2.0.1b/AlisAI.apk) |
+| 2.0b | 20 December 2026 | A place to work | [zip](../../archive/refs/tags/2.0b.zip) · [code](../../tree/2.0b) |
 | 1.9b | 13 December 2026 | Learns from her mistakes | [zip](../../archive/refs/tags/1.9b.zip) · [code](../../tree/1.9b) |
 | 1.8b | 6 December 2026 | Senses the home in real time | [zip](../../archive/refs/tags/1.8b.zip) · [code](../../tree/1.8b) |
 | 1.7b | 4 December 2026 | Voice becomes conversation | [zip](../../archive/refs/tags/1.7b.zip) · [code](../../tree/1.7b) |
@@ -122,6 +127,12 @@ The `main` branch may hold work in progress after the latest release: for a quie
 
 ### What changed, release by release
 The full list is in **[NOVITA.md](NOVITA.md)** (in Italian). Here is the summary.
+
+**2.0.1b: talk to Alisa from your phone**
+- **Android app (beta).** Connects by scanning a QR code, with no keys to copy.
+- **Talk to Alisa.** A full-screen call: you speak, she answers out loud and goes back to listening. The camera turns on only when you need it, to show her something live.
+- **Quick photos.** One button takes a photo and attaches it to your question; the main model looks at it, if it has vision.
+- **Desktop.** Stackable sticky notes, and icons you can move from the phone too.
 
 **2.0b: a place to work**
 - **Desktop mode.** Programs, files and notes in windows, like a computer, with read-only server storage, services and a Store.

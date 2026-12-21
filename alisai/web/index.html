@@ -202,6 +202,7 @@
 
 /*#parte stile_telefono.css*/
 /*#parte stile_mobile.css*/
+/*#parte stile_vivo.css*/
 </style>
 </head>
 <body data-state="offline">
@@ -390,7 +391,7 @@ if (utente) { document.title = `AlisAI · ${utente}`; $("who").textContent = ute
 
 /* ======================= sequenza di avvio ======================= */
 (function boot() {
-  const lines = ["ALISAI  v2.0b  —  avvio sistemi", "", "› collegamento al nucleo SERVER ........ ok",
+  const lines = ["ALISAI  v2.0.1b  —  avvio sistemi", "", "› collegamento al nucleo SERVER ........ ok",
     "› matrice neurale ..................... ok", "› sensori domestici .................... ok",
     "› secondo cervello .................... ok", "› riconoscimento identità ..... " + (utente || "ospite").toUpperCase(), "",
     "Bentornato" + (utente ? ", " + utente : "") + "."];
@@ -626,6 +627,7 @@ function connect() {
     const e = JSON.parse(ev.data);
     if (["message", "bozza", "alert", "reminder"].includes(e.type)) document.dispatchEvent(new CustomEvent("alisa-evento", { detail: e }));   // la piccola Alisa della scrivania
     switch (e.type) {
+      case "sei": if (e.nome && e.nome !== utente) { store.set("utente", e.nome); if (store.get("utente") === e.nome) location.reload(); } break;   // il server ha riconosciuto un soprannome: si riparte col nome vero
       case "info": if ("lab" in e) labSet(e.lab); if ("tutto_locale" in e) ttLocaleSet(e.tutto_locale); claudeStato(e.claude_ok !== false, e.claude_msg || ""); freeLista(e.free_servizi, e.free); if (e.cloud) { iaCloud = e.cloud; $("cloud-lbl").parentNode.title = "Quando usare l'IA esterna (" + e.cloud + "): OFF = mai, CHIEDI = ti chiede ogni volta, AUTO = decide da sola per le domande difficili"; document.documentElement.dataset.cloud = e.cloud; } { const st = !!e.standalone, mac = e.sistema === "darwin", et = st ? (mac ? "MAC" : "PC") : "SERVER"; $("l-srv").textContent = et; $("l-srv").title = st ? "AlisAI gira su questo computer" : "Connessione al server AlisAI (" + (e.srv_nome || "NAS") + ")"; $("l-pc").style.display = st ? "none" : ""; $("l-pc").classList.toggle("on", !!e.pc_online); $("l-pc").classList.toggle("off", !e.pc_online); const tb = document.querySelector('#sys-tabs button[data-t="t-srv"]'); if (tb) tb.textContent = et; if (e.srv_nome && $("srv-name")) $("srv-name").textContent = String(e.srv_nome).toUpperCase(); } renderPending(e.pending || []); claudeSw(e.claude);
         $("legion-btn").classList.toggle("on", !!e.legion); document.body.classList.toggle("ultra", !!e.legion); if (e.legion) ultraBoot(); break;
       case "impostazioni": if ("tutto_locale" in e) ttLocaleSet(e.tutto_locale); if ("free" in e) freeScelto(e.free); claudeSw(e.claude); if ("legion" in e) $("legion-btn").classList.toggle("on", !!e.legion); document.body.classList.toggle("ultra", !!e.legion); if (e.legion) ultraBoot(); break;
@@ -744,6 +746,7 @@ addEventListener("paste", e => { const fs = [...(e.clipboardData?.files || [])];
 /*#parte layout.js*/
 /*#parte barra.js*/
 /*#parte telefono.js*/
+/*#parte vivo.js*/
 /* ---------------- modalità mini ---------------- */
 let modo = "classico", snapUntil = 0, snapT = 0, fissa = store.get("fissa") === "1";
 const MINI = [350, 560], CLASSICO = [1180, 800];

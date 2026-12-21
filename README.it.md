@@ -66,6 +66,10 @@ Sul telefono la stessa scrivania sta in una colonna, con i post-it subito sotto 
 
 ![L'app AlisAI sul telefono: primo avvio con il QR, schermata di Alisa, conversazione, menu Altro](docs/immagini/telefono.png)
 
+**Parla con Alisa.** La barra con foto, chiamata, microfono e invio, e la chiamata a voce. La fotocamera si accende dal tasto in mezzo.
+
+<img src="docs/immagini/telefono-parla.png" alt="La schermata di Alisa con la barra nuova e la chiamata a voce a tutto schermo" width="600">
+
 ## Da dove nasce
 L'idea di AlisAI nasce guardando gli assistenti «alla Jarvis» fatti da altri, in particolare **Jarvis Local** di Mattia Esposito e i video di **Zubair Trabzada** (canale AI Workshop). AlisAI è una specie di sorellastra: stessa scintilla, strada diversa.
 
@@ -99,16 +103,17 @@ In breve, per il PC Windows: scarichi una versione dalla tabella qui sotto, prep
 L'app apre sul telefono **il tuo** AlisAI: da sola non fa niente. In tre passi:
 
 1. Metti [Tailscale](https://tailscale.com) (gratuito per uso personale) sul computer di AlisAI e sul telefono, e attiva l'indirizzo `https://`.
-2. Scarica **[AlisAI.apk](../../releases/download/android-2.1/AlisAI.apk)** sul telefono e installalo. Non viene dal Play Store, quindi Android può mostrare un avviso.
+2. Scarica **[AlisAI.apk](../../releases/download/2.0.1b/AlisAI.apk)** sul telefono e installalo. Non viene dal Play Store, quindi Android può mostrare un avviso.
 3. Sul PC apri AlisAI → **Impostazioni → Collega un telefono**, poi nell'app premi **Inquadra il codice**. Niente chiavi da copiare.
 
-Serve l'AlisAI del ramo `main`: la 2.0b non ha ancora «Collega un telefono». Guida completa: **[android/ISTRUZIONI.md](android/ISTRUZIONI.md)** · novità e codice SHA-256: [pagina dell'app](../../releases/tag/android-2.1).
+Serve AlisAI 2.0.1b o più recente: la 2.0b non ha «Collega un telefono». Guida completa: **[android/ISTRUZIONI.md](android/ISTRUZIONI.md)** · novità e codice SHA-256: [pagina della versione](../../releases/tag/2.0.1b).
 
 ## Versioni
 
 | Versione | Data | In una riga | Scarica |
 |---|---|---|---|
-| **2.0b** (ultima) | 20 dicembre 2026 | Un posto dove lavorare | [zip](../../archive/refs/tags/2.0b.zip) · [codice](../../tree/2.0b) |
+| **2.0.1b** (ultima) | 21 dicembre 2026 | Parla con Alisa dal telefono, con l'app Android | [zip](../../archive/refs/tags/2.0.1b.zip) · [codice](../../tree/2.0.1b) · [app](../../releases/download/2.0.1b/AlisAI.apk) |
+| 2.0b | 20 dicembre 2026 | Un posto dove lavorare | [zip](../../archive/refs/tags/2.0b.zip) · [codice](../../tree/2.0b) |
 | 1.9b | 13 dicembre 2026 | Impara dai propri errori | [zip](../../archive/refs/tags/1.9b.zip) · [codice](../../tree/1.9b) |
 | 1.8b | 6 dicembre 2026 | Sente la casa in tempo reale | [zip](../../archive/refs/tags/1.8b.zip) · [codice](../../tree/1.8b) |
 | 1.7b | 4 dicembre 2026 | La voce diventa conversazione | [zip](../../archive/refs/tags/1.7b.zip) · [codice](../../tree/1.7b) |
@@ -118,6 +123,12 @@ Il ramo `main` può contenere lavoro in corso dopo l'ultima versione: per un uso
 
 ### Cosa è cambiato, versione per versione
 L'elenco completo è in **[NOVITA.md](NOVITA.md)**. Qui il riassunto.
+
+**2.0.1b: parla con Alisa dal telefono**
+- **App Android (beta).** Si collega inquadrando un codice QR, senza chiavi da copiare.
+- **Parla con Alisa.** Una chiamata a tutto schermo: parli, lei risponde a voce e torna ad ascoltare. La fotocamera si accende solo se serve, per farle vedere qualcosa dal vivo.
+- **Foto al volo.** Un tasto scatta e allega la foto alla domanda; la guarda il modello principale, se ha la visione.
+- **Desktop.** Post-it impilabili e icone da spostare anche dal telefono.
 
 **2.0b: un posto dove lavorare**
 - **Modalità desktop.** Programmi, file e appunti in finestre, come in un computer, con archiviazione del server in sola lettura, servizi e Negozio. [Guarda le immagini](#novità-della-20b-la-modalità-desktop).

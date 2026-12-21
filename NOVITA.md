@@ -2,9 +2,19 @@
 
 Qui c'è cosa è cambiato a ogni versione, dalla più recente alla più vecchia, e in fondo le differenze tra una versione e la successiva.
 
-**Versioni:** [2.0b](#20b--20-dicembre-2026) · [1.9b](#19b--13-dicembre-2026) · [1.8b](#18b--6-dicembre-2026-aggiornata-con-i-lavori-fino-al-12-dicembre) · [1.7b](#17b--4-dicembre-2026-lavori-dal-4-novembre) · [1.6b](#16b--4-novembre-2026) · [1.5b](#15b--2-novembre-2026)
+**Versioni:** [2.0.1b](#201b--21-dicembre-2026) · [2.0b](#20b--20-dicembre-2026) · [1.9b](#19b--13-dicembre-2026) · [1.8b](#18b--6-dicembre-2026-aggiornata-con-i-lavori-fino-al-12-dicembre) · [1.7b](#17b--4-dicembre-2026-lavori-dal-4-novembre) · [1.6b](#16b--4-novembre-2026) · [1.5b](#15b--2-novembre-2026)
 
 **Differenze tra una versione e l'altra:** [1.9b → 2.0b](#differenze-19b--20b) · [1.8b → 1.9b](#differenze-18b--19b) · [1.7b → 1.8b](#differenze-17b--18b) · [1.6b → 1.7b](#differenze-16b--17b) · [1.5b → 1.6b](#differenze-15b--16b)
+
+## 2.0.1b — 21 dicembre 2026
+
+- **App Android 2.1 (beta), con codice QR.** Da Impostazioni → Collega un telefono si inquadra un codice e il telefono è collegato, senza chiavi da copiare. Vista nuova per il telefono: barra sottile, chat e cinque tasti in basso.
+- **Desktop.** Post-it impilabili, icone da spostare anche dal telefono, telefono girato. Gli elenchi dei dischi si rifanno senza svegliarli.
+- **Parla con Alisa.** Sul telefono il tasto con le onde apre una chiamata a tutto schermo: si parla, lei risponde a voce e torna ad ascoltare da sola. La fotocamera si accende da lì, solo se serve, e Alisa risponde su ciò che è inquadrato. Le immagini vanno solo al proprio server e non si salvano.
+- **La lente giusta.** Parte dalla fotocamera principale, si può passare alle altre lenti o al grandangolo e la scelta resta sul telefono.
+- **Foto al volo.** Un tasto nella barra scatta una foto e la allega alla domanda. Barra del telefono riordinata: graffetta accanto al testo; sotto foto, chiamata, microfono e invio.
+- **Le foto le guarda il modello principale**, se ha la visione, senza caricarne un altro. Prima cercava solo gemma3:4b, che spesso non era installato.
+- **I soprannomi sono la stessa persona.** Chi entra con un soprannome scritto nelle Impostazioni («Tommy=Tommaso») viene riconosciuto col nome vero, con le sue conversazioni e i suoi permessi. Un telefono collegato come «mio» usa sempre il nome del proprietario.
 
 ## 2.0b — 20 dicembre 2026
 

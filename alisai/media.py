@@ -35,7 +35,7 @@ WEB = Path(__file__).parent / "web"
 _lock = threading.Lock()
 
 MIRROR_RADIO = ["https://de1.api.radio-browser.info", "https://nl1.api.radio-browser.info", "https://at1.api.radio-browser.info"]
-UA = {"User-Agent": "AlisAI/2.0b (assistente personale)"}
+UA = {"User-Agent": "AlisAI/2.0.1b (assistente personale)"}
 MAX_VOCI = 2000
 
 FOTO = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic", ".tif", ".tiff"}
@@ -569,30 +569,28 @@ def _metadati(raw: bytes, nome: str, cart: str) -> str:
     return "\n".join(righe)
 
 
-def descrivi_foto(nas, cfg, s: str, id: str) -> dict:
+def descrivi_foto(nas, occhi: list, s: str, id: str) -> dict:
+    """`occhi`: chi può guardare in casa, in ordine (vedi Brain.occhi)."""
     jpg, nome, cart = _bytes_foto(nas, s, id)
     import base64
-    b = (cfg.get("cervello", {}) if hasattr(cfg, "get") else {}) or {}
-    modello = b.get("visione_modello", "gemma3:4b")
-    urls = [b.get("visione_url")] if b.get("visione_url") else [b.get("ollama_cpu_url", "http://127.0.0.1:11435"), b.get("ollama_server_url", "http://127.0.0.1:11434")]
     richiesta = ("Descrivi in italiano ciò che vedi in questa foto: soggetti, ambiente, azioni, colori. Se c'e' del testo scrivilo fedelmente. "
                  "Sii concreto, breve (5-8 righe) e non inventare.")
-    for url in [u for u in urls if u]:
+    for o in occhi:
         try:
-            r = requests.post(f"{url}/api/chat", timeout=300, json={"model": modello, "stream": False, "keep_alive": "1m", "options": {"num_ctx": 4096, "temperature": 0.2},
+            r = requests.post(f"{o['url']}/api/chat", timeout=300, json={**{k: v for k, v in o.items() if k != "url"}, "stream": False, "options": {**o["options"], "temperature": 0.2, "num_predict": 700},
                                                                        "messages": [{"role": "user", "content": richiesta, "images": [base64.b64encode(jpg).decode()]}]})
             if r.status_code == 200:
                 t = (r.json().get("message", {}).get("content") or "").strip()
                 if t:
-                    return {"testo": t, "fonte": f"modello locale ({modello})"}
+                    return {"testo": t, "fonte": f"modello locale ({o['model']})"}
         except requests.RequestException:
-            log.info("visione locale non raggiungibile su %s", url)
+            log.info("visione locale non raggiungibile su %s", o["url"])
     return {"testo": "Non c'e' un modello con visione disponibile in casa (serve ad esempio gemma3:4b su Ollama): la foto non e' stata inviata a nessun servizio esterno.\n\nQuello che so dai dati del file:\n" + _metadati(jpg, nome, cart),
             "fonte": "metadati"}
 
 
 # ------------------------------------------------------------------ route
-def registra(app, ok, nas_fn, cfg_fn=lambda: {}, ok_imp=lambda token, admin="": False):
+def registra(app, ok, nas_fn, cfg_fn=lambda: {}, ok_imp=lambda token, admin="": False, occhi_fn=lambda: []):
     """ok(token) -> bool ; nas_fn_() -> NasIndex | None ; cfg_fn() -> configurazione"""
 
     def auth(token: str):
@@ -751,7 +749,7 @@ def registra(app, ok, nas_fn, cfg_fn=lambda: {}, ok_imp=lambda token, admin="": 
     @app.post("/api/media/analizza")
     async def media_analizza(token: str = "", s: str = "nas", id: str = ""):
         auth(token)
-        return await _run(descrivi_foto, nas_fn_(), cfg_fn(), s, id)
+        return await _run(lambda: descrivi_foto(nas_fn_(), occhi_fn(), s, id))
 
     @app.get("/api/media/radio/cerca")
     async def media_radio_cerca(token: str = "", q: str = "", paese: str = "", tag: str = ""):

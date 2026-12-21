@@ -790,7 +790,7 @@ async def wizard_salva(request: Request):
     if "discord" in ov and bot.get("token"):
         righe = [l for l in righe if not l.startswith("DISCORD_BOT_TOKEN=")] + ["DISCORD_BOT_TOKEN=" + bot["token"]]
     env.write_text("\n".join(righe) + "\n", encoding="utf-8")
-    (DATA / "utente.json").write_text(json.dumps({"nome": nome, "versione": "2.0b"}), encoding="utf-8")
+    (DATA / "utente.json").write_text(json.dumps({"nome": nome, "versione": "2.0.1b"}), encoding="utf-8")
 
     def scarica_e_prepara():
         if _ol.scarica(modello) and (not visione or _ol.scarica("gemma3:4b")):
@@ -1771,7 +1771,8 @@ async def api_collega_crea(request: Request, token: str = "", admin: str = ""):
     ind = collega.ricorda(d.get("indirizzo")) or collega.indirizzo() or collega.pulito(accesso.STATO.get("url"))
     if not ind:
         return {"ok": False}
-    codice = collega.crea(d.get("utente"), d.get("proprietario"))
+    mio = d.get("proprietario") is True   # il telefono del proprietario entra col suo nome vero, non con quello scritto nel browser: altrimenti Alisa lo crede un'altra persona
+    codice = collega.crea((mio and core.cfg.get("nome_utente", "")) or collega.nome_vero(core.cfg, d.get("utente")), mio)
     return {"ok": True, "codice": codice, "indirizzo": ind, "qr": accesso.qr_svg(f"{ind}/collega#{codice}"), "minuti": collega.DURATA // 60}
 
 
@@ -2612,7 +2613,7 @@ async def api_grafo_nodo(token: str = "", id: str = "", vista: str = "cervello",
 # ---------------------------------------------------------------- centro multimediale (player, radio, file manager, Immich/Jellyfin)
 from alisai import media as _media  # noqa: E402
 from alisai.tools import REGISTRY as _REG  # noqa: E402
-_media.registra(app, _ok, lambda: _REG.context.get("nas"), lambda: core.cfg, _ok_imp)
+_media.registra(app, _ok, lambda: _REG.context.get("nas"), lambda: core.cfg, _ok_imp, lambda: core.brain.occhi())
 
 # ---------------------------------------------------------------- lavori affidati a Hermes (ricerche lunghe e ricorrenti): solo il proprietario
 from alisai import hermes as _hermes  # noqa: E402

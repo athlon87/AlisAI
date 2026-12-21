@@ -50,7 +50,7 @@ Non c'è niente da copiare. Il codice vale una volta sola e 5 minuti, e non cont
 
 La prima volta il PC può chiederti l'indirizzo del punto 1: poi lo ricorda.
 
-Serve un AlisAI più recente della 2.0b (il ramo `main`): se in Impostazioni non vedi **Collega un telefono**, aggiorna prima quello.
+Serve AlisAI 2.0.1b o più recente: se in Impostazioni non vedi **Collega un telefono**, aggiorna prima quello.
 
 ## Se qualcosa non va
 - **«AlisAI non risponde» o «Casa non risponde».** Tailscale è spento sul telefono, AlisAI o il suo computer sono spenti, oppure l'indirizzo è sbagliato. Prova lo stesso indirizzo nel browser del telefono.
