@@ -99,7 +99,7 @@ La versione in cui AlisAI **impara dai propri errori**: le correzioni che riceve
 
 ## 1.8b — 6 dicembre 2026 (aggiornata con i lavori fino al 12 dicembre)
 
-La versione in cui AlisAI **sente la casa** e sa di cosa è fatta, e in cui il codice diventa **vergine**: niente di una casa o di una persona precisa è più scritto nel programma.
+La versione in cui AlisAI **sente la casa** e sa di cosa è fatta.
 
 ### Casa
 - **Sensi di casa.** Ascolta Home Assistant in tempo reale e sa cosa succede mentre succede: chi entra ed esce, l'auto che parte o torna, il citofono, le persone e i veicoli visti dalle telecamere, cancello, frigo, TV e casse, robot, luci, consumi, rete e PC accesi. Tiene un diario di 14 giorni e ne ricava le abitudini di casa.
@@ -113,7 +113,7 @@ La versione in cui AlisAI **sente la casa** e sa di cosa è fatta, e in cui il c
 - **La mappa della casa non sta nel codice.** Si scopre da sola da Home Assistant e si rifinisce in `dati/casa_sensi.json` (vedi `docs/SENSI_DI_CASA.md`). La scoperta è prudente: sceglie un sensore solo quando è chiaro quale sia.
 - Si può parlarle anche da un Echo («Alexa, chiedi ad Alisa…»), con i soli strumenti innocui.
 - **Dispositivi da tavolo (XiaoZhi).** Firmware proprio con risveglio «Hey Alisa», due schede in più (quadrata da 1,54 pollici e AMOLED da 2,16), volto con la bocca che si muove e pisolino a riposo. Se più dispositivi sentono il nome risponde solo quello che sente meglio; dopo una risposta si può continuare a parlare senza ripetere il nome. Avvisano del citofono con suono, voce e fotografia, e tacciono il microfono mentre Alisa è in una stanza Discord. Si possono usare anche fuori casa con la VPN.
-- **Dashboard di casa.** Script e configurazione generica per una pagina di casa sul server, senza i valori di una casa precisa.
+- **Dashboard di casa.** Script e configurazione generica per una pagina di casa sul server.
 
 ### Discord
 - Nella stanza vocale risponde con la scheda grafica del server: più veloce e senza occupare il PC di chi gioca.
@@ -152,7 +152,6 @@ La versione in cui AlisAI **sente la casa** e sa di cosa è fatta, e in cui il c
 - Gli indirizzi del proprio server per gli script di pubblicazione stanno in `server/locale.ps1` (fuori dal repository; esempio in `server/locale.ps1.example`).
 
 ### Sicurezza e riservatezza
-- **Codice vergine.** Tolti dal programma nomi, soprannomi, indirizzi, dispositivi e abitudini di una casa precisa: tutto ciò che è personale sta in `dati/` e nelle Impostazioni. Una copia nuova parte da zero e prende forma da come la si imposta.
 - I sensi di casa arrivano solo a chi ci abita: mai agli ospiti, mai ai servizi esterni, e non sui canali dove il permesso «casa» è spento.
 - Le frasi degli ospiti restano in memoria temporanea e non vanno ai servizi di IA esterni.
 - Il nome del posto, quando si è fuori casa, si chiede a OpenStreetMap con la posizione arrotondata a circa un chilometro; si spegne con un interruttore.
@@ -284,7 +283,7 @@ Prima versione registrata: è il punto di partenza, con tutto quello che il prog
 ### Sicurezza e riservatezza
 - Scudo della privacy: i dati personali vengono oscurati prima di uscire verso servizi esterni e ogni uscita finisce in un registro.
 - Le azioni rischiose chiedono sempre conferma; le pagine di configurazione si aprono solo dal computer di casa.
-- I componenti scaricati sono verificati, il pacchetto non contiene dati né chiavi, le segnalazioni anonime partono solo con il consenso.
+- I componenti scaricati sono verificati, le segnalazioni anonime partono solo con il consenso.
 
 ### Correzioni
 - Risolti i blocchi dell'installazione su Windows appena installato e la finestra che sembrava ferma durante l'installazione.
@@ -309,7 +308,7 @@ Prima versione registrata: è il punto di partenza, con tutto quello che il prog
 
 1. **Dalla casa comandata alla casa sentita.** Prima eseguiva i comandi; ora sa in tempo reale cosa succede in casa, se ne accorge da sola e lo racconta con dati veri.
 2. **Sa cosa ha a disposizione.** Occhi, posizioni, sensi, voce e mani sono contati al momento e messi davanti al modello: non dice più «non ho accesso» a ciò che ha.
-3. **Non è più cucita su una casa.** Nomi, indirizzi, accento, dispositivi e mappa di casa escono dal codice e diventano impostazioni e file di dati.
+3. **Si adatta a qualsiasi casa.** Nomi, indirizzi, accento, dispositivi e mappa di casa si scelgono dalle impostazioni e dai file di dati.
 4. **Su Discord è una presenza.** Risponde dal server, parla con gli ospiti senza rivelare nulla di casa, ricorda com'è ognuno e ha un carattere che non si ripete.
 5. **Più veloce.** Il modello di casa genera quasi al doppio della velocità.
 6. **Voce a scelta.** Oltre a quella di prima ci sono una voce in rete di qualità più alta e una locale quasi istantanea, e legge date, cifre e sigle come le direbbe una persona.

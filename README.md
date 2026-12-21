@@ -20,7 +20,7 @@
 - **Chat and voice in Italian.** Local speech recognition (Whisper); local voices (Kokoro, Piper) or the Windows voice.
 - **Memory.** Memories, reminders, documents (also searched by meaning) and a personal wiki she tidies up at night.
 - **Learns from her mistakes.** The corrections she receives become rules; at night she trains, measures herself and keeps only the changes that improve the results.
-- **Home.** Through Home Assistant she senses what happens as it happens (who comes in, doorbell, cameras, power use, robots, parcels) and controls lights, plugs, climate and robots. She discovers the map of the home on her own: there is no specific home in the code.
+- **Home.** Through Home Assistant she senses what happens as it happens (who comes in, doorbell, cameras, power use, robots, parcels) and controls lights, plugs, climate and robots. She discovers the map of the home on her own.
 - **Tools.** Weather and news, web search, PC control, NAS files, network, Unraid server, photos (Immich) and videos (Jellyfin) if you already have them.
 - **Where you use her.** Web interface (also from your phone) with avatar, memory graph and panels; Discord voice; Telegram.
 - **A character of her own.** Ironic, homely, obedient: she does what you ask right away and does not end every sentence with a joke.
@@ -28,11 +28,9 @@
 
 ## Screenshots
 
-Taken on an empty test instance: no home connected, no personal data.
-
 ### New in 2.0b: desktop mode
 
-Programs, texts and notes in windows, with Alisa always at hand. (The tasks, texts and sticky notes in the pictures are made up.)
+Programs, texts and notes in windows, with Alisa always at hand.
 
 ![Desktop mode: Tasks and Texts windows, sticky notes, clock and calendar](docs/immagini/pc-desktop.png)
 
@@ -66,7 +64,7 @@ On the phone the same desktop becomes a single column, with the sticky notes rig
 |---|---|
 | ![The Modi page: Assistant, Programmer, Human, Study, Silent](docs/immagini/pc-modi.png) | ![The privacy page: what stays at home and what goes out](docs/immagini/pc-riservatezza.png) |
 
-**On the phone.** The Android app 2.1: first start with the QR code, Alisa, a conversation and the "Altro" (more) menu. The five buttons at the bottom open Alisa, Casa (home), Desktop, Sistemi (systems) and Altro. (Taken at phone size on an empty test instance, not on a real device; the conversation is made up.)
+**On the phone.** The Android app 2.1: first start with the QR code, Alisa, a conversation and the "Altro" (more) menu. The five buttons at the bottom open Alisa, Casa (home), Desktop, Sistemi (systems) and Altro. (Screens at phone size, not from a real device.)
 
 ![The AlisAI app on the phone: first start with the QR code, Alisa's screen, a conversation, the Altro menu](docs/immagini/telefono.png)
 
@@ -155,7 +153,7 @@ The full list is in **[NOVITA.md](NOVITA.md)** (in Italian). Here is the summary
 **1.8b: senses the home**
 - She knows in real time what happens at home, notices it on her own and reports it with real data.
 - She knows what she has available (eyes, senses, voice, hands) and no longer says "I have no access" to what she has.
-- No longer sewn onto one home: names, addresses and devices are settings and data files, outside the code.
+- Adapts to any home: names, addresses and devices are set from the settings.
 - On Discord she is a presence: she talks with guests without revealing anything about the home.
 - Faster, with more voices to choose from; at night she learns on her own by rereading conversations.
 
@@ -170,7 +168,7 @@ The full list is in **[NOVITA.md](NOVITA.md)** (in Italian). Here is the summary
 - Training, self-review and wiki run in a row at night; in the morning a single report arrives.
 - A new rule stays only if the 33 training tests improve.
 - The wiki is born: knowledge becomes a set of readable, editable text files.
-- Packages with an integrity check and no real configuration inside.
+- Packages with an integrity check.
 - A sturdier interface on narrow windows and tablets.
 
 ## Privacy, in a few lines

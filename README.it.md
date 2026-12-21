@@ -16,7 +16,7 @@
 - **Chat e voce in italiano.** Riconoscimento vocale locale (Whisper); voci locali (Kokoro, Piper) oppure la voce di Windows.
 - **Memoria.** Ricordi, promemoria, documenti (ricerca anche per significato) e una wiki personale che riordina di notte.
 - **Impara dai propri errori.** Le correzioni che riceve diventano regole; di notte si allena, si misura e tiene solo i cambiamenti che migliorano i risultati.
-- **Casa.** Con Home Assistant sente cosa succede mentre succede (chi entra, citofono, telecamere, consumi, robot, pacchi in arrivo) e comanda luci, prese, clima e robot. La mappa della casa la scopre da sola: nel codice non c'è nessuna casa precisa.
+- **Casa.** Con Home Assistant sente cosa succede mentre succede (chi entra, citofono, telecamere, consumi, robot, pacchi in arrivo) e comanda luci, prese, clima e robot. La mappa della casa la scopre da sola.
 - **Strumenti.** Meteo e notizie, ricerca web, controllo del PC, file del NAS, rete, server Unraid, foto (Immich) e video (Jellyfin) se li hai già.
 - **Dove la usi.** Interfaccia web (anche dal telefono) con avatar, grafo della memoria e pannelli; Discord a voce; Telegram.
 - **Un carattere suo.** Ironica, di casa, obbediente: fa subito quello che le chiedi e non chiude ogni frase con una battuta.
@@ -24,11 +24,9 @@
 
 ## Immagini
 
-Scattate su un'istanza di prova vuota: nessuna casa collegata, nessun dato personale.
-
 ### Novità della 2.0b: la Modalità desktop
 
-Programmi, testi e appunti in finestre, con Alisa sempre a portata. (Attività, testi e post-it nelle immagini sono inventati.)
+Programmi, testi e appunti in finestre, con Alisa sempre a portata.
 
 ![La Modalità desktop: finestre Attività e Testi, post-it, orologio e calendario](docs/immagini/pc-desktop.png)
 
@@ -62,7 +60,7 @@ Sul telefono la stessa scrivania sta in una colonna, con i post-it subito sotto 
 |---|---|
 | ![La pagina Modi: Assistente, Programmatore, Umana, Studio, Silenziosa](docs/immagini/pc-modi.png) | ![La pagina Riservatezza: cosa resta in casa e cosa esce](docs/immagini/pc-riservatezza.png) |
 
-**Sul telefono.** L'app Android 2.1: il primo avvio con il codice QR, Alisa, una conversazione e il menu «Altro». I cinque tasti in basso portano ad Alisa, Casa, Desktop, Sistemi e Altro. (Scattate a misura di telefono su un'istanza di prova vuota, non su un telefono vero; la conversazione è inventata.)
+**Sul telefono.** L'app Android 2.1: il primo avvio con il codice QR, Alisa, una conversazione e il menu «Altro». I cinque tasti in basso portano ad Alisa, Casa, Desktop, Sistemi e Altro. (Schermate a misura di telefono, non da un telefono vero.)
 
 ![L'app AlisAI sul telefono: primo avvio con il QR, schermata di Alisa, conversazione, menu Altro](docs/immagini/telefono.png)
 
@@ -151,7 +149,7 @@ L'elenco completo è in **[NOVITA.md](NOVITA.md)**. Qui il riassunto.
 **1.8b: sente la casa**
 - Sa in tempo reale cosa succede in casa, se ne accorge da sola e lo racconta con dati veri.
 - Sa cosa ha a disposizione (occhi, sensi, voce, mani) e non dice più «non ho accesso» a ciò che ha.
-- Non è più cucita su una casa: nomi, indirizzi e dispositivi sono impostazioni e file di dati, fuori dal codice.
+- Si adatta a qualsiasi casa: nomi, indirizzi e dispositivi si scelgono dalle impostazioni.
 - Su Discord è una presenza: parla con gli ospiti senza rivelare nulla di casa.
 - Più veloce, con più voci a scelta; di notte impara da sola rileggendo le conversazioni.
 
@@ -166,7 +164,7 @@ L'elenco completo è in **[NOVITA.md](NOVITA.md)**. Qui il riassunto.
 - Palestra, Rebrain e Wiki girano in fila di notte; al mattino arriva un solo rapporto.
 - Una regola nuova resta solo se le 33 prove della Palestra migliorano.
 - Nasce la Wiki: la conoscenza diventa un insieme di file di testo leggibili e modificabili.
-- Pacchetti con controllo di integrità, senza configurazioni vere dentro.
+- Pacchetti con controllo di integrità.
 - Interfaccia più solida su finestre strette e tablet.
 
 ## Privacy, in poche righe

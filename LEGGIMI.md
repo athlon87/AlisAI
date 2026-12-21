@@ -72,7 +72,6 @@ Se hai Home Assistant, crea lì un *token di accesso a lunga durata* (Profilo �
 
 ## Dove stanno i tuoi dati
 - Tutto quello che è tuo (memoria, impostazioni, chiavi) sta nella sottocartella `dati` e nei file `config.yaml` e `.env`, sul tuo computer.
-- Nel codice non c'è e non deve entrare niente di una casa o di una persona precisa.
 - Prima di dare a qualcuno la tua cartella, o una sua copia, togli `dati`, `config.yaml` e `.env`.
 
 ## Se qualcosa non va
